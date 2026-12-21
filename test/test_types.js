@@ -523,6 +523,25 @@ suite('types', () => {
       assert.deepEqual(t2.fromBuffer(buf, a), 1);
     });
 
+    test('resolve union with exact branch after promotable one', () => {
+      let t = Type.forSchema(['string', 'bytes']);
+      let resolver = t.createResolver(t);
+      let buf = t.toBuffer(Buffer.from([0xe0, 0xfc]));
+      assert.deepEqual(t.fromBuffer(buf, resolver), Buffer.from([0xe0, 0xfc]));
+      buf = t.toBuffer('hi');
+      assert.equal(t.fromBuffer(buf, resolver), 'hi');
+    });
+
+    test('resolve union with incompatible same-name record branch', () => {
+      let t1 = Type.forSchema(
+        ['null', {type: 'record', name: 'R', fields: [{name: 'a', type: 'int'}]}]
+      );
+      let t2 = Type.forSchema(
+        ['null', {type: 'record', name: 'R', fields: [{name: 'b', type: 'int'}]}]
+      );
+      assert.throws(() => { t2.createResolver(t1); }, /cannot read/);
+    });
+
     test('clone', () => {
       let t = new builtins.UnwrappedUnionType(
         ['null', {type: 'map', values: 'int'}]
@@ -718,6 +737,58 @@ suite('types', () => {
       );
       buf = t1.toBuffer(1);
       assert.deepEqual(t2.fromBuffer(buf, a), {'long': 1});
+    });
+
+    test('resolve union with exact branch after promotable one', () => {
+      let t = Type.forSchema(
+        ['bytes', 'string', 'long', 'int'],
+        {wrapUnions: true}
+      );
+      let resolver = t.createResolver(t);
+      let values = [
+        {'bytes': Buffer.from('hi')},
+        {'string': 'hi'},
+        {'long': 1},
+        {'int': 1}
+      ];
+      values.forEach((v) => {
+        assert.deepEqual(t.fromBuffer(t.toBuffer(v), resolver), v);
+      });
+    });
+
+    test('resolve union with incompatible same-name record branch', () => {
+      let t1 = Type.forSchema(
+        ['null', {type: 'record', name: 'R', fields: [{name: 'a', type: 'int'}]}],
+        {wrapUnions: true}
+      );
+      let t2 = Type.forSchema(
+        ['null', {type: 'record', name: 'R', fields: [{name: 'b', type: 'int'}]}],
+        {wrapUnions: true}
+      );
+      assert.throws(() => { t2.createResolver(t1); }, /cannot read/);
+    });
+
+    test('resolve union skips incompatible aliased record branch', () => {
+      let t1 = Type.forSchema(
+        ['null', {type: 'record', name: 'X', fields: [{name: 'a', type: 'int'}]}],
+        {wrapUnions: true}
+      );
+      let t2 = Type.forSchema(
+        [
+          'null',
+          {
+            type: 'record',
+            name: 'A',
+            aliases: ['X'],
+            fields: [{name: 'b', type: 'int'}]
+          },
+          {type: 'record', name: 'X', fields: [{name: 'a', type: 'int'}]}
+        ],
+        {wrapUnions: true}
+      );
+      let resolver = t2.createResolver(t1);
+      let buf = t1.toBuffer({'X': {a: 1}});
+      assert.deepEqual(t2.fromBuffer(buf, resolver), {'X': {a: 1}});
     });
 
     test('clone', () => {
