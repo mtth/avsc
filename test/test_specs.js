@@ -714,6 +714,16 @@ suite('specs', () => {
       );
     });
 
+    test('millisecond time and timestamp type refs', () => {
+      let schema = readSchema('record Alarm { time_ms start; timestamp_ms at; }');
+      assert.deepEqual(schema.fields[0].type, {
+        type: 'int', logicalType: 'time-millis'
+      });
+      assert.deepEqual(schema.fields[1].type, {
+        type: 'long', logicalType: 'timestamp-millis'
+      });
+    });
+
     test('custom type ref', () => {
       let typeRefs = {foo: {logicalType: 'foo', type: 'long'}};
       assert.deepEqual(
