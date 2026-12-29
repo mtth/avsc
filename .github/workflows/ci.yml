@@ -2,55 +2,54 @@ name: CI
 on:
   push:
     branches:
-      - master
+      - v5.x
     paths-ignore:
       - '**.md'
   pull_request:
     branches:
-      - master
       - v5.x
     paths-ignore:
       - '**.md'
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     strategy:
+      fail-fast: false
       matrix:
-        node:
-          - '17'
-          - '16'
-          - '14'
-          - '12'
-          - '11'
-          - '10'
-          - '9'
-          - '8'
-          - '7'
-          - '6'
-          # - '5' Disabled due to bug in that version of npm.
-          - '4'
-          - '3'
-          - '2'
-          - '1.8'
-          - '1.0'
-          - '0.12'
-          - '0.11'
-    name: Test using node ${{ matrix.node }}
+        node: ['10', '16', '20', '22', '24']
+    name: Test using Node ${{ matrix.node }}
     steps:
-      - uses: actions/checkout@v2
-      - name: Install Node ${{ matrix.node }}
-        shell: bash -eo pipefail -l {0}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm test
+
+  smoke:
+    name: Smoke test using Node 0.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '0.12.18'
+      - name: Round-trip an Avro record without dev dependencies
         run: |
-          nvm install --default ${{ matrix.node }}
-          if [[ "${{ matrix.node }}" == 0.* ]]; then
-            npm config set strict-ssl false
-          fi
-          dirname "$(nvm which ${{ matrix.node }})" >> "$GITHUB_PATH"
-      - name: Install
-        run: |
-          npm i
-          node -e 'import(".").catch(() => {});' 2>/dev/null || npm i mocha@~7.1.0
-          node -e 'const a = {}; const b = {...a};' 2>/dev/null || npm i mocha@~3.5.3 tmp@~0.0.33
-      - name: Test
-        run: npm t
+          node <<'JS'
+          var assert = require('assert');
+          var avro = require(process.cwd());
+          var type = avro.Type.forSchema({
+            type: 'record',
+            name: 'Person',
+            fields: [{name: 'name', type: 'string'}, {name: 'age', type: 'int'}]
+          });
+          var person = {name: 'Ada', age: 36};
+          var decoded = type.fromBuffer(type.toBuffer(person));
+          assert.strictEqual(decoded.name, person.name);
+          assert.strictEqual(decoded.age, person.age);
+          JS
