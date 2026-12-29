@@ -1104,7 +1104,7 @@ suite('types', function () {
 
   });
 
-  suite('collection reads', function () {
+  suite('collection limits', function () {
     var limit = /collection item limit exceeded/;
     var defaultLimit = new Tap(utils.newBuffer(0)).remainingItems;
 
@@ -1172,6 +1172,95 @@ suite('types', function () {
       assert.equal(t.decode(utils.bufferFrom([132])).offset, -1);
       assert.equal(t.decode(utils.bufferFrom([3])).offset, -1);
       assert.throws(function () { t.decode(utils.bufferFrom([4])); }, limit);
+    });
+
+    test('sized blocks skip items without visiting them', function () {
+      var tap = new Tap(utils.bufferFrom([1, 2, 8, 1, 2, 6, 0]));
+      var items = {_skip: function () { assert.fail('unexpected item skip'); }};
+      builtins.ArrayType.prototype._skip.call({itemsType: items}, tap);
+      assert.equal(tap.pos, tap.buf.length);
+      assert.equal(tap.remainingItems, defaultLimit - 2);
+    });
+
+    test('zero-byte items across skipped blocks', function () {
+      var t = Type.forSchema({type: 'array', items: 'null'});
+      var buf = utils.bufferFrom([2, 3, 0, 0]);
+      Type.__setMaxCollectionItems(3);
+      var tap = new Tap(buf);
+      t._skip(tap);
+      assert.equal(tap.pos, buf.length);
+      assert.equal(tap.remainingItems, 0);
+      Type.__setMaxCollectionItems(2);
+      assert.throws(function () { t._skip(new Tap(buf)); }, limit);
+    });
+
+    test('nested skips count only blocks visited', function () {
+      var t = Type.forSchema({
+        type: 'array', items: {type: 'array', items: 'null'}
+      });
+      Type.__setMaxCollectionItems(1);
+      var tap = new Tap(utils.bufferFrom([1, 4, 4, 0, 0]));
+      t._skip(tap);
+      assert.equal(tap.remainingItems, 0);
+      assert.equal(tap.pos, tap.buf.length);
+      var buf = t.toBuffer([[null]]);
+      assert.throws(function () { t._skip(new Tap(buf)); }, limit);
+    });
+
+    test('truncated skips stop at the first incomplete item', function () {
+      var array = Type.forSchema({type: 'array', items: 'int'});
+      var map = Type.forSchema({type: 'map', values: 'int'});
+      check(array, [64, 2]);
+      check(map, [64]);
+      check(map, [64, 0]);
+
+      function check(type, bytes) {
+        var tap = new Tap(utils.bufferFrom(bytes));
+        type._skip(tap);
+        assert.equal(tap.pos, bytes.length + 1);
+      }
+    });
+
+    [
+      {type: 'array', items: 'int'},
+      {type: 'map', values: 'int'}
+    ].forEach(function (schema) {
+      var field = {name: 'keep', type: {type: 'array', items: 'int'}};
+      var writer = Type.forSchema({
+        type: 'record', name: 'R',
+        fields: [{name: 'omit', type: schema}, field]
+      });
+      var reader = Type.forSchema({type: 'record', name: 'R', fields: [field]});
+      var resolver = reader.createResolver(writer);
+
+      test('resolve skipped ' + schema.type + ' blocks', function () {
+        var bytes = schema.type === 'array' ? [1, 2, 6, 2, 8, 0] :
+          [1, 6, 2, 97, 6, 2, 2, 98, 8, 0];
+        var buf = utils.bufferFrom(bytes.concat([2, 10, 0]));
+        Type.__setMaxCollectionItems(3);
+        assert.deepEqual(reader.fromBuffer(buf, resolver).keep, [5]);
+        for (var i = 0; i < buf.length; i++) {
+          assert.equal(reader.decode(buf.slice(0, i), 0, resolver).offset, -1);
+        }
+        Type.__setMaxCollectionItems(2);
+        assert.throws(function () { reader.fromBuffer(buf, resolver); }, limit);
+      });
+
+      test('invalid skipped ' + schema.type + ' sizes', function () {
+        [[132], [1, 129]].forEach(function (bytes) {
+          var partial = utils.bufferFrom(bytes);
+          assert.equal(reader.decode(partial, 0, resolver).offset, -1);
+        });
+        [-1, Math.pow(2, 53)].forEach(function (len) {
+          var tap = new Tap(utils.newBuffer(16));
+          tap.writeLong(-1);
+          tap.writeLong(len);
+          var buf = tap.buf.slice(0, tap.pos);
+          assert.throws(function () {
+            reader.fromBuffer(buf, resolver);
+          }, /invalid collection block size/);
+        });
+      });
     });
 
     test('truncated arrays stop on the first incomplete item', function () {

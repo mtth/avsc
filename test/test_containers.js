@@ -165,6 +165,55 @@ suite('containers', function () {
         }, SYNC).toBuffer());
       });
 
+      test('raw noDecode retries and resets the limit', function (cb) {
+        var buf = utils.bufferFrom([3, 4, 2, 4, 0]);
+        var values = [];
+        var decoder = new streams.RawDecoder(schema, {noDecode: true})
+          .on('data', function (val) { values.push(val); })
+          .on('end', function () {
+            assert.deepEqual(values, [buf, buf]);
+            cb();
+          });
+        decoder.write(buf.slice(0, 3));
+        decoder.end(Buffer.concat([buf.slice(3), buf]));
+      });
+
+      test('raw noDecode limit error', function (cb) {
+        var decoder = new streams.RawDecoder(schema, {noDecode: true})
+          .on('error', function (err) {
+            assert(/collection item limit exceeded/.test(err.message));
+            cb();
+          });
+        decoder.resume();
+        decoder.end(utils.bufferFrom([6]));
+      });
+
+      test('block noDecode preserves map bytes', function (cb) {
+        var t = Type.forSchema({type: 'map', values: 'int'});
+        var encoder = new streams.BlockEncoder(t);
+        var values = [];
+        encoder.pipe(new streams.BlockDecoder({noDecode: true}))
+          .on('data', function (val) { values.push(val); })
+          .on('end', function () {
+            assert.deepEqual(values, [t.toBuffer({a: 1})]);
+            cb();
+          });
+        encoder.end({a: 1});
+      });
+
+      test('block noDecode reports invalid sizes', function (cb) {
+        var decoder = new streams.BlockDecoder({noDecode: true})
+          .on('error', function (err) {
+            assert(/invalid collection block size/.test(err.message));
+            cb();
+          });
+        decoder.resume();
+        decoder.write(new Header(MAGIC_BYTES, {
+          'avro.schema': utils.bufferFrom(JSON.stringify(schema))
+        }, SYNC).toBuffer());
+        decoder.end(new Block(1, utils.bufferFrom([1, 1]), SYNC).toBuffer());
+      });
+
       test('resolved records in the same block', function (cb) {
         var values = [];
         var encoder = new streams.BlockEncoder(schema);
