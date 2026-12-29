@@ -467,6 +467,24 @@ suite('services', function () {
         });
     });
 
+    test('split frame and terminator', function (done) {
+      var decoder = new FrameDecoder();
+      var messages = [];
+      decoder.on('data', function (msg) { messages.push(msg); });
+      decoder.on('end', function () {
+        var payload = [utils.bufferFrom('ab')];
+        assert.deepEqual(messages, [{id: null, payload: payload}]);
+        done();
+      });
+      decoder.write(utils.bufferFrom([0, 0, 0, 2, 97]));
+      decoder.write(utils.bufferFrom([98, 0, 0]));
+      decoder.end(utils.bufferFrom([0, 0]));
+    });
+
+    test('rejects a negative frame length', function (done) {
+      checkFrameError(new FrameDecoder(), [], 'INVALID_FRAME_LENGTH', done);
+    });
+
     test('decode with trailing data', function (done) {
       var frames = [
         utils.bufferFrom([0, 1]),
@@ -618,6 +636,16 @@ suite('services', function () {
           assert.deepEqual(dst, src);
           done();
         });
+    });
+
+    test('rejects a negative frame count', function (done) {
+      var header = [0, 0, 0, 1];
+      checkFrameError(new NettyDecoder(), header, 'INVALID_FRAME_COUNT', done);
+    });
+
+    test('rejects a negative frame length', function (done) {
+      var header = [0, 0, 0, 1, 0, 0, 0, 1];
+      checkFrameError(new NettyDecoder(), header, 'INVALID_FRAME_LENGTH', done);
     });
   });
 
@@ -3233,6 +3261,16 @@ function frame(buf) {
   framed.writeInt32BE(buf.length);
   buf.copy(framed, 4);
   return framed;
+}
+
+function checkFrameError(decoder, header, code, done) {
+  decoder.on('data', function () { assert.fail('unexpected frame'); });
+  decoder.on('error', function (err) {
+    assert.equal(err.rpcCode, code);
+    done();
+  });
+  decoder.write(utils.bufferFrom(header.concat([0xff, 0xff])));
+  decoder.end(utils.bufferFrom([0xff, 0xff]));
 }
 
 function createPassthroughTransports(objectMode) {
