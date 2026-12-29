@@ -124,6 +124,64 @@ suite('containers', function () {
 
     });
 
+    suite('collection limits', function () {
+      var defaultLimit = utils.Tap.maxCollectionItems;
+      var schema = {type: 'array', items: 'int'};
+
+      setup(function () { Type.__setMaxCollectionItems(2); });
+      teardown(function () { Type.__setMaxCollectionItems(defaultLimit); });
+
+      test('raw decoder retries and subsequent values', function (cb) {
+        var values = [];
+        var decoder = new streams.RawDecoder(schema)
+          .on('data', function (val) { values.push(val); })
+          .on('end', function () {
+            assert.deepEqual(values, [[1, 2], [3, 4]]);
+            cb();
+          });
+        decoder.write(utils.bufferFrom([4, 2]));
+        decoder.end(utils.bufferFrom([4, 0, 4, 6, 8, 0]));
+      });
+
+      test('raw decoder limit error', function (cb) {
+        var decoder = new streams.RawDecoder(schema)
+          .on('error', function (err) {
+            assert(/collection item limit exceeded/.test(err.message));
+            cb();
+          });
+        decoder.resume();
+        decoder.end(utils.bufferFrom([6]));
+      });
+
+      test('container header limit error', function (cb) {
+        Type.__setMaxCollectionItems(0);
+        var decoder = new streams.BlockDecoder()
+          .on('error', function (err) {
+            assert(/collection item limit exceeded/.test(err.message));
+            cb();
+          });
+        decoder.end(new Header(MAGIC_BYTES, {
+          'avro.schema': utils.bufferFrom('"int"')
+        }, SYNC).toBuffer());
+      });
+
+      test('resolved records in the same block', function (cb) {
+        var values = [];
+        var encoder = new streams.BlockEncoder(schema);
+        var decoder = new streams.BlockDecoder({
+          readerSchema: {type: 'array', items: 'long'}
+        });
+        encoder.pipe(decoder)
+          .on('data', function (val) { values.push(val); })
+          .on('end', function () {
+            assert.deepEqual(values, [[1, 2], [3, 4]]);
+            cb();
+          });
+        encoder.write([1, 2]);
+        encoder.end([3, 4]);
+      });
+    });
+
     suite('RawDecoder', function () {
 
       var RawDecoder = streams.RawDecoder;

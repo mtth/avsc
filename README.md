@@ -23,6 +23,16 @@ $ npm install avsc
 `avsc` is compatible with all versions of [node.js][] since `0.11`.
 
 
+## Decoding collections
+
+By default, a single decoded value can contain up to 10,000,000 array elements
+and map entries in total, including nested collections and all blocks. Larger
+values throw a collection item limit error, even when the encoding is valid.
+
+To change this limit, call `avro.Type.__setMaxCollectionItems(n)` at startup
+with a non-negative safe integer. The setting applies to all types and decoders
+using the same copy of avsc. Raising it allows larger allocations.
+
 ## Documentation
 
 + [Home][home]

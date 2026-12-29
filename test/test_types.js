@@ -1104,6 +1104,96 @@ suite('types', function () {
 
   });
 
+  suite('collection reads', function () {
+    var limit = /collection item limit exceeded/;
+    var defaultLimit = Tap.maxCollectionItems;
+
+    teardown(function () { Type.__setMaxCollectionItems(defaultLimit); });
+
+    test('the limit is captured when decoding starts', function () {
+      var t = Type.forSchema({type: 'array', items: 'null'});
+      var buf = t.toBuffer([null]);
+      var tap = new Tap(buf);
+      Type.__setMaxCollectionItems(0);
+      assert.deepEqual(t._read(tap), [null]);
+      assert.throws(function () { t.fromBuffer(buf); }, limit);
+    });
+
+    test('invalid limits', function () {
+      [-1, 1.5, NaN, Infinity, 9007199254740992, '1'].forEach(function (n) {
+        assert.throws(function () { Type.__setMaxCollectionItems(n); });
+      });
+    });
+
+    test('zero-byte items across blocks', function () {
+      Type.__setMaxCollectionItems(3);
+      var t = Type.forSchema({type: 'array', items: 'null'});
+      // Two items with a block size of zero, then one more item.
+      var buf = utils.bufferFrom([3, 0, 2, 0]);
+      assert.deepEqual(t.fromBuffer(buf), [null, null, null]);
+      Type.__setMaxCollectionItems(2);
+      assert.throws(function () { t.fromBuffer(buf); }, limit);
+      var records = Type.forSchema({
+        type: 'array', items: {type: 'record', name: 'Empty', fields: []}
+      });
+      assert.equal(records.fromBuffer(utils.bufferFrom([4, 0])).length, 2);
+      assert.throws(function () { records.fromBuffer(buf); }, limit);
+    });
+
+    test('nested collections with a resolver', function () {
+      var t = Type.forSchema({
+        type: 'map', values: {type: 'array', items: 'int'}
+      });
+      var reader = Type.forSchema({
+        type: 'map', values: {type: 'array', items: 'long'}
+      });
+      var resolver = reader.createResolver(t);
+      var val = {a: [1], b: [2]};
+      var buf = t.toBuffer(val);
+      Type.__setMaxCollectionItems(4);
+      assert.deepEqual(reader.fromBuffer(buf, resolver), val);
+      Type.__setMaxCollectionItems(3);
+      assert.throws(function () { reader.fromBuffer(buf, resolver); }, limit);
+    });
+
+    test('map block limit', function () {
+      var t = Type.forSchema({type: 'map', values: 'null'});
+      Type.__setMaxCollectionItems(0);
+      assert.deepEqual(t.fromBuffer(t.toBuffer({})), {});
+      var buf = t.toBuffer({a: null});
+      assert.throws(function () { t.fromBuffer(buf); }, limit);
+    });
+
+    test('partial count and block size', function () {
+      Type.__setMaxCollectionItems(1);
+      var t = Type.forSchema({type: 'array', items: 'int'});
+      assert.equal(t.decode(utils.bufferFrom([132])).offset, -1);
+      assert.equal(t.decode(utils.bufferFrom([3])).offset, -1);
+      assert.throws(function () { t.decode(utils.bufferFrom([4])); }, limit);
+    });
+
+    test('truncated arrays stop on the first incomplete item', function () {
+      var t = Type.forSchema({type: 'array', items: 'int'});
+      var buf = utils.bufferFrom([64, 2]);
+      assert.throws(function () { t.fromBuffer(buf); }, /truncated buffer/);
+      assert.equal(t.decode(buf).offset, -1);
+      var tap = new Tap(buf);
+      assert.equal(t._read(tap).length, 2);
+      assert.equal(tap.pos, buf.length + 1);
+    });
+
+    test('truncated map keys and values', function () {
+      var t = Type.forSchema({type: 'map', values: 'int'});
+      var bufs = [utils.bufferFrom([64]), utils.bufferFrom([64, 0])];
+      bufs.forEach(function (buf) {
+        assert.throws(function () { t.fromBuffer(buf); }, /truncated buffer/);
+        var tap = new Tap(buf);
+        t._read(tap);
+        assert.equal(tap.pos, buf.length + 1);
+      });
+    });
+  });
+
   suite('MapType', function () {
 
     var data = [
