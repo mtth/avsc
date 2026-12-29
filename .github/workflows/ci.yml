@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['10', '16', '20', '22', '24']
+        node: ['20', '22', '24']
     name: Test using Node ${{ matrix.node }}
     steps:
       - uses: actions/checkout@v7
@@ -30,14 +30,18 @@ jobs:
       - run: npm test
 
   smoke:
-    name: Smoke test using Node 0.12
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['0.12.18', '10', '16']
+    name: Smoke test using Node ${{ matrix.node }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '0.12.18'
+          node-version: ${{ matrix.node }}
       - name: Round-trip an Avro record without dev dependencies
         run: |
           node <<'JS'
