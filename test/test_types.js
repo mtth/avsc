@@ -1106,7 +1106,7 @@ suite('types', function () {
 
   suite('collection reads', function () {
     var limit = /collection item limit exceeded/;
-    var defaultLimit = Tap.maxCollectionItems;
+    var defaultLimit = new Tap(utils.newBuffer(0)).remainingItems;
 
     teardown(function () { Type.__setMaxCollectionItems(defaultLimit); });
 
@@ -1116,6 +1116,8 @@ suite('types', function () {
       var tap = new Tap(buf);
       Type.__setMaxCollectionItems(0);
       assert.deepEqual(t._read(tap), [null]);
+      tap.resetCollectionLimit();
+      assert.strictEqual(tap.remainingItems, 0);
       assert.throws(function () { t.fromBuffer(buf); }, limit);
     });
 

@@ -123,7 +123,7 @@ suite('index', function () {
     assert.equal(typeof header.meta['avro.schema'], 'object');
     header = index.extractFileHeader(fpath, {decode: false});
     assert(Buffer.isBuffer(header.meta['avro.schema']));
-    var defaultLimit = utils.Tap.maxCollectionItems;
+    var defaultLimit = new utils.Tap(utils.newBuffer(0)).remainingItems;
     types.Type.__setMaxCollectionItems(Object.keys(header.meta).length);
     try {
       header = index.extractFileHeader(fpath, {size: 2});

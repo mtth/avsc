@@ -125,7 +125,7 @@ suite('containers', function () {
     });
 
     suite('collection limits', function () {
-      var defaultLimit = utils.Tap.maxCollectionItems;
+      var defaultLimit = new utils.Tap(utils.newBuffer(0)).remainingItems;
       var schema = {type: 'array', items: 'int'};
 
       setup(function () { Type.__setMaxCollectionItems(2); });
