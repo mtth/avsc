@@ -9,6 +9,7 @@ if (process.browser) {
 var index = require('../lib'),
     services = require('../lib/services'),
     types = require('../lib/types'),
+    utils = require('../lib/utils'),
     assert = require('assert'),
     buffer = require('buffer'),
     fs = require('fs'),
@@ -122,8 +123,14 @@ suite('index', function () {
     assert.equal(typeof header.meta['avro.schema'], 'object');
     header = index.extractFileHeader(fpath, {decode: false});
     assert(Buffer.isBuffer(header.meta['avro.schema']));
-    header = index.extractFileHeader(fpath, {size: 2});
-    assert.equal(typeof header.meta['avro.schema'], 'object');
+    var defaultLimit = new utils.Tap(utils.newBuffer(0)).remainingItems;
+    types.Type.__setMaxCollectionItems(Object.keys(header.meta).length);
+    try {
+      header = index.extractFileHeader(fpath, {size: 2});
+      assert.equal(typeof header.meta['avro.schema'], 'object');
+    } finally {
+      types.Type.__setMaxCollectionItems(defaultLimit);
+    }
     header = index.extractFileHeader(path.join(DPATH, 'person-10.avro.raw'));
     assert(header === null);
     header = index.extractFileHeader(

@@ -59,6 +59,11 @@ const avro = require('avsc');
   const val = type.fromBuffer(buf); // = {kind: 'CAT', name: 'Albert'}
   ```
 
+  By default, decoding fails if a value contains more than 10 million array
+  elements and map entries combined, including nested collections. Call
+  `avro.Type.__setMaxCollectionItems(n)` at startup to change this limit for
+  all decoders.
+
 + Infer a value's schema and encode similar values:
 
   ```javascript
