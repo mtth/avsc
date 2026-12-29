@@ -484,6 +484,98 @@ suite('containers', function () {
 
       var BlockDecoder = streams.BlockDecoder;
 
+      var emptySchema = {type: 'record', name: 'Empty', fields: []};
+      var headerBuf = new Header(MAGIC_BYTES, {
+        'avro.schema': utils.bufferFrom(JSON.stringify(emptySchema))
+      }, SYNC).toBuffer();
+
+      function emptyBlock(count) {
+        return new Block(count, utils.newBuffer(0), SYNC).toBuffer();
+      }
+
+      [-1, 10000001, 2147483648, 4294967297].forEach(function (count) {
+        test('invalid block count ' + count, function (cb) {
+          var decoder = new BlockDecoder({
+            codecs: {'null': function () { assert.fail('unexpected block'); }}
+          }).on('error', function (err) {
+            assert(/invalid block count/.test(err.message));
+            cb();
+          });
+          decoder.end(Buffer.concat([headerBuf, emptyBlock(count)]));
+        });
+      });
+
+      test('split count and queued empty blocks', function (cb) {
+        var n = 0;
+        var decoder = new BlockDecoder()
+          .on('data', function (val) {
+            assert.deepEqual(val, {});
+            assert(++n <= 66);
+          })
+          .on('end', function () {
+            assert.strictEqual(n, 66);
+            cb();
+          });
+        var block = emptyBlock(64);
+        decoder.write(Buffer.concat([headerBuf, block.slice(0, 1)]));
+        decoder.end(Buffer.concat([
+          block.slice(1), emptyBlock(0), emptyBlock(2), emptyBlock(0)
+        ]));
+      });
+
+      suite('block count limits', function () {
+        var defaultLimit = new BlockDecoder()._maxBlockCount;
+
+        teardown(function () { streams.__setMaxBlockCount(defaultLimit); });
+
+        test('invalid limits', function () {
+          [-1, 0, 1.5, NaN, Infinity, 4503599627370496, '1'].forEach(function (n) {
+            assert.throws(function () { streams.__setMaxBlockCount(n); });
+          });
+          assert.strictEqual(new BlockDecoder()._maxBlockCount, defaultLimit);
+        });
+
+        test('reject counts above the configured limit', function (cb) {
+          streams.__setMaxBlockCount(2);
+          var decoder = new BlockDecoder().on('error', function (err) {
+            assert(/invalid block count/.test(err.message));
+            cb();
+          });
+          streams.__setMaxBlockCount(3);
+          decoder.end(Buffer.concat([headerBuf, emptyBlock(3)]));
+        });
+
+        test('reject negative counts at the maximum limit', function (cb) {
+          streams.__setMaxBlockCount(4503599627370495);
+          var block = emptyBlock(4503599627370496);
+          block[0] |= 1; // Set the sign bit before rounding can discard it.
+          var decoder = new BlockDecoder().on('error', function (err) {
+            assert(/invalid block count/.test(err.message));
+            cb();
+          });
+          decoder.end(Buffer.concat([headerBuf, block]));
+        });
+
+        test('split zero-byte records at the configured limit', function (cb) {
+          streams.__setMaxBlockCount(2);
+          var counts = [];
+          var n = 0;
+          var encoder = new streams.BlockEncoder(emptySchema);
+          encoder.pipe(new BlockDecoder())
+            .on('block', function (info) { counts.push(info.valueCount); })
+            .on('data', function () { assert(++n <= 3); })
+            .on('end', function () {
+              assert.deepEqual(counts, [2, 1]);
+              assert.strictEqual(n, 3);
+              cb();
+            });
+          streams.__setMaxBlockCount(1);
+          encoder.write({});
+          encoder.write({});
+          encoder.end({});
+        });
+      });
+
       test('invalid magic bytes', function (cb) {
         var decoder = new BlockDecoder()
           .on('data', function () {})

@@ -286,6 +286,8 @@ export namespace Service {
 
 export namespace streams {
 
+  function __setMaxBlockCount(limit: number): void;
+
   class BlockDecoder extends stream.Duplex {
     constructor(opts?: Partial<DecoderOptions>);
     static defaultCodecs(): CodecOptions;

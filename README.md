@@ -99,6 +99,13 @@ const avro = require('avsc');
     .on('data', function (val) { /* Do something with the decoded value. */ });
   ```
 
+  By default, container blocks can hold up to 10 million records, including
+  records that take zero bytes. `BlockEncoder` starts a new block at the limit.
+  `BlockDecoder` rejects negative counts and counts above the limit.
+  Call `avro.streams.__setMaxBlockCount(n)` at startup to change the limit for
+  new encoders and decoders. The limit must be an integer from 1 through
+  `2^52 - 1` and is independent of the collection item limit.
+
 + Implement a TCP server for an [IDL-defined][idl] protocol:
 
   ```javascript
