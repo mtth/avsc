@@ -11,8 +11,9 @@ var index = require('../lib'),
     types = require('../lib/types'),
     assert = require('assert'),
     buffer = require('buffer'),
-    path = require('path'),
-    tmp = require('tmp');
+    fs = require('fs'),
+    os = require('os'),
+    path = require('path');
 
 var Buffer = buffer.Buffer;
 
@@ -90,19 +91,22 @@ suite('index', function () {
         {name: 'age', type: 'int'}
       ]
     });
-    var path = tmp.fileSync().name;
-    var encoder = index.createFileEncoder(path, type);
+    var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avsc-'));
+    var fpath = path.join(dir, 'person.avro');
+    var encoder = index.createFileEncoder(fpath, type);
     encoder.write({name: 'Ann', age: 32});
     encoder.end({name: 'Bob', age: 33});
     var n = 0;
     encoder.on('finish', function () {
       setTimeout(function () { // Hack to wait until the file is flushed.
-        index.createFileDecoder(path)
+        index.createFileDecoder(fpath)
           .on('data', function (obj) {
             n++;
             assert(type.isValid(obj));
           })
           .on('end', function () {
+            fs.unlinkSync(fpath);
+            fs.rmdirSync(dir);
             assert.equal(n, 2);
             cb();
           });
