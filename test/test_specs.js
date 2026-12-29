@@ -707,6 +707,77 @@ suite('specs', function () {
       );
     });
 
+    test('uuid and local_timestamp_ms type refs', function () {
+      assert.deepEqual(
+        readSchema('record Event { uuid id; local_timestamp_ms createdAt; }'),
+        {
+          type: 'record',
+          name: 'Event',
+          fields: [
+            {name: 'id', type: {type: 'string', logicalType: 'uuid'}},
+            {
+              name: 'createdAt',
+              type: {type: 'long', logicalType: 'local-timestamp-millis'}
+            }
+          ]
+        }
+      );
+    });
+
+    test('nested uuid and local_timestamp_ms type refs', function () {
+      var uuid = {type: 'string', logicalType: 'uuid'};
+      var timestamp = {type: 'long', logicalType: 'local-timestamp-millis'};
+      assert.deepEqual(
+        readSchema('union { null, uuid, local_timestamp_ms }'),
+        ['null', uuid, timestamp]
+      );
+      assert.deepEqual(
+        readSchema('array<uuid>'),
+        {type: 'array', items: uuid}
+      );
+      assert.deepEqual(
+        readSchema('map<local_timestamp_ms>'),
+        {type: 'map', values: timestamp}
+      );
+    });
+
+    test('uuid type ref with annotations and default', function () {
+      assert.deepEqual(
+        readSchema('record { @foo("bar") uuid @order("ignore") id = "a"; }'),
+        {
+          type: 'record',
+          fields: [
+            {
+              name: 'id',
+              type: {type: 'string', logicalType: 'uuid', foo: 'bar'},
+              order: 'ignore',
+              default: 'a'
+            }
+          ]
+        }
+      );
+    });
+
+    test('type ref names as field names', function () {
+      assert.deepEqual(
+        readSchema('record { string uuid; long `local_timestamp_ms`; }'),
+        {
+          type: 'record',
+          fields: [
+            {name: 'uuid', type: 'string'},
+            {name: 'local_timestamp_ms', type: 'long'}
+          ]
+        }
+      );
+    });
+
+    test('qualified reference matching a type ref name', function () {
+      assert.deepEqual(
+        readSchema('record { foo.uuid id; }'),
+        {type: 'record', fields: [{name: 'id', type: 'foo.uuid'}]}
+      );
+    });
+
     test('custom type ref', function () {
       var typeRefs = {foo: {logicalType: 'foo', type: 'long'}};
       assert.deepEqual(
@@ -749,6 +820,28 @@ suite('specs', function () {
       assert.deepEqual(
         readProtocol('protocol { /** Foo. */ int; }'),
         {types: [{doc: 'Foo.', type: 'int'}]}
+      );
+    });
+
+    test('uuid and local_timestamp_ms in messages', function () {
+      assert.deepEqual(
+        readProtocol(
+          'protocol { local_timestamp_ms createdAt(uuid id); uuid next(); }'
+        ),
+        {
+          messages: {
+            createdAt: {
+              request: [
+                {name: 'id', type: {type: 'string', logicalType: 'uuid'}}
+              ],
+              response: {type: 'long', logicalType: 'local-timestamp-millis'}
+            },
+            next: {
+              request: [],
+              response: {type: 'string', logicalType: 'uuid'}
+            }
+          }
+        }
       );
     });
 
