@@ -148,9 +148,17 @@ suite('utils', function () {
 
     var BufferPool = utils.BufferPool;
 
-    test('alloc negative length', function () {
+    test('invalid lengths leave the pool usable', function () {
       var pool = new BufferPool(16);
-      assert.throws(function () { pool.alloc(-1); });
+      var first = pool.alloc(2);
+      first.fill(1);
+      [-1, NaN, Infinity, 1.5, '2', undefined].forEach(function (len) {
+        assert.throws(function () { pool.alloc(len); }, /invalid buffer length/);
+      });
+      var next = pool.alloc(2);
+      assert.strictEqual(next.length, 2);
+      next.fill(2);
+      assert.deepEqual(first, utils.bufferFrom([1, 1]));
     });
 
     test('alloc beyond pool size', function () {
@@ -166,6 +174,30 @@ suite('utils', function () {
     var Tap = utils.Tap;
 
     suite('int & long', function () {
+
+      test('check the last byte on reads and skips', function () {
+        function check(method, size, max) {
+          var buf = utils.newBuffer(size);
+          buf.fill(0x80);
+          var tap = new Tap(buf.slice(0, -1));
+          tap[method]();
+          assert(!tap.isValid());
+          [max + 1, 0x80].forEach(function (last) {
+            buf[size - 1] = last;
+            assert.throws(function () { new Tap(buf)[method](); }, /encoding/);
+          });
+          buf[size - 1] = max;
+          tap = new Tap(buf);
+          tap[method]();
+          assert.strictEqual(tap.pos, size);
+        }
+        ['readInt', 'skipInt'].forEach(function (method) {
+          check(method, 5, 15);
+        });
+        ['readLong', 'skipLong', 'unpackLongBytes'].forEach(function (method) {
+          check(method, 10, 1);
+        });
+      });
 
       testWriterReader({
         elems: [0, -1, 109213, -1211, -1312411211, 900719925474090],
@@ -357,6 +389,8 @@ suite('utils', function () {
       });
 
       test('roundtrip bytes', function () {
+        roundtrip(utils.bufferFrom('0000000000000080', 'hex'));
+        roundtrip(utils.bufferFrom('ffffffffffffff7f', 'hex'));
         roundtrip(utils.bufferFrom([0, 0, 0, 0, 0, 0, 0, 0]));
         roundtrip(utils.bufferFrom('9007199254740995', 'hex'));
 

@@ -56,7 +56,7 @@ suite('types', function () {
 
     var data = [
       {
-        valid: [1, -3, 12314, 0, 1e9],
+        valid: [1, -3, 12314, 0, 1e9, -2147483648, 2147483647],
         invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213]
       }
     ];
@@ -153,6 +153,23 @@ suite('types', function () {
       var f = t2.fromBuffer(buf, t2.createResolver(t1));
       assert(Math.abs(f - n) / n < 1e-7);
       assert(t2.isValid(f));
+    });
+
+    test('large signed longs retain the zigzag sign bit', function () {
+      var type = Type.forSchema('long');
+      var buf = utils.bufferFrom('8180808080808010', 'hex');
+      assert.strictEqual(type.fromBuffer(buf), -4503599627370497);
+      assert.deepEqual(type.toBuffer(-4503599627370497), buf);
+      [-9007199254740990, 9007199254740990].forEach(function (n) {
+        assert.strictEqual(type.fromBuffer(type.toBuffer(n)), n);
+      });
+    });
+
+    test('retry incomplete longs before checking precision', function () {
+      var type = Type.forSchema('long');
+      var buf = utils.newBuffer(9);
+      buf.fill(0xff);
+      assert.strictEqual(type.decode(buf).offset, -1);
     });
 
     test('precision loss', function () {
@@ -329,6 +346,19 @@ suite('types', function () {
     ];
 
     testType(builtins.BytesType, data);
+
+    test('bytes and fixed after failed reads', function () {
+      var bytes = Type.forSchema('bytes');
+      var fixed = Type.forSchema({type: 'fixed', name: 'Pair', size: 2});
+      var invalid = utils.newBuffer(10);
+      invalid.fill(0x80);
+      assert.throws(function () { bytes.fromBuffer(invalid); }, /long encoding/);
+      var buf = utils.bufferFrom([4, 1, 2]);
+      assert.strictEqual(bytes.decode(buf.slice(0, 2)).offset, -1);
+      assert.deepEqual(bytes.fromBuffer(buf), utils.bufferFrom([1, 2]));
+      var pair = utils.bufferFrom([3, 4]);
+      assert.deepEqual(fixed.fromBuffer(pair), pair);
+    });
 
     test('resolve string > bytes', function () {
       var bytesT = Type.forSchema('bytes');

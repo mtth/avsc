@@ -505,6 +505,18 @@ suite('containers', function () {
         });
       });
 
+      test('malformed block length reports a stream error', function (cb) {
+        var decoder = new BlockDecoder().on('error', function (err) {
+          assert(/invalid long encoding/.test(err.message));
+          cb();
+        });
+        var length = utils.newBuffer(10);
+        length.fill(0x80);
+        decoder.write(headerBuf);
+        decoder.write(Buffer.concat([utils.bufferFrom([2]), length.slice(0, 9)]));
+        decoder.end(length.slice(9));
+      });
+
       test('split count and queued empty blocks', function (cb) {
         var n = 0;
         var decoder = new BlockDecoder()
