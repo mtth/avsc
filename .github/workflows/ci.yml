@@ -1,36 +1,29 @@
 name: CI
 on:
   push:
-    branches:
-      - master
-    paths-ignore:
-      - '**.md'
+    branches: [master]
+    paths-ignore: ['**.md']
   pull_request:
-    branches:
-      - master
-    paths-ignore:
-      - '**.md'
+    branches: [master]
+    paths-ignore: ['**.md']
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     strategy:
+      fail-fast: false
       matrix:
-        node:
-          - '22'
-          - '20'
-          - '18'
-    name: Test using node ${{ matrix.node }}
+        node: ['22', '24', '26']
+    name: Test using Node ${{ matrix.node }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Node ${{ matrix.node }}
-        shell: bash -eo pipefail -l {0}
-        run: |
-          nvm install --default ${{ matrix.node }}
-          dirname "$(nvm which ${{ matrix.node }})" >> "$GITHUB_PATH"
-      - name: Install
-        run: npm i
-      - name: Test
-        run: npm t
-      - name: Check types
-        run: npm run check-types
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm run check-types

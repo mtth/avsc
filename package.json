@@ -39,8 +39,9 @@
     "./lib/files": "./etc/browser/lib/files.js",
     "./lib/platform": "./etc/browser/lib/platform.js"
   },
+  "packageManager": "pnpm@12.31.0",
   "engines": {
-    "node": ">=6.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "check-types": "tsc --strict --noEmit types/test/*.ts",
@@ -54,7 +55,7 @@
     "@types/node": "^22.5.5",
     "benchmark": "~2.1.4",
     "eslint": "^8.30.0",
-    "mocha": "^10.2.0",
+    "mocha": "^12.0.3",
     "nyc": "~15.0.0",
     "tmp": "^0.1.0",
     "typescript": "^5.6.2"
