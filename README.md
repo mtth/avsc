@@ -16,7 +16,7 @@ specification](https://avro.apache.org/docs/1.12.0/specification/).
 
 ## Installation
 
-Avsc 6.x requires Node.js 22 or newer.
+`avsc` 6.x requires Node.js 22 or newer.
 
 ```sh
 $ npm install avsc

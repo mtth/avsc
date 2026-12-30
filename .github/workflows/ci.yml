@@ -1,11 +1,15 @@
 name: CI
 on:
   push:
-    branches: [master]
-    paths-ignore: ['**.md']
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
   pull_request:
-    branches: [master]
-    paths-ignore: ['**.md']
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
 permissions:
   contents: read
 jobs:
@@ -15,7 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24', '26']
+        node:
+          - '22'
+          - '24'
+          - '26'
     name: Test using Node ${{ matrix.node }}
     steps:
       - uses: actions/checkout@v7
