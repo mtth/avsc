@@ -659,6 +659,31 @@ suite('specs', () => {
       );
     });
 
+    test('comma-separated record fields', () => {
+      assert.deepEqual(
+        readSchema('record Point { int x, y; string label; }'),
+        readSchema('record Point { int x; int y; string label; }')
+      );
+    });
+
+    test('comma-separated fields have independent annotations and defaults', () => {
+      const schema = readSchema(
+        'record Point { /** coords */ int? @order("descending") x = 0, y = null, z; }'
+      );
+      assert.deepEqual(schema.fields, [
+        {
+          type: ['int', 'null'], name: 'x', doc: 'coords',
+          order: 'descending', default: 0
+        },
+        {type: ['null', 'int'], name: 'y', doc: 'coords', default: null},
+        {type: ['null', 'int'], name: 'z', doc: 'coords'}
+      ]);
+    });
+
+    test('comma-separated fields require a name after each comma', () => {
+      assert.throws(() => readSchema('record Point { int x,; }'), /name/);
+    });
+
     test('fixed', () => {
       assert.deepEqual(
         readSchema('@logicalType("address") @live(true) fixed Address(6)'),
@@ -775,6 +800,16 @@ suite('specs', () => {
   suite('readProtocol', () => {
 
     let readProtocol = specs.readProtocol;
+
+    test('record field groups do not change RPC parameter types', () => {
+      const protocol = readProtocol(
+        'protocol P { record Point { int x, y; } void plot(Point p, string label); }'
+      );
+      assert.deepEqual(protocol.messages.plot.request, [
+        {type: 'Point', name: 'p'},
+        {type: 'string', name: 'label'}
+      ]);
+    });
 
     test('anonymous protocol with javadoced type', () => {
       assert.deepEqual(
