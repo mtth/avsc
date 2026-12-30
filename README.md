@@ -16,6 +16,8 @@ specification](https://avro.apache.org/docs/1.12.0/specification/).
 
 ## Installation
 
+`avsc` 6.x requires Node.js 22 or newer.
+
 ```sh
 $ npm install avsc
 ```
@@ -80,6 +82,17 @@ const avro = require('avsc');
     .on('metadata', function (type) { /* `type` is the writer's type. */ })
     .on('data', function (val) { /* Do something with the decoded value. */ });
   ```
+
+
+## Development
+
+Use the pnpm version pinned in `package.json`. From the repository root, run
+
+```sh
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run check-types
+```
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks
