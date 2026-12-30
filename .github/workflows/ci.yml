@@ -35,3 +35,4 @@ jobs:
       - run: pnpm run lint
       - run: pnpm test
       - run: pnpm run check-types
+      - run: pnpm run check-package
