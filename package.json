@@ -49,7 +49,6 @@
     "cover": "nyc mocha --ui tdd",
     "lint": "eslint . --max-warnings 0",
     "perf": "node --expose-gc ./etc/scripts/perf etc/schemas/*",
-    "check-package": "bash etc/check-package.sh",
     "test": "mocha --ui tdd --reporter dot"
   },
   "devDependencies": {

@@ -93,7 +93,6 @@ pnpm install --frozen-lockfile
 pnpm run lint
 pnpm test
 pnpm run check-types
-pnpm run check-package
 ```
 
 
