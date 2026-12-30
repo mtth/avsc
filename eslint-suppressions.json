@@ -152,7 +152,7 @@
       "count": 1
     },
     "prefer-const": {
-      "count": 50
+      "count": 44
     }
   },
   "lib/files.js": {
@@ -222,7 +222,7 @@
       "count": 1
     },
     "prefer-const": {
-      "count": 251
+      "count": 249
     },
     "preserve-caught-error": {
       "count": 1
@@ -236,16 +236,16 @@
       "count": 2
     },
     "consistent-return": {
-      "count": 3
+      "count": 2
     },
     "curly": {
       "count": 4
     },
     "no-empty": {
-      "count": 2
+      "count": 1
     },
     "prefer-const": {
-      "count": 70
+      "count": 65
     },
     "unused-imports/no-unused-vars": {
       "count": 1
@@ -267,7 +267,7 @@
       "count": 2
     },
     "prefer-const": {
-      "count": 14
+      "count": 7
     }
   },
   "test/test_specs.js": {

@@ -203,6 +203,7 @@ export class Type {
   readonly name: string | undefined;
   readonly branchName: string | undefined;
   readonly typeName: string;
+  static __setMaxCollectionItems(limit: number): void;
   static forSchema(schema: Schema, opts?: Partial<ForSchemaOptions>): Type;
   static forTypes(types: Type[], opts?: Partial<TypeOptions>): Type;
   static forValue(value: object, opts?: Partial<ForValueOptions>): Type;
@@ -211,6 +212,8 @@ export class Type {
 
 
 export namespace streams {
+
+  function __setMaxBlockCount(limit: number): void;
 
   class BlockDecoder extends stream.Duplex {
     constructor(opts?: Partial<DecoderOptions>);
