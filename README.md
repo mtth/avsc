@@ -90,6 +90,7 @@ Use the pnpm version pinned in `package.json`. From the repository root, run
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm run lint
 pnpm test
 pnpm run check-types
 ```
