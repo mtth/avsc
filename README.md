@@ -90,9 +90,15 @@ Use the pnpm version pinned in `package.json`. From the repository root, run
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm run lint
 pnpm test
 pnpm run check-types
 ```
+
+
+ESLint tracks existing violations by file and rule in
+`eslint-suppressions.json`. After fixing violations, run
+`pnpm exec eslint . --prune-suppressions` and commit the reduced counts.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks

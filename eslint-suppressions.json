@@ -1,0 +1,346 @@
+{
+  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-avro-io.js": {
+    "comma-dangle": {
+      "count": 1
+    },
+    "eqeqeq": {
+      "count": 1
+    },
+    "no-throw-literal": {
+      "count": 3
+    },
+    "object-shorthand": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 9
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-avsc.js": {
+    "prefer-const": {
+      "count": 5
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-etp-avro.js": {
+    "prefer-const": {
+      "count": 5
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-json.js": {
+    "prefer-const": {
+      "count": 5
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-msgpack.js": {
+    "prefer-const": {
+      "count": 6
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-pson.js": {
+    "prefer-const": {
+      "count": 7
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-avro-io.js": {
+    "comma-dangle": {
+      "count": 1
+    },
+    "object-shorthand": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 8
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-avsc.js": {
+    "prefer-const": {
+      "count": 5
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-etp-avro.js": {
+    "prefer-const": {
+      "count": 6
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-json.js": {
+    "prefer-const": {
+      "count": 5
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-msgpack.js": {
+    "prefer-const": {
+      "count": 6
+    }
+  },
+  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-pson.js": {
+    "prefer-const": {
+      "count": 7
+    }
+  },
+  "etc/benchmarks/js-serialization-libraries/index.js": {
+    "comma-dangle": {
+      "count": 3
+    },
+    "consistent-return": {
+      "count": 1
+    },
+    "no-else-return": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 96
+    }
+  },
+  "etc/browser/avsc-types.js": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "etc/browser/avsc.js": {
+    "comma-dangle": {
+      "count": 1
+    },
+    "object-shorthand": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 11
+    }
+  },
+  "etc/browser/lib/md5.js": {
+    "comma-dangle": {
+      "count": 1
+    },
+    "no-multi-spaces": {
+      "count": 20
+    },
+    "prefer-const": {
+      "count": 7
+    }
+  },
+  "etc/browser/lib/platform.js": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "etc/integration/src/main/js/http_client.js": {
+    "comma-dangle": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 5
+    }
+  },
+  "etc/integration/src/main/js/tcp_client.js": {
+    "prefer-const": {
+      "count": 6
+    }
+  },
+  "etc/integration/src/main/js/tcp_server.js": {
+    "prefer-const": {
+      "count": 4
+    }
+  },
+  "lib/containers.js": {
+    "comma-dangle": {
+      "count": 13
+    },
+    "consistent-return": {
+      "count": 3
+    },
+    "no-else-return": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 50
+    }
+  },
+  "lib/files.js": {
+    "comma-dangle": {
+      "count": 2
+    },
+    "curly": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 4
+    }
+  },
+  "lib/index.js": {
+    "no-useless-assignment": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 14
+    }
+  },
+  "lib/platform.js": {
+    "prefer-const": {
+      "count": 3
+    }
+  },
+  "lib/specs.js": {
+    "comma-dangle": {
+      "count": 3
+    },
+    "consistent-return": {
+      "count": 4
+    },
+    "max-len": {
+      "count": 1
+    },
+    "no-else-return": {
+      "count": 1
+    },
+    "no-undef-init": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 68
+    },
+    "radix": {
+      "count": 1
+    },
+    "unused-imports/no-unused-vars": {
+      "count": 5
+    }
+  },
+  "lib/types.js": {
+    "comma-dangle": {
+      "count": 17
+    },
+    "consistent-return": {
+      "count": 4
+    },
+    "no-else-return": {
+      "count": 11
+    },
+    "no-useless-catch": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 251
+    },
+    "preserve-caught-error": {
+      "count": 1
+    },
+    "unused-imports/no-unused-vars": {
+      "count": 4
+    }
+  },
+  "lib/utils.js": {
+    "comma-dangle": {
+      "count": 2
+    },
+    "consistent-return": {
+      "count": 3
+    },
+    "curly": {
+      "count": 4
+    },
+    "no-empty": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 70
+    },
+    "unused-imports/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/test_containers.js": {
+    "comma-dangle": {
+      "count": 31
+    },
+    "object-shorthand": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 161
+    }
+  },
+  "test/test_index.js": {
+    "comma-dangle": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 14
+    }
+  },
+  "test/test_specs.js": {
+    "comma-dangle": {
+      "count": 104
+    },
+    "max-len": {
+      "count": 1
+    },
+    "no-multi-spaces": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 49
+    }
+  },
+  "test/test_types.js": {
+    "comma-dangle": {
+      "count": 281
+    },
+    "consistent-return": {
+      "count": 9
+    },
+    "max-len": {
+      "count": 3
+    },
+    "no-else-return": {
+      "count": 1
+    },
+    "no-unneeded-ternary": {
+      "count": 1
+    },
+    "object-shorthand": {
+      "count": 25
+    },
+    "prefer-const": {
+      "count": 680
+    },
+    "unused-imports/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "test/test_utils.js": {
+    "comma-dangle": {
+      "count": 9
+    },
+    "object-shorthand": {
+      "count": 21
+    },
+    "prefer-const": {
+      "count": 43
+    }
+  },
+  "types/index.d.ts": {
+    "@stylistic/member-delimiter-style": {
+      "count": 6
+    },
+    "@stylistic/quotes": {
+      "count": 9
+    },
+    "@typescript-eslint/no-extraneous-class": {
+      "count": 1
+    },
+    "max-len": {
+      "count": 7
+    },
+    "no-multi-spaces": {
+      "count": 6
+    }
+  },
+  "types/test/461.ts": {
+    "@stylistic/quotes": {
+      "count": 9
+    }
+  }
+}

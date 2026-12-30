@@ -1,0 +1,7 @@
+minimumReleaseAgeExclude:
+  - '@mtth/eslint-plugin@0.10.5'
+
+# Remove when Mocha and nyc are replaced by Vitest.
+overrides:
+  'glob@13': ^14.0.6
+  'minimatch@10': ^11.0.8

@@ -1,4 +1,4 @@
-import * as Avro from '../index'
+import * as Avro from '../index';
 
 const e = Avro.Type.forSchema({
     name: "enum",
@@ -6,7 +6,7 @@ const e = Avro.Type.forSchema({
     symbols: ["foo", "bar", "baz"],
 });
 
-const record = Avro.Type.forSchema({
+const _record = Avro.Type.forSchema({
     name: "record",
     type: "record",
     fields: [

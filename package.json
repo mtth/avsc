@@ -44,21 +44,23 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "check-types": "tsc --strict --noEmit types/test/*.ts",
+    "check-types": "tsc --types node --strict --noEmit types/test/*.ts",
     "clean": "rm -rf coverage node_modules",
-    "cover": "nyc mocha -- --ui tdd",
-    "lint": "eslint etc/ lib/ test/ \"etc/scripts/**\"",
+    "cover": "nyc mocha --ui tdd",
+    "lint": "eslint . --max-warnings 0",
     "perf": "node --expose-gc ./etc/scripts/perf etc/schemas/*",
     "test": "mocha --ui tdd --reporter dot"
   },
   "devDependencies": {
-    "@types/node": "^22.5.5",
+    "@mtth/eslint-plugin": "0.10.5",
+    "@types/node": "^22.20.8",
     "benchmark": "~2.1.4",
-    "eslint": "^8.30.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "mocha": "^12.0.3",
-    "nyc": "~15.0.0",
-    "tmp": "^0.1.0",
-    "typescript": "^5.6.2"
+    "nyc": "^18.0.0",
+    "tmp": "^0.2.7",
+    "typescript": "^6.0.3"
   },
   "author": {
     "name": "Matthieu Monsch",
