@@ -99,7 +99,8 @@ const avro = require('avsc');
 
 ## Development
 
-Use the pnpm version pinned in `package.json`. From the repository root, run
+Use the latest Node.js 22, 24, or 26 release for development and the pnpm
+version pinned in `package.json`. From the repository root, run
 
 ```sh
 pnpm install --frozen-lockfile
@@ -107,6 +108,8 @@ pnpm run lint
 pnpm test
 pnpm run check-types
 ```
+
+Run `pnpm run cover` to run the Vitest suite with V8 coverage.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks

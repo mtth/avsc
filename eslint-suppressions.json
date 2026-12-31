@@ -230,7 +230,7 @@
   },
   "test/test_specs.js": {
     "prefer-const": {
-      "count": 49
+      "count": 48
     }
   },
   "test/test_types.js": {
