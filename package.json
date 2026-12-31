@@ -49,7 +49,7 @@
     "cover": "vitest run --coverage",
     "fix": "prettier --write \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
     "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\"",
-    "perf": "node --expose-gc ./etc/scripts/perf etc/schemas/*",
+    "perf": "node --random-seed=42 ./etc/scripts/perf",
     "test": "vitest run"
   },
   "devDependencies": {
@@ -57,7 +57,6 @@
     "@mtth/prettier-typescript": "0.10.5",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
-    "benchmark": "~2.1.4",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "prettier": "3.10.3",
