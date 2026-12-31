@@ -1442,6 +1442,17 @@ suite('types', () => {
       }
     });
 
+    test('array comparisons reject negative item lengths', () => {
+      const invalid = Buffer.from([4, 1, 0, 0, 0]); // First item has length -1.
+      const valid = Buffer.from([4, 0, 0, 0]); // Two empty items.
+      for (const items of ['bytes', 'string']) {
+        const t = Type.forSchema({type: 'array', items});
+        assert.throws(() => t.compareBuffers(invalid, valid), /truncated buffer/);
+        assert.throws(() => t.compareBuffers(valid, invalid), /truncated buffer/);
+        assert.throws(() => t.compareBuffers(invalid, invalid), /truncated buffer/);
+      }
+    });
+
     test('array comparisons stop at the first incomplete item', () => {
       const t = Type.forSchema({type: 'array', items: 'int'});
       const partial = Buffer.from([6]);
