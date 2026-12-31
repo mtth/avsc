@@ -31,36 +31,37 @@ main() { # /
 	cd "$consumer/avsc"
 
 	cat >consumer.ts <<-'TS'
-		import avro from 'avsc';
+		import avro, {parseType} from 'avsc';
 		import assert from 'node:assert/strict';
 
 		assert.equal(typeof avro.streams.BlockEncoder, 'function');
 		assert.equal(typeof avro.readSchema, 'function');
-		const type = avro.Type.forSchema({
+		assert.equal(parseType, avro.parseType);
+		const type = parseType<{name: string}>({
 		  type: 'record',
 		  name: 'Pet',
 		  fields: [{name: 'name', type: 'string'}],
 		});
 		const pet = {name: 'Ada'};
-		assert.equal(type.fromBuffer(type.toBuffer(pet)).name, pet.name);
+		assert.equal(type.binaryDecode(type.binaryEncode(pet)).name, pet.name);
 	TS
 
 	install_package "$root/packages/types" @avro/types "$consumer/portable"
 	cd "$consumer/portable"
 	cat >portable.ts <<-'TS'
-		import {Type, types} from '@avro/types';
+		import {parseType, isType} from '@avro/types';
 
-		const type = Type.forSchema('string');
+		const type = parseType('string');
 		const value = 'a long string with non-ASCII bytes: \u2603';
-		const bytes = Type.forSchema('bytes');
+		const bytes = parseType('bytes');
 		const data = Uint8Array.from({length: 256}, (_, i) => i);
-		const digest = Array.from(Type.forSchema('int').fingerprint(),
+		const digest = Array.from(parseType('int').fingerprint(),
 		  byte => byte.toString(16).padStart(2, '0')).join('');
-		if (!(type instanceof types.StringType) ||
-		    type.fromBuffer(type.toBuffer(value)) !== value ||
-		    bytes.compare(bytes.fromString(bytes.toString(data)), data) !== 0 ||
+		if (!isType(type, 'string') ||
+		    type.binaryDecode(type.binaryEncode(value)) !== value ||
+		    bytes.compare(bytes.jsonDecode(bytes.jsonEncode(data)), data) !== 0 ||
 		    digest !== 'ef524ea1b91e73173d938ade36c1db32' ||
-		    !type.equals(Type.forSchema('string'))) {
+		    !type.equals(parseType('string'))) {
 		  throw new Error('invalid portable types');
 		}
 	TS
@@ -85,13 +86,13 @@ main() { # /
 	npm install --offline --ignore-scripts --omit=dev --no-audit --no-fund \
 			./*.tgz ../portable/*.tgz
 	cat >mixed.ts <<-'TS'
-		import {Type} from '@avro/types';
+		import {parseType} from '@avro/types';
 		import avro from 'avsc';
 		import assert from 'node:assert/strict';
 
-		const type = Type.forSchema('string');
+		const type = parseType('string');
 		const encoder = new avro.streams.BlockEncoder(type);
-		assert(avro.Type.isType(type));
+		assert(avro.isType(type));
 		encoder.end('hello');
 	TS
 	"$root/node_modules/.bin/tsc" --strict --module nodenext --types node \

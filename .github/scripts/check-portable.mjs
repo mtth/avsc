@@ -9,7 +9,7 @@ import {rolldown} from 'rolldown';
 
 const require = createRequire(join(cwd(), 'package.json'));
 const portable = require('@avro/types');
-assert.equal(portable.Type.forSchema('int').fingerprint('sha256').length, 32);
+assert.equal(portable.parseType('int').fingerprint('sha256').length, 32);
 
 const bundle = await rolldown({
   input: 'portable.ts',

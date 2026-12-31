@@ -17,9 +17,8 @@ let HEADER_TYPE = containers.HEADER_TYPE;
 let Header = HEADER_TYPE.recordConstructor;
 let MAGIC_BYTES = containers.MAGIC_BYTES;
 let SYNC = Buffer.from('atokensyncheader');
-let Type = avro.Type;
+let {parseType} = avro;
 let streams = containers.streams;
-let builtins = avro.types;
 
 const DECODER = new TextDecoder();
 
@@ -29,7 +28,7 @@ suite('containers', () => {
       let RawEncoder = streams.RawEncoder;
 
       test('flush once', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let buf;
         let encoder = new RawEncoder(t).on('data', (chunk) => {
           assert.strictEqual(buf, undefined);
@@ -44,7 +43,7 @@ suite('containers', () => {
       });
 
       test('write multiple', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let bufs = [];
         let encoder = new RawEncoder(t, {batchSize: 1}).on('data', (chunk) => {
           bufs.push(chunk);
@@ -57,7 +56,7 @@ suite('containers', () => {
       });
 
       test('resize', async () => {
-        let t = Type.forSchema({type: 'fixed', name: 'A', size: 2});
+        let t = parseType({type: 'fixed', name: 'A', size: 2});
         let data = Buffer.from([48, 18]);
         let buf;
         let encoder = new RawEncoder(t, {batchSize: 1}).on('data', (chunk) => {
@@ -72,7 +71,7 @@ suite('containers', () => {
       });
 
       test('flush when full', async () => {
-        let t = Type.forSchema({type: 'fixed', name: 'A', size: 2});
+        let t = parseType({type: 'fixed', name: 'A', size: 2});
         let data = Buffer.from([48, 18]);
         let chunks = [];
         let encoder = new RawEncoder(t, {batchSize: 2}).on('data', (chunk) => {
@@ -87,7 +86,7 @@ suite('containers', () => {
       });
 
       test('empty', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let chunks = [];
         let encoder = new RawEncoder(t, {batchSize: 2}).on('data', (chunk) => {
           chunks.push(chunk);
@@ -106,11 +105,11 @@ suite('containers', () => {
 
       test('writer type from schema', () => {
         let encoder = new RawEncoder('int');
-        assert(encoder._type instanceof builtins.IntType);
+        assert(avro.isType(encoder._type, 'int'));
       });
 
       test('invalid object', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let encoder = new RawEncoder(t);
         const error = once(encoder, 'error');
         encoder.write('hi');
@@ -124,10 +123,10 @@ suite('containers', () => {
       const schema = {type: 'array', items: 'int'};
 
       beforeEach(() => {
-        Type.__setMaxCollectionItems(2);
+        avro.setMaxCollectionItems(2);
       });
       afterEach(() => {
-        Type.__setMaxCollectionItems(defaultLimit);
+        avro.setMaxCollectionItems(defaultLimit);
       });
 
       test('raw decoder retries and subsequent values', async () => {
@@ -155,17 +154,19 @@ suite('containers', () => {
       });
 
       test('container header limit error', async () => {
-        Type.__setMaxCollectionItems(0);
+        avro.setMaxCollectionItems(0);
         const decoder = new streams.BlockDecoder();
         const error = once(decoder, 'error');
         decoder.end(
-          new Header(
-            MAGIC_BYTES,
-            {
-              'avro.schema': Buffer.from('"int"'),
-            },
-            SYNC
-          ).toBuffer()
+          HEADER_TYPE.binaryEncode(
+            new Header(
+              MAGIC_BYTES,
+              {
+                'avro.schema': Buffer.from('"int"'),
+              },
+              SYNC
+            )
+          )
         );
         const [err] = await error;
         assert(/collection item limit exceeded/.test(err.message));
@@ -197,7 +198,7 @@ suite('containers', () => {
       });
 
       test('block noDecode preserves map bytes', async () => {
-        const t = Type.forSchema({type: 'map', values: 'int'});
+        const t = parseType({type: 'map', values: 'int'});
         const encoder = new streams.BlockEncoder(t);
         const values = [];
         const decoder = encoder
@@ -208,7 +209,7 @@ suite('containers', () => {
         const ended = once(decoder, 'end');
         encoder.end({a: 1});
         await ended;
-        assert.deepEqual(values, [t.toBuffer({a: 1})]);
+        assert.deepEqual(values, [t.binaryEncode({a: 1})]);
       });
 
       test('block noDecode reports invalid sizes', async () => {
@@ -216,15 +217,19 @@ suite('containers', () => {
         const error = once(decoder, 'error');
         decoder.resume();
         decoder.write(
-          new Header(
-            MAGIC_BYTES,
-            {
-              'avro.schema': Buffer.from(JSON.stringify(schema)),
-            },
-            SYNC
-          ).toBuffer()
+          HEADER_TYPE.binaryEncode(
+            new Header(
+              MAGIC_BYTES,
+              {
+                'avro.schema': Buffer.from(JSON.stringify(schema)),
+              },
+              SYNC
+            )
+          )
         );
-        decoder.end(new Block(1, Buffer.from([1, 1]), SYNC).toBuffer());
+        decoder.end(
+          BLOCK_TYPE.binaryEncode(new Block(1, Buffer.from([1, 1]), SYNC))
+        );
         const [err] = await error;
         assert(/invalid collection block size/.test(err.message));
       });
@@ -237,11 +242,13 @@ suite('containers', () => {
           },
           SYNC
         );
-        const t = Type.forSchema(schema);
+        const t = parseType(schema);
         const chunk = Buffer.concat([
-          header.toBuffer(),
-          new Block(1, t.toBuffer([1, 2, 3]), SYNC).toBuffer(),
-          new Block(1, t.toBuffer([4]), SYNC).toBuffer(),
+          HEADER_TYPE.binaryEncode(header),
+          BLOCK_TYPE.binaryEncode(
+            new Block(1, t.binaryEncode([1, 2, 3]), SYNC)
+          ),
+          BLOCK_TYPE.binaryEncode(new Block(1, t.binaryEncode([4]), SYNC)),
         ]);
         let writeError, endError, streamError;
         const decoder = new streams.BlockDecoder().on('error', (err) => {
@@ -287,7 +294,7 @@ suite('containers', () => {
       let RawDecoder = streams.RawDecoder;
 
       test('single item', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let objs = [];
         let decoder = new RawDecoder(t).on('data', (obj) => {
           objs.push(obj);
@@ -305,7 +312,7 @@ suite('containers', () => {
       });
 
       test('decoding', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let objs = [];
         let decoder = new RawDecoder(t).on('data', (obj) => {
           objs.push(obj);
@@ -318,7 +325,7 @@ suite('containers', () => {
       });
 
       test('no decoding', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let bufs = [Buffer.from([3]), Buffer.from([124])];
         let objs = [];
         let decoder = new RawDecoder(t, {noDecode: true}).on('data', (obj) => {
@@ -332,7 +339,7 @@ suite('containers', () => {
       });
 
       test('write partial', async () => {
-        let t = Type.forSchema('bytes');
+        let t = parseType('bytes');
         let objs = [];
         let decoder = new RawDecoder(t).on('data', (obj) => {
           objs.push(obj);
@@ -348,7 +355,7 @@ suite('containers', () => {
       });
 
       test('read before write', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let objs = [];
         let decoder = new RawDecoder(t).on('data', (obj) => {
           objs.push(obj);
@@ -371,21 +378,21 @@ suite('containers', () => {
       });
 
       test('invalid codec', () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         assert.throws(() => {
           new BlockEncoder(t, {codec: 'foo'});
         });
       });
 
       test('invalid metadata', () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         assert.throws(() => {
           new BlockEncoder(t, {metadata: {bar: 'foo'}});
         }, /invalid metadata/);
       });
 
       test('invalid object', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let encoder = new BlockEncoder(t);
         const error = once(encoder, 'error');
         encoder.write('hi');
@@ -393,7 +400,7 @@ suite('containers', () => {
       });
 
       test('empty eager header', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let chunks = [];
         let encoder = new BlockEncoder(t, {writeHeader: true}).on(
           'data',
@@ -408,7 +415,7 @@ suite('containers', () => {
       });
 
       test('empty lazy header', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let pushed = false;
         let encoder = new BlockEncoder(t, {omitHeader: false}).on(
           'data',
@@ -423,7 +430,7 @@ suite('containers', () => {
       });
 
       test('empty pipe', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let rs = new stream.Readable();
         rs._read = function () {
           this.push(null);
@@ -435,7 +442,7 @@ suite('containers', () => {
       });
 
       test('flush on finish', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let chunks = [];
         let encoder = new BlockEncoder(t, {
           omitHeader: true,
@@ -457,7 +464,7 @@ suite('containers', () => {
       });
 
       test('flush on finish slow codec', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let pushed = false;
         let encoder = new BlockEncoder(t, {
           blockSize: 1,
@@ -482,7 +489,7 @@ suite('containers', () => {
 
       test('flush when full', async () => {
         let chunks = [];
-        let encoder = new BlockEncoder(Type.forSchema('int'), {
+        let encoder = new BlockEncoder(parseType('int'), {
           writeHeader: false,
           syncMarker: SYNC,
           blockSize: 2,
@@ -507,7 +514,7 @@ suite('containers', () => {
       });
 
       test('resize', async () => {
-        let t = Type.forSchema({type: 'fixed', size: 8, name: 'Eight'});
+        let t = parseType({type: 'fixed', size: 8, name: 'Eight'});
         let buf = Buffer.from('abcdefgh');
         let chunks = [];
         let encoder = new BlockEncoder(t, {
@@ -527,7 +534,7 @@ suite('containers', () => {
       });
 
       test('compression error', async () => {
-        let t = Type.forSchema('int');
+        let t = parseType('int');
         let codecs = {
           invalid: function (data, cb) {
             cb(new Error('ouch'));
@@ -564,16 +571,20 @@ suite('containers', () => {
       let BlockDecoder = streams.BlockDecoder;
 
       const emptySchema = {type: 'record', name: 'Empty', fields: []};
-      const headerBuf = new Header(
-        MAGIC_BYTES,
-        {
-          'avro.schema': Buffer.from(JSON.stringify(emptySchema)),
-        },
-        SYNC
-      ).toBuffer();
+      const headerBuf = HEADER_TYPE.binaryEncode(
+        new Header(
+          MAGIC_BYTES,
+          {
+            'avro.schema': Buffer.from(JSON.stringify(emptySchema)),
+          },
+          SYNC
+        )
+      );
 
       function emptyBlock(count) {
-        return new Block(count, new Uint8Array(0), SYNC).toBuffer();
+        return BLOCK_TYPE.binaryEncode(
+          new Block(count, new Uint8Array(0), SYNC)
+        );
       }
 
       [-1, 10000001, 2147483648, 4294967297].forEach((count) => {
@@ -758,7 +769,7 @@ suite('containers', () => {
           },
           SYNC
         );
-        decoder.write(header.toBuffer());
+        decoder.write(HEADER_TYPE.binaryEncode(header));
         decoder.write(Buffer.from([0, 0])); // Empty block.
         decoder.end(Buffer.from('alongerstringthansixteenbytes'));
         await error;
@@ -772,7 +783,7 @@ suite('containers', () => {
           {'avro.schema': Buffer.from('"int"')},
           SYNC
         );
-        decoder.end(header.toBuffer());
+        decoder.end(HEADER_TYPE.binaryEncode(header));
         await ended;
       });
 
@@ -787,7 +798,7 @@ suite('containers', () => {
           },
           SYNC
         );
-        decoder.end(header.toBuffer());
+        decoder.end(HEADER_TYPE.binaryEncode(header));
         await error;
       });
 
@@ -802,7 +813,7 @@ suite('containers', () => {
           },
           SYNC
         );
-        decoder.end(header.toBuffer());
+        decoder.end(HEADER_TYPE.binaryEncode(header));
         await error;
       });
 
@@ -812,11 +823,9 @@ suite('containers', () => {
           vals.push(val);
         });
         const ended = once(decoder, 'end');
-        let buf = new Header(
-          MAGIC_BYTES,
-          {'avro.schema': Buffer.from('"int"')},
-          SYNC
-        ).toBuffer();
+        let buf = HEADER_TYPE.binaryEncode(
+          new Header(MAGIC_BYTES, {'avro.schema': Buffer.from('"int"')}, SYNC)
+        );
         decoder.write(buf.subarray(0, 5)); // Part of header.
         decoder.write(buf.subarray(5));
         decoder.write(Buffer.from([2, 2, 4]));
@@ -827,7 +836,7 @@ suite('containers', () => {
       });
 
       test('corrupt data', async () => {
-        let type = Type.forSchema('string');
+        let type = parseType('string');
         let decoder = new BlockDecoder().on('data', () => {});
         const error = once(decoder, 'error');
         let header = new Header(
@@ -838,16 +847,18 @@ suite('containers', () => {
           },
           SYNC
         );
-        decoder.write(header.toBuffer());
+        decoder.write(HEADER_TYPE.binaryEncode(header));
         decoder.end(
-          new Block(
-            5,
-            Buffer.concat([
-              type.toBuffer('hi'),
-              Buffer.from([77]), // Corrupt (negative length).
-            ]),
-            SYNC
-          ).toBuffer()
+          BLOCK_TYPE.binaryEncode(
+            new Block(
+              5,
+              Buffer.concat([
+                type.binaryEncode('hi'),
+                Buffer.from([77]), // Corrupt (negative length).
+              ]),
+              SYNC
+            )
+          )
         );
         await error;
       });
@@ -856,7 +867,7 @@ suite('containers', () => {
 
   suite('encode & decode', () => {
     test('uncompressed int', async () => {
-      let t = Type.forSchema('int');
+      let t = parseType('int');
       let objs = [];
       let encoderInfos = [];
       let decoderInfos = [];
@@ -883,7 +894,7 @@ suite('containers', () => {
     });
 
     test('uncompressed int non decoded', async () => {
-      let t = Type.forSchema('int');
+      let t = parseType('int');
       let objs = [];
       let encoder = new streams.BlockEncoder(t);
       let decoder = new streams.BlockDecoder({noDecode: true}).on(
@@ -900,7 +911,7 @@ suite('containers', () => {
     });
 
     test('uncompressed int after delay', async () => {
-      let t = Type.forSchema('int');
+      let t = parseType('int');
       let objs = [];
       let encoder = new streams.BlockEncoder(t);
       let decoder = new streams.BlockDecoder();
@@ -918,7 +929,7 @@ suite('containers', () => {
     });
 
     test('uncompressed empty record', async () => {
-      let t = Type.forSchema({type: 'record', name: 'A', fields: []});
+      let t = parseType({type: 'record', name: 'A', fields: []});
       let objs = [];
       let encoder = new streams.BlockEncoder(t);
       let decoder = new streams.BlockDecoder().on('data', (obj) => {
@@ -933,7 +944,7 @@ suite('containers', () => {
     });
 
     test('deflated records', async () => {
-      let t = Type.forSchema({
+      let t = parseType({
         type: 'record',
         name: 'Person',
         fields: [
@@ -941,7 +952,7 @@ suite('containers', () => {
           {name: 'age', type: 'int'},
         ],
       });
-      let Person = t.getRecordConstructor();
+      let Person = t.recordConstructor;
       let p1 = [new Person('Ann', 23), new Person('Bob', 25)];
       let p2 = [];
       let encoder = new streams.BlockEncoder(t, {
@@ -964,7 +975,7 @@ suite('containers', () => {
     });
 
     test('decompression error', async () => {
-      let t = Type.forSchema('int');
+      let t = parseType('int');
       let codecs = {
         null: function (data, cb) {
           cb(new Error('ouch'));
@@ -980,7 +991,7 @@ suite('containers', () => {
 
     test('decompression late read', async () => {
       let chunks = [];
-      let encoder = new streams.BlockEncoder(Type.forSchema('int'));
+      let encoder = new streams.BlockEncoder(parseType('int'));
       let decoder = new streams.BlockDecoder();
       encoder.pipe(decoder);
       encoder.end(1);
@@ -992,8 +1003,8 @@ suite('containers', () => {
     });
 
     test('parse hook', async () => {
-      let t1 = Type.forSchema({type: 'map', values: 'int'});
-      let t2 = Type.forSchema({
+      let t1 = parseType({type: 'map', values: 'int'});
+      let t2 = parseType({
         type: 'array',
         items: {
           name: 'Person',
@@ -1004,7 +1015,7 @@ suite('containers', () => {
           ],
         },
       });
-      let Person = t2.getItemsType().getRecordConstructor();
+      let Person = t2.itemsType.recordConstructor;
       let persons = [];
       let encoder = new streams.BlockEncoder(t1);
       let decoder = new streams.BlockDecoder({parseHook}).on('data', (val) => {
@@ -1018,7 +1029,7 @@ suite('containers', () => {
       encoder.end();
 
       function parseHook(schema) {
-        assert.deepEqual(schema, t1.getSchema());
+        assert.deepEqual(schema, t1.schema());
         return t2;
       }
       await ended;
@@ -1030,12 +1041,12 @@ suite('containers', () => {
     });
 
     test('reader type', async () => {
-      let t1 = Type.forSchema({
+      let t1 = parseType({
         name: 'Person',
         type: 'record',
         fields: [{name: 'name', type: 'string'}],
       });
-      let t2 = Type.forSchema({
+      let t2 = parseType({
         name: 'Person',
         type: 'record',
         fields: [
@@ -1110,8 +1121,8 @@ suite('containers', () => {
     });
 
     test('metadata', async () => {
-      let t = Type.forSchema('string');
-      let buf = t.toBuffer('hello');
+      let t = parseType('string');
+      let buf = t.binaryEncode('hello');
       let sawBuf = false;
       let objs = [];
       let encoder = new streams.BlockEncoder(t, {metadata: {foo: buf}});
@@ -1132,14 +1143,14 @@ suite('containers', () => {
     });
 
     test('empty block', async () => {
-      let t = Type.forSchema('int');
+      let t = parseType('int');
       let vals = [];
       let decoder = new streams.BlockDecoder().on('data', (val) => {
         vals.push(val);
       });
       const ended = once(decoder, 'end');
       decoder.write(
-        HEADER_TYPE.toBuffer({
+        HEADER_TYPE.binaryEncode({
           magic: MAGIC_BYTES,
           meta: {
             'avro.schema': Buffer.from('"int"'),
@@ -1149,23 +1160,23 @@ suite('containers', () => {
         })
       );
       decoder.write(
-        BLOCK_TYPE.toBuffer({
+        BLOCK_TYPE.binaryEncode({
           count: 1,
-          data: t.toBuffer(1),
+          data: t.binaryEncode(1),
           sync: SYNC,
         })
       );
       decoder.write(
-        BLOCK_TYPE.toBuffer({
+        BLOCK_TYPE.binaryEncode({
           count: 0,
           data: Buffer.from([]),
           sync: SYNC,
         })
       );
       decoder.write(
-        BLOCK_TYPE.toBuffer({
+        BLOCK_TYPE.binaryEncode({
           count: 1,
-          data: t.toBuffer(2),
+          data: t.binaryEncode(2),
           sync: SYNC,
         })
       );

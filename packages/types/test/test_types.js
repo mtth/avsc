@@ -1,6 +1,6 @@
 'use strict';
 
-let types = require('../lib/types'),
+let types = require('../dist/types').internals,
   utils = require('../lib/utils'),
   assert = require('assert'),
   buffer = require('buffer');
@@ -30,17 +30,17 @@ suite('types', () => {
 
     test('compare buffers', () => {
       let t = new builtins.BooleanType();
-      let bt = t.toBuffer(true);
-      let bf = t.toBuffer(false);
-      assert.equal(t.compareBuffers(bt, bf), 1);
-      assert.equal(t.compareBuffers(bf, bt), -1);
-      assert.equal(t.compareBuffers(bt, bt), 0);
+      let bt = t.binaryEncode(true);
+      let bf = t.binaryEncode(false);
+      assert.equal(t.binaryCompare(bt, bf), 1);
+      assert.equal(t.binaryCompare(bf, bt), -1);
+      assert.equal(t.binaryCompare(bt, bt), 0);
     });
 
     test('get name', () => {
       let t = new builtins.BooleanType();
-      assert.strictEqual(t.getName(), undefined);
-      assert.equal(t.getName(true), 'boolean');
+      assert.strictEqual(t.name, undefined);
+      assert.equal(t.branchName, 'boolean');
     });
   });
 
@@ -57,25 +57,22 @@ suite('types', () => {
     test('reject oversized integers when reading and comparing', () => {
       const type = Type.forSchema('int');
       const buf = new Uint8Array([128, 128, 128, 128, 16]);
-      assert.throws(() => type.fromBuffer(buf), /invalid int encoding/);
-      assert.throws(
-        () => type.compareBuffers(buf, buf),
-        /invalid int encoding/
-      );
+      assert.throws(() => type.binaryDecode(buf), /invalid int encoding/);
+      assert.throws(() => type.binaryCompare(buf, buf), /invalid int encoding/);
     });
 
     test('toBuffer int', () => {
       let type = Type.forSchema('int');
-      assert.equal(type.fromBuffer(Buffer.from([0x80, 0x01])), 64);
-      assert(Buffer.from([0]).equals(type.toBuffer(0)));
+      assert.equal(type.binaryDecode(Buffer.from([0x80, 0x01])), 64);
+      assert(Buffer.from([0]).equals(type.binaryEncode(0)));
     });
 
     test('resolve int > long', () => {
       let intType = Type.forSchema('int');
       let longType = Type.forSchema('long');
-      let buf = intType.toBuffer(123);
+      let buf = intType.binaryEncode(123);
       assert.equal(
-        longType.fromBuffer(buf, longType.createResolver(intType)),
+        longType.binaryDecode(buf, longType.createResolver(intType)),
         123
       );
     });
@@ -83,30 +80,30 @@ suite('types', () => {
     test('resolve int > U[null, int]', () => {
       let wt = Type.forSchema('int');
       let rt = Type.forSchema(['null', 'int']);
-      let buf = wt.toBuffer(123);
-      assert.deepEqual(rt.fromBuffer(buf, rt.createResolver(wt)), 123);
+      let buf = wt.binaryEncode(123);
+      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), 123);
     });
 
     test('resolve int > W[null, int]', () => {
       let wt = Type.forSchema('int');
       let rt = Type.forSchema(['null', 'int'], {wrapUnions: true});
-      let buf = wt.toBuffer(123);
-      assert.deepEqual(rt.fromBuffer(buf, rt.createResolver(wt)), {int: 123});
+      let buf = wt.binaryEncode(123);
+      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), {int: 123});
     });
 
     test('resolve int > float', () => {
       let wt = Type.forSchema('int');
       let rt = Type.forSchema('float');
-      let buf = wt.toBuffer(123);
-      assert.deepEqual(rt.fromBuffer(buf, rt.createResolver(wt)), 123);
+      let buf = wt.binaryEncode(123);
+      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), 123);
     });
 
     test('resolve int > double', () => {
       let wt = Type.forSchema('int');
       let rt = Type.forSchema('double');
       let n = Math.pow(2, 30) + 1;
-      let buf = wt.toBuffer(n);
-      assert.deepEqual(rt.fromBuffer(buf, rt.createResolver(wt)), n);
+      let buf = wt.binaryEncode(n);
+      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), n);
     });
 
     test('toString', () => {
@@ -149,8 +146,8 @@ suite('types', () => {
       let t1 = Type.forSchema('long');
       let t2 = Type.forSchema('float');
       let n = 4503599627370496; // Number.MAX_SAFE_INTEGER / 2
-      let buf = t1.toBuffer(n);
-      let f = t2.fromBuffer(buf, t2.createResolver(t1));
+      let buf = t1.binaryEncode(n);
+      let f = t2.binaryDecode(buf, t2.createResolver(t1));
       assert(Math.abs(f - n) / n < 1e-7);
       assert(t2.isValid(f));
     });
@@ -159,7 +156,7 @@ suite('types', () => {
       const reader = Type.forSchema('double');
       const resolver = reader.createResolver(Type.forSchema('long'));
       const buf = Buffer.from('8380808080808020', 'hex');
-      assert.strictEqual(reader.fromBuffer(buf, resolver), -(2 ** 53 + 2));
+      assert.strictEqual(reader.binaryDecode(buf, resolver), -(2 ** 53 + 2));
     });
 
     test('large signed longs retain the zigzag sign bit', () => {
@@ -179,14 +176,14 @@ suite('types', () => {
       const type = Type.forSchema('long');
       const buf = new Uint8Array(9);
       buf.fill(0xff);
-      assert.strictEqual(type.decode(buf).offset, -1);
+      assert.strictEqual(type.binaryDecodeAt(buf).offset, -1);
     });
 
     test('precision loss', () => {
       let type = Type.forSchema('long');
       let buf = Buffer.from([0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x20]);
       assert.throws(() => {
-        type.fromBuffer(buf);
+        type.binaryDecode(buf);
       });
     });
 
@@ -220,22 +217,22 @@ suite('types', () => {
       let type = Type.forSchema('string');
       let buf = Buffer.from([0x06, 0x68, 0x69, 0x21]);
       let s = 'hi!';
-      assert.equal(type.fromBuffer(buf), s);
-      assert(buf.equals(type.toBuffer(s)));
+      assert.equal(type.binaryDecode(buf), s);
+      assert(buf.equals(type.binaryEncode(s)));
     });
 
     test('toBuffer string', () => {
       let type = Type.forSchema('string');
       let buf = Buffer.from([0x06, 0x68, 0x69, 0x21]);
-      assert(buf.equals(type.toBuffer('hi!', 1)));
+      assert(buf.equals(type.binaryEncode('hi!', 1)));
     });
 
     test('resolve string > bytes', () => {
       let stringT = Type.forSchema('string');
       let bytesT = Type.forSchema('bytes');
-      let buf = stringT.toBuffer('\x00\x01');
+      let buf = stringT.binaryEncode('\x00\x01');
       assert.deepEqual(
-        bytesT.fromBuffer(buf, bytesT.createResolver(stringT)),
+        bytesT.binaryDecode(buf, bytesT.createResolver(stringT)),
         Buffer.from([0, 1])
       );
     });
@@ -245,12 +242,12 @@ suite('types', () => {
       let s = 'hello';
       let b, pos;
       b = Buffer.alloc(2);
-      pos = t.encode(s, b);
+      pos = t.binaryEncodeAt(s, b);
       assert(pos < 0);
       b = Buffer.alloc(b.length - pos);
-      pos = t.encode(s, b);
+      pos = t.binaryEncodeAt(s, b);
       assert(pos >= 0);
-      assert.equal(s, t.fromBuffer(b)); // Also checks exact length match.
+      assert.equal(s, t.binaryDecode(b)); // Also checks exact length match.
     });
   });
 
@@ -286,12 +283,12 @@ suite('types', () => {
 
     test('compare buffer', () => {
       let t = Type.forSchema('float');
-      let b1 = t.toBuffer(0.5);
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer(-0.75);
-      assert.equal(t.compareBuffers(b1, b2), 1);
-      let b3 = t.toBuffer(175);
-      assert.equal(t.compareBuffers(b1, b3), -1);
+      let b1 = t.binaryEncode(0.5);
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      let b2 = t.binaryEncode(-0.75);
+      assert.equal(t.binaryCompare(b1, b2), 1);
+      let b3 = t.binaryEncode(175);
+      assert.equal(t.binaryCompare(b1, b3), -1);
     });
 
     test('resolver float > float', () => {
@@ -306,9 +303,9 @@ suite('types', () => {
       });
     });
 
-    test('fromString', () => {
+    test('jsonDecode', () => {
       let t = Type.forSchema('float');
-      let f = t.fromString('3.1');
+      let f = t.jsonDecode(JSON.parse('3.1'));
       assert(t.isValid(f));
     });
 
@@ -342,12 +339,12 @@ suite('types', () => {
 
     test('compare buffer', () => {
       let t = Type.forSchema('double');
-      let b1 = t.toBuffer(0.5);
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer(-0.75);
-      assert.equal(t.compareBuffers(b1, b2), 1);
-      let b3 = t.toBuffer(175);
-      assert.equal(t.compareBuffers(b1, b3), -1);
+      let b1 = t.binaryEncode(0.5);
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      let b2 = t.binaryEncode(-0.75);
+      assert.equal(t.binaryCompare(b1, b2), 1);
+      let b3 = t.binaryEncode(175);
+      assert.equal(t.binaryCompare(b1, b3), -1);
     });
   });
 
@@ -367,13 +364,13 @@ suite('types', () => {
       const invalid = new Uint8Array(10);
       invalid.fill(0x80);
       assert.throws(() => {
-        bytes.fromBuffer(invalid);
+        bytes.binaryDecode(invalid);
       }, /long encoding/);
       const buf = Buffer.from([4, 1, 2]);
-      assert.strictEqual(bytes.decode(buf.slice(0, 2)).offset, -1);
-      assert.deepEqual(bytes.fromBuffer(buf), Buffer.from([1, 2]));
+      assert.strictEqual(bytes.binaryDecodeAt(buf.slice(0, 2)).offset, -1);
+      assert.deepEqual(bytes.binaryDecode(buf), Buffer.from([1, 2]));
       const pair = Buffer.from([3, 4]);
-      assert.deepEqual(fixed.fromBuffer(pair), pair);
+      assert.deepEqual(fixed.binaryDecode(pair), pair);
     });
 
     test('resolve string > bytes', () => {
@@ -381,7 +378,7 @@ suite('types', () => {
       let stringT = Type.forSchema('string');
       let buf = Buffer.from([4, 0, 1]);
       assert.deepEqual(
-        stringT.fromBuffer(buf, stringT.createResolver(bytesT)),
+        stringT.binaryDecode(buf, stringT.createResolver(bytesT)),
         '\x00\x01'
       );
     });
@@ -407,25 +404,25 @@ suite('types', () => {
       });
     });
 
-    test('fromString', () => {
+    test('jsonDecode', () => {
       let t = Type.forSchema('bytes');
       let s = '\x01\x02';
       let buf = Buffer.from(s);
       let clone;
-      clone = t.fromString(JSON.stringify(s));
+      clone = t.jsonDecode(JSON.parse(JSON.stringify(s)));
       assert.deepEqual(clone, buf);
-      clone = t.fromString(JSON.stringify(s), {});
+      clone = t.jsonDecode(s);
       assert.deepEqual(clone, buf);
     });
 
     test('compare', () => {
       let t = Type.forSchema('bytes');
-      let b1 = t.toBuffer(Buffer.from([0, 2]));
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer(Buffer.from([0, 2, 3]));
-      assert.equal(t.compareBuffers(b1, b2), -1);
-      let b3 = t.toBuffer(Buffer.from([1]));
-      assert.equal(t.compareBuffers(b3, b1), 1);
+      let b1 = t.binaryEncode(Buffer.from([0, 2]));
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      let b2 = t.binaryEncode(Buffer.from([0, 2, 3]));
+      assert.equal(t.binaryCompare(b1, b2), -1);
+      let b3 = t.binaryEncode(Buffer.from([1]));
+      assert.equal(t.binaryCompare(b3, b1), 1);
     });
   });
 
@@ -476,64 +473,64 @@ suite('types', () => {
 
     test('getTypes', () => {
       let t = new builtins.UnwrappedUnionType(['null', 'int']);
-      let ts = t.getTypes();
+      let ts = t.types;
       assert(ts[0].equals(Type.forSchema('null')));
       assert(ts[1].equals(Type.forSchema('int')));
     });
 
     test('getTypeName', () => {
       let t = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.strictEqual(t.getName(), undefined);
-      assert.strictEqual(t.getName(true), undefined);
+      assert.strictEqual(t.name, undefined);
+      assert.strictEqual(t.branchName, undefined);
       assert.equal(t.typeName, 'union:unwrapped');
     });
 
     test('invalid read', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
       assert.throws(() => {
-        type.fromBuffer(Buffer.from([4]));
+        type.binaryDecode(Buffer.from([4]));
       });
     });
 
     test('missing bucket write', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
       assert.throws(() => {
-        type.toBuffer('hi');
+        type.binaryEncode('hi');
       });
     });
 
     test('invalid bucket write', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
       assert.throws(() => {
-        type.toBuffer(2.5);
+        type.binaryEncode(2.5);
       });
     });
 
-    test('fromString', () => {
+    test('jsonDecode', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.strictEqual(type.fromString('null'), null);
-      assert.deepEqual(type.fromString('{"int": 48}'), 48);
+      assert.strictEqual(type.jsonDecode(JSON.parse('null')), null);
+      assert.deepEqual(type.jsonDecode(JSON.parse('{"int": 48}')), 48);
       assert.throws(() => {
-        type.fromString('48');
+        type.jsonDecode(JSON.parse('48'));
       });
       assert.throws(() => {
-        type.fromString('{"long": 48}');
+        type.jsonDecode(JSON.parse('{"long": 48}'));
       });
     });
 
     test('toString', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.strictEqual(type.toString(null), 'null');
-      assert.deepEqual(type.toString(48), '{"int":48}');
+      assert.strictEqual(JSON.stringify(type.jsonEncode(null)), 'null');
+      assert.deepEqual(JSON.stringify(type.jsonEncode(48)), '{"int":48}');
       assert.throws(() => {
-        type.toString(2.5);
+        JSON.stringify(type.jsonEncode(2.5));
       });
     });
 
     test('non wrapped write', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.deepEqual(type.toBuffer(23), Buffer.from([2, 46]));
-      assert.deepEqual(type.toBuffer(null), Buffer.from([0]));
+      assert.deepEqual(type.binaryEncode(23), Buffer.from([2, 46]));
+      assert.deepEqual(type.binaryEncode(null), Buffer.from([0]));
     });
 
     test('coerce buffers', () => {
@@ -552,7 +549,7 @@ suite('types', () => {
     test('wrapped write', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
       assert.throws(() => {
-        type.toBuffer({int: 1});
+        type.binaryEncode({int: 1});
       });
     });
 
@@ -566,15 +563,15 @@ suite('types', () => {
       let t1 = Type.forSchema('int');
       let t2 = new builtins.UnwrappedUnionType(['string', 'long']);
       let a = t2.createResolver(t1);
-      let buf = t1.toBuffer(23);
-      assert.deepEqual(t2.fromBuffer(buf, a), 23);
+      let buf = t1.binaryEncode(23);
+      assert.deepEqual(t2.binaryDecode(buf, a), 23);
     });
 
     test('resolve null to [null, int]', () => {
       let t1 = Type.forSchema('null');
       let t2 = new builtins.UnwrappedUnionType(['null', 'int']);
       let a = t2.createResolver(t1);
-      assert.deepEqual(t2.fromBuffer(Buffer.alloc(0), a), null);
+      assert.deepEqual(t2.binaryDecode(Buffer.alloc(0), a), null);
     });
 
     test('resolve [string, int] to unwrapped [float, bytes]', () => {
@@ -582,10 +579,10 @@ suite('types', () => {
       let t2 = new builtins.UnwrappedUnionType(['float', 'bytes']);
       let a = t2.createResolver(t1);
       let buf;
-      buf = t1.toBuffer({string: 'hi'});
-      assert.deepEqual(t2.fromBuffer(buf, a), Buffer.from('hi'));
-      buf = t1.toBuffer({int: 1});
-      assert.deepEqual(t2.fromBuffer(buf, a), 1);
+      buf = t1.binaryEncode({string: 'hi'});
+      assert.deepEqual(t2.binaryDecode(buf, a), Buffer.from('hi'));
+      buf = t1.binaryEncode({int: 1});
+      assert.deepEqual(t2.binaryDecode(buf, a), 1);
     });
 
     test('clone', () => {
@@ -616,17 +613,17 @@ suite('types', () => {
     test('invalid null', () => {
       let t = new builtins.UnwrappedUnionType(['string', 'int']);
       assert.throws(() => {
-        t.fromString(null);
+        t.jsonDecode(JSON.parse(null));
       }, /invalid/);
     });
 
     test('invalid multiple keys', () => {
       let t = new builtins.UnwrappedUnionType(['null', 'int']);
       let o = {int: 2};
-      assert.equal(t.fromString(JSON.stringify(o)), 2);
+      assert.equal(t.jsonDecode(JSON.parse(JSON.stringify(o))), 2);
       o.foo = 3;
       assert.throws(() => {
-        t.fromString(JSON.stringify(o));
+        t.jsonDecode(JSON.parse(JSON.stringify(o)));
       });
     });
 
@@ -649,13 +646,13 @@ suite('types', () => {
 
     test('compare buffers', () => {
       let t = new builtins.UnwrappedUnionType(['null', 'double']);
-      let b1 = t.toBuffer(null);
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer(4);
-      assert.equal(t.compareBuffers(b2, b1), 1);
-      assert.equal(t.compareBuffers(b1, b2), -1);
-      let b3 = t.toBuffer(6);
-      assert.equal(t.compareBuffers(b3, b2), 1);
+      let b1 = t.binaryEncode(null);
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      let b2 = t.binaryEncode(4);
+      assert.equal(t.binaryCompare(b2, b1), 1);
+      assert.equal(t.binaryCompare(b1, b2), -1);
+      let b3 = t.binaryEncode(6);
+      assert.equal(t.binaryCompare(b3, b2), 1);
     });
 
     test('compare', () => {
@@ -730,15 +727,15 @@ suite('types', () => {
 
     test('get branch type', () => {
       let type = new builtins.WrappedUnionType(['null', 'int']);
-      let buf = type.toBuffer({int: 48});
-      let branchType = type.fromBuffer(buf).constructor.type;
+      let buf = type.binaryEncode({int: 48});
+      let branchType = type.binaryDecode(buf).constructor.type;
       assert(branchType instanceof builtins.IntType);
     });
 
     test('missing name write', () => {
       let type = new builtins.WrappedUnionType(['null', 'int']);
       assert.throws(() => {
-        type.toBuffer({b: 'a'});
+        type.binaryEncode({b: 'a'});
       });
     });
 
@@ -746,14 +743,14 @@ suite('types', () => {
       let type = new builtins.WrappedUnionType(['null', 'int']);
       let buf = Buffer.from([1, 0]);
       assert.throws(() => {
-        type.fromBuffer(buf);
+        type.binaryDecode(buf);
       });
     });
 
     test('non wrapped write', () => {
       let type = new builtins.WrappedUnionType(['null', 'int']);
       assert.throws(() => {
-        type.toBuffer(1, true);
+        type.binaryEncode(1, true);
       }, Error);
     });
 
@@ -766,15 +763,15 @@ suite('types', () => {
       let t1 = Type.forSchema('int');
       let t2 = new builtins.WrappedUnionType(['long', 'int']);
       let a = t2.createResolver(t1);
-      let buf = t1.toBuffer(23);
-      assert.deepEqual(t2.fromBuffer(buf, a), {long: 23});
+      let buf = t1.binaryEncode(23);
+      assert.deepEqual(t2.binaryDecode(buf, a), {long: 23});
     });
 
     test('resolve null to [null, int]', () => {
       let t1 = Type.forSchema('null');
       let t2 = new builtins.WrappedUnionType(['null', 'int']);
       let a = t2.createResolver(t1);
-      assert.deepEqual(t2.fromBuffer(Buffer.alloc(0), a), null);
+      assert.deepEqual(t2.binaryDecode(Buffer.alloc(0), a), null);
     });
 
     test('resolve [string, int] to [long, bytes]', () => {
@@ -782,10 +779,10 @@ suite('types', () => {
       let t2 = new builtins.WrappedUnionType(['long', 'bytes']);
       let a = t2.createResolver(t1);
       let buf;
-      buf = t1.toBuffer({string: 'hi'});
-      assert.deepEqual(t2.fromBuffer(buf, a), {bytes: Buffer.from('hi')});
-      buf = t1.toBuffer({int: 1});
-      assert.deepEqual(t2.fromBuffer(buf, a), {long: 1});
+      buf = t1.binaryEncode({string: 'hi'});
+      assert.deepEqual(t2.binaryDecode(buf, a), {bytes: Buffer.from('hi')});
+      buf = t1.binaryEncode({int: 1});
+      assert.deepEqual(t2.binaryDecode(buf, a), {long: 1});
     });
 
     test('resolve unwrapped [string, int] to [long, bytes]', () => {
@@ -793,10 +790,10 @@ suite('types', () => {
       let t2 = new builtins.WrappedUnionType(['long', 'bytes']);
       let a = t2.createResolver(t1);
       let buf;
-      buf = t1.toBuffer('hi');
-      assert.deepEqual(t2.fromBuffer(buf, a), {bytes: Buffer.from('hi')});
-      buf = t1.toBuffer(1);
-      assert.deepEqual(t2.fromBuffer(buf, a), {long: 1});
+      buf = t1.binaryEncode('hi');
+      assert.deepEqual(t2.binaryDecode(buf, a), {bytes: Buffer.from('hi')});
+      buf = t1.binaryEncode(1);
+      assert.deepEqual(t2.binaryDecode(buf, a), {long: 1});
     });
 
     test('clone', () => {
@@ -903,13 +900,13 @@ suite('types', () => {
 
     test('compare buffers', () => {
       let t = new builtins.WrappedUnionType(['null', 'double']);
-      let b1 = t.toBuffer(null);
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer({double: 4});
-      assert.equal(t.compareBuffers(b2, b1), 1);
-      assert.equal(t.compareBuffers(b1, b2), -1);
-      let b3 = t.toBuffer({double: 6});
-      assert.equal(t.compareBuffers(b3, b2), 1);
+      let b1 = t.binaryEncode(null);
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      let b2 = t.binaryEncode({double: 4});
+      assert.equal(t.binaryCompare(b2, b1), 1);
+      assert.equal(t.binaryCompare(b1, b2), -1);
+      let b3 = t.binaryEncode({double: 6});
+      assert.equal(t.binaryCompare(b3, b2), 1);
     });
 
     test('compare', () => {
@@ -949,7 +946,7 @@ suite('types', () => {
       ]);
 
       const data = {id: 'abc'};
-      const roundtripped = type.fromBuffer(type.toBuffer(data));
+      const roundtripped = type.binaryDecode(type.binaryEncode(data));
       assert.equal(roundtripped.constructor.name, name);
       assert.deepEqual(roundtripped, data);
     });
@@ -998,10 +995,10 @@ suite('types', () => {
         namespace: 'latin',
         aliases: ['Character', 'alphabet.Letter'],
       });
-      let aliases = t.getAliases();
+      let aliases = t.aliases;
       assert.deepEqual(aliases, ['latin.Character', 'alphabet.Letter']);
       aliases.push('Char');
-      assert.equal(t.getAliases().length, 3);
+      assert.equal(t.aliases.length, 3);
     });
 
     test('get symbols', () => {
@@ -1010,7 +1007,7 @@ suite('types', () => {
         symbols: ['A', 'B'],
         name: 'Letter',
       });
-      let symbols = t.getSymbols();
+      let symbols = t.symbols;
       assert.deepEqual(symbols, ['A', 'B']);
     });
 
@@ -1023,8 +1020,8 @@ suite('types', () => {
     test('missing name', () => {
       let schema = {type: 'enum', symbols: ['A', 'B']};
       let t = Type.forSchema(schema);
-      assert.strictEqual(t.getName(), undefined);
-      assert.strictEqual(t.getName(true), 'enum');
+      assert.strictEqual(t.name, undefined);
+      assert.strictEqual(t.branchName, 'enum');
       assert.throws(() => {
         Type.forSchema(schema, {noAnonymousTypes: true});
       });
@@ -1033,7 +1030,7 @@ suite('types', () => {
     test('write invalid', () => {
       let type = Type.forSchema({type: 'enum', symbols: ['A'], name: 'a'});
       assert.throws(() => {
-        type.toBuffer('B');
+        type.binaryEncode('B');
       });
     });
 
@@ -1045,7 +1042,7 @@ suite('types', () => {
       });
       let buf = Buffer.from([2]);
       assert.throws(() => {
-        type.fromBuffer(buf);
+        type.binaryDecode(buf);
       });
     });
 
@@ -1054,16 +1051,16 @@ suite('types', () => {
       t1 = newEnum('Foo', ['bar', 'baz']);
       t2 = newEnum('Foo', ['bar', 'baz']);
       resolver = t1.createResolver(t2);
-      buf = t2.toBuffer('bar');
-      assert.equal(t1.fromBuffer(buf, resolver), 'bar');
+      buf = t2.binaryEncode('bar');
+      assert.equal(t1.binaryDecode(buf, resolver), 'bar');
       t2 = newEnum('Foo', ['baz', 'bar']);
-      buf = t2.toBuffer('bar');
+      buf = t2.binaryEncode('bar');
       resolver = t1.createResolver(t2);
-      assert.notEqual(t1.fromBuffer(buf), 'bar');
-      assert.equal(t1.fromBuffer(buf, resolver), 'bar');
+      assert.notEqual(t1.binaryDecode(buf), 'bar');
+      assert.equal(t1.binaryDecode(buf, resolver), 'bar');
       t1 = newEnum('Foo2', ['foo', 'baz', 'bar'], ['Foo']);
       resolver = t1.createResolver(t2);
-      assert.equal(t1.fromBuffer(buf, resolver), 'bar');
+      assert.equal(t1.binaryDecode(buf, resolver), 'bar');
       assert.throws(() => {
         t1.createResolver(newEnum('Foo2', ['bar', 'baz', 'bax']));
       });
@@ -1093,8 +1090,8 @@ suite('types', () => {
         default: 'D',
       });
       let resolver = rt.createResolver(wt);
-      assert.equal(rt.fromBuffer(wt.toBuffer('A'), resolver), 'A');
-      assert.equal(rt.fromBuffer(wt.toBuffer('B'), resolver), 'D');
+      assert.equal(rt.binaryDecode(wt.binaryEncode('A'), resolver), 'A');
+      assert.equal(rt.binaryDecode(wt.binaryEncode('B'), resolver), 'D');
     });
 
     test('invalid default', () => {
@@ -1129,10 +1126,10 @@ suite('types', () => {
         name: 'Foo',
         symbols: ['bar', 'baz'],
       });
-      let b1 = t.toBuffer('bar');
-      let b2 = t.toBuffer('baz');
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      assert.equal(t.compareBuffers(b2, b1), 1);
+      let b1 = t.binaryEncode('bar');
+      let b2 = t.binaryEncode('baz');
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      assert.equal(t.binaryCompare(b2, b1), 1);
     });
 
     test('compare', () => {
@@ -1171,8 +1168,8 @@ suite('types', () => {
         name: 'Id',
         namespace: 'id',
       });
-      assert.equal(t.getName(), 'id.Id');
-      assert.equal(t.getName(true), 'id.Id');
+      assert.equal(t.name, 'id.Id');
+      assert.equal(t.branchName, 'id.Id');
     });
 
     test('get aliases', () => {
@@ -1181,20 +1178,20 @@ suite('types', () => {
         size: 3,
         name: 'Id',
       });
-      let aliases = t.getAliases();
+      let aliases = t.aliases;
       assert.deepEqual(aliases, []);
       aliases.push('ID');
-      assert.equal(t.getAliases().length, 1);
+      assert.equal(t.aliases.length, 1);
     });
 
     test('get size', () => {
       let t = Type.forSchema({type: 'fixed', size: 5, name: 'Id'});
-      assert.equal(t.getSize(), 5);
+      assert.equal(t.size, 5);
     });
 
     test('get zero size', () => {
       let t = Type.forSchema({type: 'fixed', size: 0, name: 'Id'});
-      assert.equal(t.getSize(), 0);
+      assert.equal(t.size, 0);
     });
 
     test('resolve', () => {
@@ -1244,20 +1241,20 @@ suite('types', () => {
       });
     });
 
-    test('fromString', () => {
+    test('jsonDecode', () => {
       let t = new builtins.FixedType({name: 'Id', size: 2});
       let s = '\x01\x02';
       let buf = Buffer.from(s);
-      let clone = t.fromString(JSON.stringify(s));
+      let clone = t.jsonDecode(JSON.parse(JSON.stringify(s)));
       assert.deepEqual(clone, buf);
     });
 
     test('compare buffers', () => {
       let t = Type.forSchema({type: 'fixed', name: 'Id', size: 2});
       let b1 = Buffer.from([1, 2]);
-      assert.equal(t.compareBuffers(b1, b1), 0);
+      assert.equal(t.binaryCompare(b1, b1), 0);
       let b2 = Buffer.from([2, 2]);
-      assert.equal(t.compareBuffers(b1, b2), -1);
+      assert.equal(t.binaryCompare(b1, b2), -1);
     });
   });
 
@@ -1292,25 +1289,25 @@ suite('types', () => {
 
     test('get values type', () => {
       let t = new builtins.MapType({type: 'map', values: 'int'});
-      assert(t.getValuesType().equals(Type.forSchema('int')));
+      assert(t.valuesType.equals(Type.forSchema('int')));
     });
 
     test('write int', () => {
       let t = new builtins.MapType({type: 'map', values: 'int'});
-      let buf = t.toBuffer({'\x01': 3, '\x02': 4});
+      let buf = t.binaryEncode({'\x01': 3, '\x02': 4});
       assert.deepEqual(buf, Buffer.from([4, 2, 1, 6, 2, 2, 8, 0]));
     });
 
     test('read long', () => {
       let t = new builtins.MapType({type: 'map', values: 'long'});
       let buf = Buffer.from([4, 2, 1, 6, 2, 2, 8, 0]);
-      assert.deepEqual(t.fromBuffer(buf), {'\x01': 3, '\x02': 4});
+      assert.deepEqual(t.binaryDecode(buf), {'\x01': 3, '\x02': 4});
     });
 
     test('read with sizes', () => {
       let t = new builtins.MapType({type: 'map', values: 'int'});
       let buf = Buffer.from([1, 6, 2, 97, 2, 0]);
-      assert.deepEqual(t.fromBuffer(buf), {a: 1});
+      assert.deepEqual(t.binaryDecode(buf), {a: 1});
     });
 
     test('skip', () => {
@@ -1330,8 +1327,8 @@ suite('types', () => {
       let b1 = Buffer.from([2, 2, 97, 2, 0, 6]); // Without sizes.
       let b2 = Buffer.from([1, 6, 2, 97, 2, 0, 6]); // With sizes.
       let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.fromBuffer(b1, resolver), {val: 3});
-      assert.deepEqual(v2.fromBuffer(b2, resolver), {val: 3});
+      assert.deepEqual(v2.binaryDecode(b1, resolver), {val: 3});
+      assert.deepEqual(v2.binaryDecode(b2, resolver), {val: 3});
     });
 
     test('resolve int > long', () => {
@@ -1339,16 +1336,16 @@ suite('types', () => {
       let t2 = new builtins.MapType({type: 'map', values: 'long'});
       let resolver = t2.createResolver(t1);
       let obj = {one: 1, two: 2};
-      let buf = t1.toBuffer(obj);
-      assert.deepEqual(t2.fromBuffer(buf, resolver), obj);
+      let buf = t1.binaryEncode(obj);
+      assert.deepEqual(t2.binaryDecode(buf, resolver), obj);
     });
 
     test('resolve double > double', () => {
       let t = new builtins.MapType({type: 'map', values: 'double'});
       let resolver = t.createResolver(t);
       let obj = {one: 1, two: 2};
-      let buf = t.toBuffer(obj);
-      assert.deepEqual(t.fromBuffer(buf, resolver), obj);
+      let buf = t.binaryEncode(obj);
+      assert.deepEqual(t.binaryDecode(buf, resolver), obj);
     });
 
     test('resolve invalid', () => {
@@ -1379,8 +1376,8 @@ suite('types', () => {
       });
       let resolver = t2.createResolver(t1);
       let obj = {one: Buffer.from([1, 2])};
-      let buf = t1.toBuffer(obj);
-      assert.deepEqual(t2.fromBuffer(buf, resolver), obj);
+      let buf = t1.binaryEncode(obj);
+      assert.deepEqual(t2.binaryDecode(buf, resolver), obj);
     });
 
     test('clone', () => {
@@ -1416,9 +1413,9 @@ suite('types', () => {
 
     test('compare buffers', () => {
       let t = new builtins.MapType({type: 'map', values: 'bytes'});
-      let b1 = t.toBuffer({});
+      let b1 = t.binaryEncode({});
       assert.throws(() => {
-        t.compareBuffers(b1, b1);
+        t.binaryCompare(b1, b1);
       });
     });
 
@@ -1430,7 +1427,7 @@ suite('types', () => {
       assert.deepEqual(errs, {two: 'deux', three: null});
 
       function hook(path, obj, type) {
-        assert.strictEqual(type, t.getValuesType());
+        assert.strictEqual(type, t.valuesType);
         assert.equal(path.length, 1);
         errs[path[0]] = obj;
       }
@@ -1438,8 +1435,8 @@ suite('types', () => {
 
     test('getName', () => {
       let t = new builtins.MapType({type: 'map', values: 'int'});
-      assert.strictEqual(t.getName(), undefined);
-      assert.strictEqual(t.getName(true), 'map');
+      assert.strictEqual(t.name, undefined);
+      assert.strictEqual(t.branchName, 'map');
     });
   });
 
@@ -1453,14 +1450,14 @@ suite('types', () => {
 
     test('the limit is captured when decoding starts', () => {
       const t = Type.forSchema({type: 'array', items: 'null'});
-      const buf = t.toBuffer([null]);
+      const buf = t.binaryEncode([null]);
       const tap = new Tap(buf);
       Type.__setMaxCollectionItems(0);
       assert.deepEqual(t._read(tap), [null]);
       tap.resetCollectionLimit();
       assert.strictEqual(tap.remainingItems, 0);
       assert.throws(() => {
-        t.fromBuffer(buf);
+        t.binaryDecode(buf);
       }, limit);
     });
 
@@ -1477,18 +1474,18 @@ suite('types', () => {
       const t = Type.forSchema({type: 'array', items: 'null'});
       // Two items with a block size of zero, then one more item.
       const buf = Buffer.from([3, 0, 2, 0]);
-      assert.deepEqual(t.fromBuffer(buf), [null, null, null]);
+      assert.deepEqual(t.binaryDecode(buf), [null, null, null]);
       Type.__setMaxCollectionItems(2);
       assert.throws(() => {
-        t.fromBuffer(buf);
+        t.binaryDecode(buf);
       }, limit);
       const records = Type.forSchema({
         type: 'array',
         items: {type: 'record', name: 'Empty', fields: []},
       });
-      assert.equal(records.fromBuffer(Buffer.from([4, 0])).length, 2);
+      assert.equal(records.binaryDecode(Buffer.from([4, 0])).length, 2);
       assert.throws(() => {
-        records.fromBuffer(buf);
+        records.binaryDecode(buf);
       }, limit);
     });
 
@@ -1503,37 +1500,37 @@ suite('types', () => {
       });
       const resolver = reader.createResolver(t);
       const val = {a: [1], b: [2]};
-      const buf = t.toBuffer(val);
+      const buf = t.binaryEncode(val);
       Type.__setMaxCollectionItems(4);
-      assert.deepEqual(reader.fromBuffer(buf, resolver), val);
+      assert.deepEqual(reader.binaryDecode(buf, resolver), val);
       Type.__setMaxCollectionItems(3);
       assert.throws(() => {
-        reader.fromBuffer(buf, resolver);
+        reader.binaryDecode(buf, resolver);
       }, limit);
     });
 
     test('map block limit', () => {
       const t = Type.forSchema({type: 'map', values: 'null'});
       Type.__setMaxCollectionItems(0);
-      assert.deepEqual(t.fromBuffer(t.toBuffer({})), {});
-      const buf = t.toBuffer({a: null});
+      assert.deepEqual(t.binaryDecode(t.binaryEncode({})), {});
+      const buf = t.binaryEncode({a: null});
       assert.throws(() => {
-        t.fromBuffer(buf);
+        t.binaryDecode(buf);
       }, limit);
     });
 
     test('array comparisons count each side across blocks', () => {
       const t = Type.forSchema({type: 'array', items: 'null'});
       const split = Buffer.from([1, 0, 2, 0]);
-      const single = t.toBuffer([null, null]);
+      const single = t.binaryEncode([null, null]);
       Type.__setMaxCollectionItems(2);
-      assert.equal(t.compareBuffers(split, single), 0);
-      assert.equal(t.compareBuffers(single, split), 0);
+      assert.equal(t.binaryCompare(split, single), 0);
+      assert.equal(t.binaryCompare(single, split), 0);
       Type.__setMaxCollectionItems(1);
-      const one = t.toBuffer([null]);
+      const one = t.binaryEncode([null]);
       [single, split].forEach((buf) => {
-        assert.throws(() => t.compareBuffers(buf, one), limit);
-        assert.throws(() => t.compareBuffers(one, buf), limit);
+        assert.throws(() => t.binaryCompare(buf, one), limit);
+        assert.throws(() => t.binaryCompare(one, buf), limit);
       });
     });
 
@@ -1544,11 +1541,11 @@ suite('types', () => {
         for (const suffix of [[], [128], [1], [1, 128]]) {
           const partial = Buffer.from([...prefix, ...suffix]);
           assert.throws(
-            () => t.compareBuffers(partial, full),
+            () => t.binaryCompare(partial, full),
             /truncated buffer/
           );
           assert.throws(
-            () => t.compareBuffers(full, partial),
+            () => t.binaryCompare(full, partial),
             /truncated buffer/
           );
         }
@@ -1561,15 +1558,15 @@ suite('types', () => {
       for (const items of ['bytes', 'string']) {
         const t = Type.forSchema({type: 'array', items});
         assert.throws(
-          () => t.compareBuffers(invalid, valid),
+          () => t.binaryCompare(invalid, valid),
           /truncated buffer/
         );
         assert.throws(
-          () => t.compareBuffers(valid, invalid),
+          () => t.binaryCompare(valid, invalid),
           /truncated buffer/
         );
         assert.throws(
-          () => t.compareBuffers(invalid, invalid),
+          () => t.binaryCompare(invalid, invalid),
           /truncated buffer/
         );
       }
@@ -1578,23 +1575,23 @@ suite('types', () => {
     test('array comparisons stop at the first incomplete item', () => {
       const t = Type.forSchema({type: 'array', items: 'int'});
       const partial = Buffer.from([6]);
-      const full = t.toBuffer([0, 1, 2]);
+      const full = t.binaryEncode([0, 1, 2]);
       for (const pair of [
         [partial, full],
         [full, partial],
         [partial, partial],
       ]) {
-        assert.throws(() => t.compareBuffers(...pair), /truncated buffer/);
+        assert.throws(() => t.binaryCompare(...pair), /truncated buffer/);
       }
     });
 
     test('partial count and block size', () => {
       Type.__setMaxCollectionItems(1);
       const t = Type.forSchema({type: 'array', items: 'int'});
-      assert.equal(t.decode(Buffer.from([132])).offset, -1);
-      assert.equal(t.decode(Buffer.from([3])).offset, -1);
+      assert.equal(t.binaryDecodeAt(Buffer.from([132])).offset, -1);
+      assert.equal(t.binaryDecodeAt(Buffer.from([3])).offset, -1);
       assert.throws(() => {
-        t.decode(Buffer.from([4]));
+        t.binaryDecodeAt(Buffer.from([4]));
       }, limit);
     });
 
@@ -1634,7 +1631,7 @@ suite('types', () => {
       t._skip(tap);
       assert.equal(tap.remainingItems, 0);
       assert.equal(tap.pos, tap.length);
-      const buf = t.toBuffer([[null]]);
+      const buf = t.binaryEncode([[null]]);
       assert.throws(() => {
         t._skip(new Tap(buf));
       }, limit);
@@ -1678,13 +1675,16 @@ suite('types', () => {
             : [1, 6, 2, 97, 6, 2, 2, 98, 8, 0];
         const buf = Buffer.from(bytes.concat([2, 10, 0]));
         Type.__setMaxCollectionItems(3);
-        assert.deepEqual(reader.fromBuffer(buf, resolver).keep, [5]);
+        assert.deepEqual(reader.binaryDecode(buf, resolver).keep, [5]);
         for (let i = 0; i < buf.length; i++) {
-          assert.equal(reader.decode(buf.slice(0, i), 0, resolver).offset, -1);
+          assert.equal(
+            reader.binaryDecodeAt(buf.slice(0, i), 0, resolver).offset,
+            -1
+          );
         }
         Type.__setMaxCollectionItems(2);
         assert.throws(() => {
-          reader.fromBuffer(buf, resolver);
+          reader.binaryDecode(buf, resolver);
         }, limit);
       });
 
@@ -1693,18 +1693,18 @@ suite('types', () => {
         const invalid = /invalid collection block size/;
         [[132], [1, 129]].forEach((bytes) => {
           const partial = Buffer.from(bytes);
-          assert.equal(type.decode(partial).offset, -1);
-          assert.equal(reader.decode(partial, 0, resolver).offset, -1);
+          assert.equal(type.binaryDecodeAt(partial).offset, -1);
+          assert.equal(reader.binaryDecodeAt(partial, 0, resolver).offset, -1);
         });
         [-1, Math.pow(2, 53)].forEach((len) => {
           const tap = new Tap(new Uint8Array(16));
           tap.writeLong(-1);
           tap.writeLong(len);
           const buf = tap.arr.slice(0, tap.pos);
-          assert.throws(() => type.fromBuffer(buf), invalid);
-          assert.throws(() => reader.fromBuffer(buf, resolver), invalid);
+          assert.throws(() => type.binaryDecode(buf), invalid);
+          assert.throws(() => reader.binaryDecode(buf, resolver), invalid);
           if (schema.type === 'array') {
-            assert.throws(() => type.compareBuffers(buf, buf), invalid);
+            assert.throws(() => type.binaryCompare(buf, buf), invalid);
           }
         });
       });
@@ -1714,9 +1714,9 @@ suite('types', () => {
       const t = Type.forSchema({type: 'array', items: 'int'});
       const buf = Buffer.from([64, 2]);
       assert.throws(() => {
-        t.fromBuffer(buf);
+        t.binaryDecode(buf);
       }, /truncated buffer/);
-      assert.equal(t.decode(buf).offset, -1);
+      assert.equal(t.binaryDecodeAt(buf).offset, -1);
       const tap = new Tap(buf);
       assert.equal(t._read(tap).length, 2);
       assert.equal(tap.pos, buf.length + 1);
@@ -1727,7 +1727,7 @@ suite('types', () => {
       const bufs = [Buffer.from([64]), Buffer.from([64, 0])];
       bufs.forEach((buf) => {
         assert.throws(() => {
-          t.fromBuffer(buf);
+          t.binaryDecode(buf);
         }, /truncated buffer/);
         const tap = new Tap(buf);
         t._read(tap);
@@ -1753,13 +1753,13 @@ suite('types', () => {
 
     test('get items type', () => {
       let t = new builtins.ArrayType({type: 'array', items: 'int'});
-      assert(t.getItemsType().equals(Type.forSchema('int')));
+      assert(t.itemsType.equals(Type.forSchema('int')));
     });
 
     test('read with sizes', () => {
       let t = new builtins.ArrayType({type: 'array', items: 'int'});
       let buf = Buffer.from([1, 2, 2, 0]);
-      assert.deepEqual(t.fromBuffer(buf), [1]);
+      assert.deepEqual(t.binaryDecode(buf), [1]);
     });
 
     test('skip', () => {
@@ -1779,8 +1779,8 @@ suite('types', () => {
       let b1 = Buffer.from([2, 2, 0, 6]); // Without sizes.
       let b2 = Buffer.from([1, 2, 2, 0, 6]); // With sizes.
       let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.fromBuffer(b1, resolver), {val: 3});
-      assert.deepEqual(v2.fromBuffer(b2, resolver), {val: 3});
+      assert.deepEqual(v2.binaryDecode(b1, resolver), {val: 3});
+      assert.deepEqual(v2.binaryDecode(b2, resolver), {val: 3});
     });
 
     test('resolve string items to bytes items', () => {
@@ -1788,8 +1788,8 @@ suite('types', () => {
       let t2 = new builtins.ArrayType({type: 'array', items: 'bytes'});
       let resolver = t2.createResolver(t1);
       let obj = ['\x01\x02'];
-      let buf = t1.toBuffer(obj);
-      assert.deepEqual(t2.fromBuffer(buf, resolver), [Buffer.from([1, 2])]);
+      let buf = t1.binaryEncode(obj);
+      assert.deepEqual(t2.binaryDecode(buf, resolver), [Buffer.from([1, 2])]);
     });
 
     test('resolve invalid', () => {
@@ -1840,11 +1840,23 @@ suite('types', () => {
 
     test('compare buffers', () => {
       let t = Type.forSchema({type: 'array', items: 'int'});
-      assert.equal(t.compareBuffers(t.toBuffer([]), t.toBuffer([])), 0);
-      assert.equal(t.compareBuffers(t.toBuffer([1, 2]), t.toBuffer([])), 1);
-      assert.equal(t.compareBuffers(t.toBuffer([1]), t.toBuffer([1, -1])), -1);
-      assert.equal(t.compareBuffers(t.toBuffer([1]), t.toBuffer([2])), -1);
-      assert.equal(t.compareBuffers(t.toBuffer([1, 2]), t.toBuffer([1])), 1);
+      assert.equal(t.binaryCompare(t.binaryEncode([]), t.binaryEncode([])), 0);
+      assert.equal(
+        t.binaryCompare(t.binaryEncode([1, 2]), t.binaryEncode([])),
+        1
+      );
+      assert.equal(
+        t.binaryCompare(t.binaryEncode([1]), t.binaryEncode([1, -1])),
+        -1
+      );
+      assert.equal(
+        t.binaryCompare(t.binaryEncode([1]), t.binaryEncode([2])),
+        -1
+      );
+      assert.equal(
+        t.binaryCompare(t.binaryEncode([1, 2]), t.binaryEncode([1])),
+        1
+      );
     });
 
     test('compare', () => {
@@ -1875,7 +1887,7 @@ suite('types', () => {
       assert.deepEqual(paths, [['2'], ['4']]);
 
       function hook(path, obj, type) {
-        assert.strictEqual(type, t.getItemsType());
+        assert.strictEqual(type, t.itemsType);
         assert.equal(typeof obj, 'string');
         paths.push(path);
       }
@@ -1915,7 +1927,7 @@ suite('types', () => {
       tap.writeString('hello');
       tap.writeLong(0);
       let t = new builtins.ArrayType({items: 'string'});
-      assert.deepEqual(t.fromBuffer(tap.subarray(0, tap.pos)), [
+      assert.deepEqual(t.binaryDecode(tap.subarray(0, tap.pos)), [
         'hi',
         'hey',
         'hello',
@@ -1992,7 +2004,7 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'age', type: 'int', default: 25}],
       });
-      let Person = type.getRecordConstructor();
+      let Person = type.recordConstructor;
       let p = new Person();
       assert.equal(p.age, 25);
       assert.strictEqual(p.constructor, Person);
@@ -2009,7 +2021,7 @@ suite('types', () => {
       let id = new Id(12);
       let wrappedId = {'id.Id': id};
       assert.deepEqual(type.wrap(id), wrappedId);
-      assert.deepEqual(id.wrap(), wrappedId);
+      assert.equal(id.wrap, undefined);
     });
 
     test('default check & write', () => {
@@ -2021,7 +2033,7 @@ suite('types', () => {
           {name: 'name', type: 'string', default: '\x01'},
         ],
       });
-      assert.deepEqual(type.toBuffer({}), Buffer.from([50, 2, 1]));
+      assert.deepEqual(type.binaryEncode({}), Buffer.from([50, 2, 1]));
     });
 
     test('fixed string default', () => {
@@ -2038,9 +2050,9 @@ suite('types', () => {
           },
         ],
       });
-      let obj = new (type.getRecordConstructor())();
+      let obj = new type.recordConstructor();
       assert.deepEqual(obj.id, Buffer.from([1, 4]));
-      assert.deepEqual(type.toBuffer({}), b);
+      assert.deepEqual(type.binaryEncode({}), b);
     });
 
     test('fixed buffer invalid default', () => {
@@ -2093,11 +2105,11 @@ suite('types', () => {
       // Wrapped
       Person = Type.forSchema(schema, {
         wrapUnions: true,
-      }).getRecordConstructor();
+      }).recordConstructor;
       person = new Person();
       assert.deepEqual(person.address, {street: null, zip: {int: 123}});
       // Unwrapped.
-      Person = Type.forSchema(schema).getRecordConstructor();
+      Person = Type.forSchema(schema).recordConstructor;
       person = new Person();
       assert.deepEqual(person.address, {street: null, zip: 123});
     });
@@ -2108,7 +2120,7 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'null', type: 'int'}],
       });
-      let Person = type.getRecordConstructor();
+      let Person = type.recordConstructor;
       assert.deepEqual(new Person(2), {null: 2});
     });
 
@@ -2118,10 +2130,10 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let Person = type.getRecordConstructor();
-      assert(new Person(20).isValid());
-      assert(!new Person().isValid());
-      assert(!new Person('a').isValid());
+      let Person = type.recordConstructor;
+      assert(type.isValid(new Person(20)));
+      assert(!type.isValid(new Person()));
+      assert(!type.isValid(new Person('a')));
     });
 
     test('record toBuffer', () => {
@@ -2130,27 +2142,28 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let Person = type.getRecordConstructor();
-      assert.deepEqual(new Person(48).toBuffer(), Buffer.from([96]));
+      let Person = type.recordConstructor;
+      assert.deepEqual(type.binaryEncode(new Person(48)), Buffer.from([96]));
       assert.throws(() => {
-        new Person().toBuffer();
+        type.binaryEncode(new Person());
       });
     });
 
     test('record compare', () => {
-      let P = Type.forSchema({
+      let type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
           {name: 'data', type: {type: 'map', values: 'int'}, order: 'ignore'},
           {name: 'age', type: 'int'},
         ],
-      }).getRecordConstructor();
+      });
+      const P = type.recordConstructor;
       let p1 = new P({}, 1);
       let p2 = new P({}, 2);
-      assert.equal(p1.compare(p2), -1);
-      assert.equal(p2.compare(p2), 0);
-      assert.equal(p2.compare(p1), 1);
+      assert.equal(type.compare(p1, p2), -1);
+      assert.equal(type.compare(p2, p2), 0);
+      assert.equal(type.compare(p2, p1), 1);
     });
 
     test('Record type', () => {
@@ -2159,8 +2172,10 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let Person = type.getRecordConstructor();
-      assert.strictEqual(Person.getType(), type);
+      let Person = type.recordConstructor;
+      assert.deepEqual(Object.getOwnPropertyNames(Person.prototype), [
+        'constructor',
+      ]);
     });
 
     test('mutable defaults', () => {
@@ -2174,7 +2189,7 @@ suite('types', () => {
             default: [],
           },
         ],
-      }).getRecordConstructor();
+      }).recordConstructor;
       let p1 = new Person(undefined);
       assert.deepEqual(p1.friends, []);
       p1.friends.push('ann');
@@ -2189,7 +2204,7 @@ suite('types', () => {
         fields: [{name: 'name', type: 'string'}],
       });
       let p = v1.random();
-      let buf = v1.toBuffer(p);
+      let buf = v1.binaryEncode(p);
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Human',
@@ -2197,7 +2212,7 @@ suite('types', () => {
         fields: [{name: 'name', type: 'string'}],
       });
       let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.fromBuffer(buf, resolver), p);
+      assert.deepEqual(v2.binaryDecode(buf, resolver), p);
       let v3 = Type.forSchema({
         type: 'record',
         name: 'Human',
@@ -2245,14 +2260,14 @@ suite('types', () => {
         ],
       });
       let p = {age: 25, name: 'Ann'};
-      let buf = v1.toBuffer(p);
+      let buf = v1.binaryEncode(p);
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'name', type: 'string'}],
       });
       let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.fromBuffer(buf, resolver), {name: 'Ann'});
+      assert.deepEqual(v2.binaryDecode(buf, resolver), {name: 'Ann'});
     });
 
     test('resolve new field', () => {
@@ -2262,7 +2277,7 @@ suite('types', () => {
         fields: [{name: 'name', type: 'string'}],
       });
       let p = {name: 'Ann'};
-      let buf = v1.toBuffer(p);
+      let buf = v1.binaryEncode(p);
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
@@ -2272,7 +2287,7 @@ suite('types', () => {
         ],
       });
       let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.fromBuffer(buf, resolver), {name: 'Ann', age: 25});
+      assert.deepEqual(v2.binaryDecode(buf, resolver), {name: 'Ann', age: 25});
     });
 
     test('resolve field with javascript keyword as name', () => {
@@ -2282,14 +2297,14 @@ suite('types', () => {
         fields: [{name: 'void', type: 'string'}],
       });
       let p = {void: 'Ann'};
-      let buf = v1.toBuffer(p);
+      let buf = v1.binaryEncode(p);
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'void', type: 'string'}],
       });
       let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.fromBuffer(buf, resolver), {void: 'Ann'});
+      assert.deepEqual(v2.binaryDecode(buf, resolver), {void: 'Ann'});
     });
 
     test('resolve new field no default', () => {
@@ -2324,7 +2339,7 @@ suite('types', () => {
       });
       let resolver = v2.createResolver(v1);
       let p1 = {friends: [{friends: []}]};
-      let p2 = v2.fromBuffer(v1.toBuffer(p1), resolver);
+      let p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
       assert.deepEqual(p2, {age: -1});
     });
 
@@ -2347,7 +2362,7 @@ suite('types', () => {
       });
       let resolver = v2.createResolver(v1);
       let p1 = {age: 25};
-      let p2 = v2.fromBuffer(v1.toBuffer(p1), resolver);
+      let p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
       assert.deepEqual(p2, {friends: []});
     });
 
@@ -2367,7 +2382,7 @@ suite('types', () => {
       });
       let resolver = v2.createResolver(v1);
       let p1 = {friends: [{age: 1, friends: []}], age: 10};
-      let p2 = v2.fromBuffer(v1.toBuffer(p1), resolver);
+      let p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
       assert.deepEqual(p2, {friends: [{friends: []}]});
     });
 
@@ -2406,8 +2421,8 @@ suite('types', () => {
         ],
       });
       let rsv = t2.createResolver(t1);
-      let buf = t1.toBuffer({phone: 123});
-      assert.deepEqual(t2.fromBuffer(buf, rsv), {
+      let buf = t1.binaryEncode({phone: 123});
+      assert.deepEqual(t2.binaryDecode(buf, rsv), {
         number1: 123,
         number2: 123,
         phone: 123,
@@ -2430,8 +2445,8 @@ suite('types', () => {
         ],
       });
       let rsv = t2.createResolver(t1);
-      let buf = t1.toBuffer({phone: 123});
-      assert.deepEqual(t2.fromBuffer(buf, rsv), {
+      let buf = t1.binaryEncode({phone: 123});
+      assert.deepEqual(t2.binaryDecode(buf, rsv), {
         phoneLong: 123,
         phoneDouble: 123,
         phone: 123,
@@ -2450,8 +2465,8 @@ suite('types', () => {
           {name: 'age', aliases: ['years'], type: {type: 'int'}},
         ],
       });
-      assert.strictEqual(t.getName(), 'earth.Person');
-      assert.strictEqual(t.getName(true), 'earth.Person');
+      assert.strictEqual(t.name, 'earth.Person');
+      assert.strictEqual(t.branchName, 'earth.Person');
       assert.equal(t.typeName, 'record');
     });
 
@@ -2476,9 +2491,9 @@ suite('types', () => {
       });
       let schemaStr =
         '{"name":"earth.Person","type":"record","fields":[{"name":"friends","type":{"type":"array","items":"string"}},{"name":"age","type":"int"}]}';
-      assert.equal(JSON.stringify(t.getSchema()), schemaStr);
-      assert.deepEqual(t.getSchema(), JSON.parse(schemaStr));
-      assert.deepEqual(t.getSchema({exportAttrs: true}), {
+      assert.equal(JSON.stringify(t.schema()), schemaStr);
+      assert.deepEqual(t.schema(), JSON.parse(schemaStr));
+      assert.deepEqual(t.schema({exportAttrs: true}), {
         type: 'record',
         name: 'earth.Person',
         aliases: ['earth.Human'],
@@ -2494,7 +2509,7 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(t.getSchema({noDeref: true}), 'earth.Person');
+      assert.equal(t.schema({noDeref: true}), 'earth.Person');
     });
 
     test('getSchema recursive schema', () => {
@@ -2505,16 +2520,13 @@ suite('types', () => {
         fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       });
       assert.equal(
-        JSON.stringify(t.getSchema()),
+        JSON.stringify(t.schema()),
         '{"name":"earth.Person","type":"record","fields":[{"name":"friends","type":{"type":"array","items":"earth.Person"}}]}'
       );
-      assert.equal(
-        JSON.stringify(t.getSchema({noDeref: true})),
-        '"earth.Person"'
-      );
+      assert.equal(JSON.stringify(t.schema({noDeref: true})), '"earth.Person"');
     });
 
-    test('fromString', () => {
+    test('jsonDecode', () => {
       let t = Type.forSchema({
         type: 'record',
         name: 'Person',
@@ -2523,9 +2535,12 @@ suite('types', () => {
           {name: 'name', type: 'string', default: 'UNKNOWN'},
         ],
       });
-      assert.deepEqual(t.fromString('{"age": 23}'), {age: 23, name: 'UNKNOWN'});
+      assert.deepEqual(t.jsonDecode(JSON.parse('{"age": 23}')), {
+        age: 23,
+        name: 'UNKNOWN',
+      });
       assert.throws(() => {
-        t.fromString('{}');
+        t.jsonDecode(JSON.parse('{}'));
       });
     });
 
@@ -2534,9 +2549,9 @@ suite('types', () => {
         type: 'record',
         name: 'Person',
         fields: [{name: 'pwd', type: 'bytes'}],
-      }).getRecordConstructor();
+      }).recordConstructor;
       let r = new T(Buffer.from([1, 2]));
-      assert.equal(r.toString(), T.getType().toString(r));
+      assert.equal(r.toString(), '[object Object]');
     });
 
     test('clone', () => {
@@ -2548,7 +2563,7 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      let Person = t.getRecordConstructor();
+      let Person = t.recordConstructor;
       let o = {age: 25, name: 'Ann'};
       let c;
       c = t.clone(o);
@@ -2558,7 +2573,7 @@ suite('types', () => {
       assert(c instanceof Person);
       c.age = 26;
       assert.equal(o.age, 25);
-      assert.deepEqual(c.clone(), c);
+      assert.deepEqual(t.clone(c), c);
     });
 
     test('clone field default', () => {
@@ -2657,8 +2672,11 @@ suite('types', () => {
       let o = {name: 'Ann'};
       assert.deepEqual(t.clone(o), o);
       assert.deepEqual(t.clone({}), {name: 'Bob'});
-      assert.deepEqual(t.toString({}), '{"name":{"string":"Bob"}}');
-      assert.deepEqual(t.getSchema({exportAttrs: true}), schema);
+      assert.deepEqual(
+        JSON.stringify(t.jsonEncode({})),
+        '{"name":{"string":"Bob"}}'
+      );
+      assert.deepEqual(t.schema({exportAttrs: true}), schema);
     });
 
     test('wrapped union field default', () => {
@@ -2683,7 +2701,7 @@ suite('types', () => {
       let o = {name: {string: 'Ann'}};
       assert.deepEqual(t.clone(o), o);
       assert.deepEqual(t.clone({}), {name: {string: 'Bob'}});
-      assert.deepEqual(t.getSchema({exportAttrs: true}), schema);
+      assert.deepEqual(t.schema({exportAttrs: true}), schema);
     });
 
     test('get full name & aliases', () => {
@@ -2696,8 +2714,8 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      assert.equal(t.getName(), 'a.Person');
-      assert.deepEqual(t.getAliases(), []);
+      assert.equal(t.name, 'a.Person');
+      assert.deepEqual(t.aliases, []);
     });
 
     test('field getters', () => {
@@ -2710,13 +2728,13 @@ suite('types', () => {
           {name: 'name', type: 'string', aliases: ['word'], namespace: 'b'},
         ],
       });
-      assert.equal(t.getField('age').getName(), 'age');
-      assert.strictEqual(t.getField('foo'), undefined);
-      let fields = t.getFields();
-      assert.deepEqual(fields[0].getAliases(), []);
-      assert.deepEqual(fields[1].getAliases(), ['word']);
-      assert.equal(fields[1].getName(), 'name'); // Namespaces are ignored.
-      assert(fields[1].getType().equals(Type.forSchema('string')));
+      assert.equal(t.field('age').name, 'age');
+      assert.strictEqual(t.field('foo'), undefined);
+      let fields = t.fields;
+      assert.deepEqual(fields[0].aliases, []);
+      assert.deepEqual(fields[1].aliases, ['word']);
+      assert.equal(fields[1].name, 'name'); // Namespaces are ignored.
+      assert(fields[1].type.equals(Type.forSchema('string')));
     });
 
     test('field order', () => {
@@ -2725,9 +2743,9 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let field = t.getFields()[0];
+      let field = t.fields[0];
       assert.equal(field.order, 'ascending'); // Default.
-      assert.equal(field.getOrder(), 'ascending'); // Default.
+      assert.equal(field.order, 'ascending'); // Default.
     });
 
     test('compare buffers default order', () => {
@@ -2740,12 +2758,12 @@ suite('types', () => {
           {name: 'weight', type: 'float'},
         ],
       });
-      let b1 = t.toBuffer({age: 20, name: 'Ann', weight: 0.5});
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer({age: 20, name: 'Bob', weight: 0});
-      assert.equal(t.compareBuffers(b1, b2), -1);
-      let b3 = t.toBuffer({age: 19, name: 'Carrie', weight: 0});
-      assert.equal(t.compareBuffers(b1, b3), 1);
+      let b1 = t.binaryEncode({age: 20, name: 'Ann', weight: 0.5});
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      let b2 = t.binaryEncode({age: 20, name: 'Bob', weight: 0});
+      assert.equal(t.binaryCompare(b1, b2), -1);
+      let b3 = t.binaryEncode({age: 19, name: 'Carrie', weight: 0});
+      assert.equal(t.binaryCompare(b1, b3), 1);
     });
 
     test('compare buffers custom order', () => {
@@ -2757,12 +2775,12 @@ suite('types', () => {
           {name: 'name', type: 'string', order: 'descending'},
         ],
       });
-      let b1 = t.toBuffer({meta: {}, name: 'Ann'});
-      assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer({meta: {foo: 1}, name: 'Bob'});
-      assert.equal(t.compareBuffers(b1, b2), 1);
-      let b3 = t.toBuffer({meta: {foo: 0}, name: 'Alex'});
-      assert.equal(t.compareBuffers(b1, b3), -1);
+      let b1 = t.binaryEncode({meta: {}, name: 'Ann'});
+      assert.equal(t.binaryCompare(b1, b1), 0);
+      let b2 = t.binaryEncode({meta: {foo: 1}, name: 'Bob'});
+      assert.equal(t.binaryCompare(b1, b2), 1);
+      let b3 = t.binaryEncode({meta: {foo: 0}, name: 'Alex'});
+      assert.equal(t.binaryCompare(b1, b3), -1);
     });
 
     test('compare buffers invalid order', () => {
@@ -2781,7 +2799,7 @@ suite('types', () => {
         name: 'Ouch',
         fields: [{name: 'name', type: 'string'}],
       });
-      let E = t.getRecordConstructor();
+      let E = t.recordConstructor;
       let err = new E('MyError');
       assert(err instanceof Error);
     });
@@ -2892,7 +2910,7 @@ suite('types', () => {
       });
       let res = t2.createResolver(t1);
       let err1 = t1.random();
-      let err2 = t2.fromBuffer(t1.toBuffer(err1), res);
+      let err2 = t2.binaryDecode(t1.binaryEncode(err1), res);
       assert.deepEqual(err2, {code: -1});
     });
 
@@ -2922,7 +2940,7 @@ suite('types', () => {
       assert(hasErr);
 
       function hook(path, obj, type) {
-        assert.strictEqual(type, t.getFields()[1].getType().getItemsType());
+        assert.strictEqual(type, t.fields[1].type.itemsType);
         assert.deepEqual(path, ['names', '1']);
         throw new Error();
       }
@@ -2955,22 +2973,19 @@ suite('types', () => {
         },
         {namespace: 'bar'}
       );
-      assert.equal(t.getField('id').getType().getName(), 'Bar');
+      assert.equal(t.field('id').type.name, 'Bar');
     });
 
-    test('omit record methods', () => {
-      let t = Type.forSchema(
-        {
-          type: 'record',
-          name: 'Foo',
-          fields: [{name: 'id', type: 'string'}],
-        },
-        {omitRecordMethods: true}
-      );
+    test('records have no convenience methods', () => {
+      let t = Type.forSchema({
+        type: 'record',
+        name: 'Foo',
+        fields: [{name: 'id', type: 'string'}],
+      });
       let Foo = t.recordConstructor;
       assert.strictEqual(Foo.type, undefined);
       let v = t.clone({id: 'abc'});
-      assert.strictEqual(v.toBuffer, undefined);
+      assert.strictEqual(v.binaryEncode, undefined);
     });
   });
 
@@ -3029,22 +3044,25 @@ suite('types', () => {
 
       test('encode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          assert.deepEqual(slowLongType.toBuffer(n), fastLongType.toBuffer(n));
+          assert.deepEqual(
+            slowLongType.binaryEncode(n),
+            fastLongType.binaryEncode(n)
+          );
         });
       });
 
       test('decode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          let buf = fastLongType.toBuffer(n);
-          assert.deepEqual(slowLongType.fromBuffer(buf), n);
+          let buf = fastLongType.binaryEncode(n);
+          assert.deepEqual(slowLongType.binaryDecode(buf), n);
         });
       });
 
       test('clone', () => {
         assert.equal(slowLongType.clone(123), 123);
         assert.equal(slowLongType.clone(123, {}), 123);
-        assert.equal(slowLongType.fromString('-1'), -1);
-        assert.equal(slowLongType.toString(-1), '-1');
+        assert.equal(slowLongType.jsonDecode(JSON.parse('-1')), -1);
+        assert.equal(JSON.stringify(slowLongType.jsonEncode(-1)), '-1');
       });
 
       test('random', () => {
@@ -3057,7 +3075,7 @@ suite('types', () => {
         assert(!slowLongType.isValid(s, {errorHook: hook}));
         assert.deepEqual(errs, [s]);
         assert.throws(() => {
-          slowLongType.toBuffer(s);
+          slowLongType.binaryEncode(s);
         });
 
         function hook(path, obj, type) {
@@ -3068,30 +3086,30 @@ suite('types', () => {
       });
 
       test('resolve between long', () => {
-        let b = fastLongType.toBuffer(123);
+        let b = fastLongType.binaryEncode(123);
         let fastToSlow = slowLongType.createResolver(fastLongType);
-        assert.equal(slowLongType.fromBuffer(b, fastToSlow), 123);
+        assert.equal(slowLongType.binaryDecode(b, fastToSlow), 123);
         let slowToFast = fastLongType.createResolver(slowLongType);
-        assert.equal(fastLongType.fromBuffer(b, slowToFast), 123);
+        assert.equal(fastLongType.binaryDecode(b, slowToFast), 123);
       });
 
       test('resolve from int', () => {
         let intType = Type.forSchema('int');
-        let b = intType.toBuffer(123);
+        let b = intType.binaryEncode(123);
         let r = slowLongType.createResolver(intType);
-        assert.equal(slowLongType.fromBuffer(b, r), 123);
+        assert.equal(slowLongType.binaryDecode(b, r), 123);
       });
 
       test('resolve to double and float', () => {
-        let b = slowLongType.toBuffer(123);
+        let b = slowLongType.binaryEncode(123);
         let floatType = Type.forSchema('float');
         let doubleType = Type.forSchema('double');
         assert.equal(
-          floatType.fromBuffer(b, floatType.createResolver(slowLongType)),
+          floatType.binaryDecode(b, floatType.createResolver(slowLongType)),
           123
         );
         assert.equal(
-          doubleType.fromBuffer(b, doubleType.createResolver(slowLongType)),
+          doubleType.binaryDecode(b, doubleType.createResolver(slowLongType)),
           123
         );
       });
@@ -3128,21 +3146,24 @@ suite('types', () => {
 
       test('encode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          assert.deepEqual(slowLongType.toBuffer(n), fastLongType.toBuffer(n));
+          assert.deepEqual(
+            slowLongType.binaryEncode(n),
+            fastLongType.binaryEncode(n)
+          );
         });
       });
 
       test('decode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          let buf = fastLongType.toBuffer(n);
-          assert.deepEqual(slowLongType.fromBuffer(buf), n);
+          let buf = fastLongType.binaryEncode(n);
+          assert.deepEqual(slowLongType.binaryDecode(buf), n);
         });
       });
 
       test('clone', () => {
         assert.equal(slowLongType.clone(123), 123);
-        assert.equal(slowLongType.fromString('-1'), -1);
-        assert.equal(slowLongType.toString(-1), '-1');
+        assert.equal(slowLongType.jsonDecode(JSON.parse('-1')), -1);
+        assert.equal(JSON.stringify(slowLongType.jsonEncode(-1)), '-1');
       });
 
       test('random', () => {
@@ -3167,8 +3188,8 @@ suite('types', () => {
           {registry: {long: slowLongType}}
         );
         let rsv = t2.createResolver(t1);
-        let buf = t1.toBuffer({foo: 2});
-        assert.deepEqual(t2.fromBuffer(buf, rsv), {bar: 2});
+        let buf = t1.binaryEncode({foo: 2});
+        assert.deepEqual(t2.binaryDecode(buf, rsv), {bar: 2});
       });
     });
 
@@ -3201,7 +3222,7 @@ suite('types', () => {
 
       assert(t.isValid(null));
       assert(t.isValid(v));
-      assert.deepEqual(t.fromBuffer(t.toBuffer(v)), v);
+      assert.deepEqual(t.binaryDecode(t.binaryEncode(v)), v);
     });
 
     test('incomplete buffer', () => {
@@ -3216,8 +3237,8 @@ suite('types', () => {
         isValid: null,
         compare: null,
       });
-      let buf = fastLongType.toBuffer(12314);
-      assert.deepEqual(slowLongType.decode(buf.subarray(0, 1)), {
+      let buf = fastLongType.binaryEncode(12314);
+      assert.deepEqual(slowLongType.binaryDecodeAt(buf.subarray(0, 1)), {
         value: undefined,
         offset: -1,
       });
@@ -3228,7 +3249,7 @@ suite('types', () => {
     class DateType extends LogicalType {
       constructor(schema, opts) {
         super(schema, opts);
-        if (!types.Type.isType(this.getUnderlyingType(), 'long', 'string')) {
+        if (!types.Type.isType(this.underlyingType, 'long', 'string')) {
           throw new Error('invalid underlying date type');
         }
       }
@@ -3241,7 +3262,7 @@ suite('types', () => {
         if (!(date instanceof Date)) {
           return undefined;
         }
-        if (this.getUnderlyingType().typeName === 'long') {
+        if (this.underlyingType.typeName === 'long') {
           return +date;
         } else {
           // String.
@@ -3286,18 +3307,18 @@ suite('types', () => {
       );
       assert(t instanceof DateType);
       assert(/<(Date|Logical)Type {.+}>/.test(t.inspect())); // IE.
-      assert(t.getUnderlyingType() instanceof builtins.LongType);
+      assert(t.underlyingType instanceof builtins.LongType);
       assert(t.isValid(t.random()));
       let d = new Date(123);
-      assert.equal(t.toString(d), '123');
+      assert.equal(JSON.stringify(t.jsonEncode(d)), '123');
       assert.deepEqual(t.wrap(d), {long: d});
-      assert.strictEqual(t.getName(), undefined);
-      assert.equal(t.getName(true), 'long');
+      assert.strictEqual(t.name, undefined);
+      assert.equal(t.branchName, 'long');
       assert.equal(t.typeName, 'logical:date');
-      assert.deepEqual(t.fromString('123'), d);
+      assert.deepEqual(t.jsonDecode(JSON.parse('123')), d);
       assert.deepEqual(t.clone(d), d);
       assert.equal(t.compare(d, d), 0);
-      assert.equal(t.getSchema(), 'long');
+      assert.equal(t.schema(), 'long');
     });
 
     test('invalid type', () => {
@@ -3340,24 +3361,24 @@ suite('types', () => {
       };
       let base = Type.forSchema(schema);
       let derived = Type.forSchema(schema, {logicalTypes});
-      let fields = derived.getFields();
-      let ageType = fields[0].getType();
+      let fields = derived.fields;
+      let ageType = fields[0].type;
       ageType.constructor = undefined; // Mimic missing constructor name.
       assert(ageType instanceof AgeType);
       assert.equal(
         ageType.inspect(),
         '<LogicalType {"type":"int","logicalType":"age"}>'
       );
-      assert(fields[1].getType() instanceof DateType);
+      assert(fields[1].type instanceof DateType);
       let date = new Date(Date.now());
-      let buf = base.toBuffer({age: 12, time: +date});
-      let person = derived.fromBuffer(buf);
+      let buf = base.binaryEncode({age: 12, time: +date});
+      let person = derived.binaryDecode(buf);
       assert.deepEqual(person.age, 12);
       assert.deepEqual(person.time, date);
 
       let invalid = {age: -1, time: date};
       assert.throws(() => {
-        derived.toBuffer(invalid);
+        derived.binaryEncode(invalid);
       });
       let hasError = false;
       derived.isValid(invalid, {
@@ -3395,12 +3416,12 @@ suite('types', () => {
       let t = Type.forSchema(schema, {logicalTypes: {person: PersonType}});
 
       let p1 = new Person([new Person()]);
-      let buf = t.toBuffer(p1);
-      let p2 = t.fromBuffer(buf);
+      let buf = t.binaryEncode(p1);
+      let p2 = t.binaryDecode(buf);
       assert(p2 instanceof Person);
       assert(p2.friends[0] instanceof Person);
       assert.deepEqual(p2, p1);
-      assert.deepEqual(t.getSchema({exportAttrs: true}), schema);
+      assert.deepEqual(t.schema({exportAttrs: true}), schema);
     });
 
     test('recursive dereferencing name', () => {
@@ -3431,7 +3452,7 @@ suite('types', () => {
       let v = {foo: 'hi', bar: {baz: {}}};
       assert(t.isValid({}));
       assert(t.isValid(v));
-      assert.deepEqual(t.fromBuffer(t.toBuffer(v)), v);
+      assert.deepEqual(t.binaryDecode(t.binaryEncode(v)), v);
     });
 
     test('resolve underlying > logical', () => {
@@ -3445,12 +3466,12 @@ suite('types', () => {
       );
 
       let d1 = new Date(Date.now());
-      let buf = t1.toBuffer('' + d1);
+      let buf = t1.binaryEncode('' + d1);
       let res = t2.createResolver(t1);
       assert.throws(() => {
         t2.createResolver(Type.forSchema('float'));
       });
-      let d2 = t2.fromBuffer(buf, res);
+      let d2 = t2.binaryDecode(buf, res);
       assert.deepEqual('' + d2, '' + d1); // Rounding error on date objects.
     });
 
@@ -3465,12 +3486,12 @@ suite('types', () => {
       let t2 = Type.forSchema({type: 'double'}); // Note long > double too.
 
       let d = new Date(Date.now());
-      let buf = t1.toBuffer(d);
+      let buf = t1.binaryEncode(d);
       let res = t2.createResolver(t1);
       assert.throws(() => {
         Type.forSchema('int').createResolver(t1);
       });
-      assert.equal(t2.fromBuffer(buf, res), +d);
+      assert.equal(t2.binaryDecode(buf, res), +d);
     });
 
     test('resolve logical type into a schema without the field', () => {
@@ -3494,10 +3515,10 @@ suite('types', () => {
         {logicalTypes}
       );
 
-      let buf = t1.toBuffer({age: 12, time: new Date()});
+      let buf = t1.binaryEncode({age: 12, time: new Date()});
 
       let res = t2.createResolver(t1);
-      let decoded = t2.fromBuffer(buf, res);
+      let decoded = t2.binaryDecode(buf, res);
       assert.equal(decoded.age, 12);
       assert.equal(decoded.time, undefined);
     });
@@ -3509,7 +3530,7 @@ suite('types', () => {
       );
       let resolver = t.createResolver(t);
       let v = {int: 34};
-      assert.deepEqual(t.fromBuffer(t.toBuffer(v), resolver), v);
+      assert.deepEqual(t.binaryDecode(t.binaryEncode(v), resolver), v);
     });
 
     test('even integer', () => {
@@ -3531,12 +3552,12 @@ suite('types', () => {
       assert(t.isValid(2));
       assert(!t.isValid(3));
       assert(!t.isValid('abc'));
-      assert.equal(t.fromBuffer(Buffer.from([4])), 2);
+      assert.equal(t.binaryDecode(Buffer.from([4])), 2);
       assert.equal(t.clone(4), 4);
-      assert.equal(t.fromString('6'), 6);
-      assert.equal(t.getSchema(), 'long');
+      assert.equal(t.jsonDecode(JSON.parse('6')), 6);
+      assert.equal(t.schema(), 'long');
       assert.deepEqual(
-        JSON.stringify(t.getSchema({exportAttrs: true})),
+        JSON.stringify(t.schema({exportAttrs: true})),
         '{"type":"long","logicalType":"even-integer"}'
       );
       assert(types.Type.isType(t));
@@ -3546,13 +3567,13 @@ suite('types', () => {
         t.clone(3);
       });
       assert.throws(() => {
-        t.fromString('5');
+        t.jsonDecode(JSON.parse('5'));
       });
       assert.throws(() => {
-        t.toBuffer(3);
+        t.binaryEncode(3);
       });
       assert.throws(() => {
-        t.fromBuffer(Buffer.from([2]));
+        t.binaryDecode(Buffer.from([2]));
       });
     });
 
@@ -3686,7 +3707,7 @@ suite('types', () => {
         }
 
         _toValue(any) {
-          return this.getUnderlyingType().clone(any, {wrapUnions: true});
+          return this.underlyingType.clone(any, {wrapUnions: true});
         }
       }
 
@@ -3697,9 +3718,9 @@ suite('types', () => {
         });
         let obj = {name: 'Ann', age: 23};
         assert(t1.isValid(obj));
-        let buf = t1.toBuffer(obj);
+        let buf = t1.binaryEncode(obj);
         let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(t2.fromBuffer(buf), {
+        assert.deepEqual(t2.binaryDecode(buf), {
           Person: {name: 'Ann', age: {int: 23}},
         });
       });
@@ -3725,9 +3746,9 @@ suite('types', () => {
         });
         let obj = {date: new Date(1234)};
         assert(t1.isValid(obj));
-        let buf = t1.toBuffer(obj);
+        let buf = t1.binaryEncode(obj);
         let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(t2.fromBuffer(buf), {Foo: {date: {long: 1234}}});
+        assert.deepEqual(t2.binaryDecode(buf), {Foo: {date: {long: 1234}}});
       });
 
       test('optional', () => {
@@ -3747,8 +3768,8 @@ suite('types', () => {
         class OptionalType extends LogicalType {
           constructor(schema, opts) {
             super(schema, opts);
-            let type = this.getUnderlyingType().getTypes()[1];
-            this.name = type.getName(true);
+            let type = this.underlyingType.types[1];
+            this.name = type.branchName;
           }
 
           _fromValue(val) {
@@ -3771,9 +3792,9 @@ suite('types', () => {
         });
         let obj = {name: 'Ann', age: 23};
         assert(t1.isValid(obj));
-        let buf = t1.toBuffer(obj);
+        let buf = t1.binaryEncode(obj);
         let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(t2.fromBuffer(buf), {
+        assert.deepEqual(t2.binaryDecode(buf), {
           Person: {name: 'Ann', age: {int: 23}},
         });
       });
@@ -3908,43 +3929,43 @@ suite('types', () => {
     test('fromBuffer truncated', () => {
       let type = Type.forSchema('int');
       assert.throws(() => {
-        type.fromBuffer(Buffer.from([128]));
+        type.binaryDecode(Buffer.from([128]));
       });
     });
 
     test('fromBuffer bad resolver', () => {
       let type = Type.forSchema('int');
       assert.throws(() => {
-        type.fromBuffer(Buffer.from([0]), 123, {});
+        type.binaryDecode(Buffer.from([0]), 123, {});
       });
     });
 
     test('fromBuffer trailing', () => {
       let type = Type.forSchema('int');
       assert.throws(() => {
-        type.fromBuffer(Buffer.from([0, 2]));
+        type.binaryDecode(Buffer.from([0, 2]));
       });
     });
 
     test('fromBuffer trailing with resolver', () => {
       let type = Type.forSchema('int');
       let resolver = type.createResolver(Type.forSchema(['int']));
-      assert.equal(type.fromBuffer(Buffer.from([0, 2]), resolver), 1);
+      assert.equal(type.binaryDecode(Buffer.from([0, 2]), resolver), 1);
     });
 
     test('toBuffer', () => {
       let type = Type.forSchema('int');
       assert.throws(() => {
-        type.toBuffer('abc');
+        type.binaryEncode('abc');
       });
       assert.doesNotThrow(() => {
-        type.toBuffer(123);
+        type.binaryEncode(123);
       });
     });
 
     test('toBuffer and resize', () => {
       let type = Type.forSchema('string');
-      assert.deepEqual(type.toBuffer('\x01', 1), Buffer.from([2, 1]));
+      assert.deepEqual(type.binaryEncode('\x01', 1), Buffer.from([2, 1]));
     });
 
     test('type hook', () => {
@@ -3960,7 +3981,7 @@ suite('types', () => {
       };
       Type.forSchema(o, {typeHook: hook});
       assert.equal(ts.length, 1);
-      assert.equal(ts[0].getName(), 'Human');
+      assert.equal(ts[0].name, 'Human');
 
       function hook(schema, opts) {
         if (~refs.indexOf(schema)) {
@@ -4025,7 +4046,7 @@ suite('types', () => {
           {name: 'id2', type: ['null', 'string'], default: null},
         ],
       });
-      assert.deepEqual(type.getSchema(), {
+      assert.deepEqual(type.schema(), {
         type: 'record',
         name: 'Human',
         fields: [
@@ -4111,9 +4132,9 @@ suite('types', () => {
 
       // Ambiguous, but we have a projection function
       const Animal = Type.forSchema(animalTypes, {wrapUnions});
-      Animal.toBuffer({meow: '🐈'});
+      Animal.binaryEncode({meow: '🐈'});
       assert.equal(callsToWrapUnions, 1);
-      assert.throws(() => Animal.toBuffer({snap: '🐊'}), /Unknown animal/);
+      assert.throws(() => Animal.binaryEncode({snap: '🐊'}), /Unknown animal/);
     });
 
     test('union projection with fallback', () => {
@@ -4139,20 +4160,20 @@ suite('types', () => {
     });
   });
 
-  suite('fromString', () => {
+  suite('jsonDecode', () => {
     test('int', () => {
       let t = Type.forSchema('int');
-      assert.equal(t.fromString('2'), 2);
+      assert.equal(t.jsonDecode(JSON.parse('2')), 2);
       assert.throws(() => {
-        t.fromString('"a"');
+        t.jsonDecode(JSON.parse('"a"'));
       });
     });
 
     test('string', () => {
       let t = Type.forSchema('string');
-      assert.equal(t.fromString('"2"'), '2');
+      assert.equal(t.jsonDecode(JSON.parse('"2"')), '2');
       assert.throws(() => {
-        t.fromString('a');
+        t.jsonDecode(JSON.parse('a'));
       });
     });
 
@@ -4164,18 +4185,18 @@ suite('types', () => {
       });
       let o = {id1: Buffer.from([0, 1])};
       let s = '{"id1": "\\u0000\\u0001"}';
-      let c = t.fromString(s);
+      let c = t.jsonDecode(JSON.parse(s));
       assert.deepEqual(c, o);
-      assert(c instanceof t.getRecordConstructor());
+      assert(c instanceof t.recordConstructor);
     });
   });
 
   suite('toString', () => {
     test('int', () => {
       let t = Type.forSchema('int');
-      assert.equal(t.toString(2), '2');
+      assert.equal(JSON.stringify(t.jsonEncode(2)), '2');
       assert.throws(() => {
-        t.toString('a');
+        JSON.stringify(t.jsonEncode('a'));
       });
     });
   });
@@ -4193,8 +4214,8 @@ suite('types', () => {
       let t1 = Type.forSchema(['int', 'string']);
       let t2 = Type.forSchema(['null', 'string', 'long'], {wrapUnions: true});
       let resolver = t2.createResolver(t1);
-      let buf = t1.toBuffer(12);
-      assert.deepEqual(t2.fromBuffer(buf, resolver), {long: 12});
+      let buf = t1.binaryEncode(12);
+      assert.deepEqual(t2.binaryDecode(buf, resolver), {long: 12});
     });
 
     test('union to invalid union', () => {
@@ -4209,11 +4230,11 @@ suite('types', () => {
       let t1 = Type.forSchema(['int', 'long'], {wrapUnions: true});
       let t2 = Type.forSchema('long');
       let resolver = t2.createResolver(t1);
-      let buf = t1.toBuffer({int: 12});
-      assert.equal(t2.fromBuffer(buf, resolver), 12);
+      let buf = t1.binaryEncode({int: 12});
+      assert.equal(t2.binaryDecode(buf, resolver), 12);
       buf = Buffer.from([4, 0]);
       assert.throws(() => {
-        t2.fromBuffer(buf, resolver);
+        t2.binaryDecode(buf, resolver);
       });
     });
 
@@ -4221,8 +4242,8 @@ suite('types', () => {
       let t1 = Type.forSchema(['bytes', 'string']);
       let t2 = Type.forSchema('bytes');
       let resolver = t2.createResolver(t1);
-      let buf = t1.toBuffer('\x01\x02');
-      assert.deepEqual(t2.fromBuffer(buf, resolver), Buffer.from([1, 2]));
+      let buf = t1.binaryEncode('\x01\x02');
+      assert.deepEqual(t2.binaryDecode(buf, resolver), Buffer.from([1, 2]));
     });
 
     test('union to invalid non union', () => {
@@ -4325,8 +4346,8 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(type.getName(), 'Person');
-      assert.equal(type.fields[0].type.getName(), 'earth.Gender');
+      assert.equal(type.name, 'Person');
+      assert.equal(type.fields[0].type.name, 'earth.Gender');
     });
 
     test('redefining', () => {
@@ -4406,7 +4427,7 @@ suite('types', () => {
         {type: 'record', fields: [{name: 'foo', type: 'string'}]},
       ]);
       assert.equal(
-        JSON.stringify(t.getSchema()),
+        JSON.stringify(t.schema()),
         '[{"type":"enum","symbols":["A"]},"int",{"type":"record","fields":[{"name":"foo","type":"string"}]}]'
       );
     });
@@ -4416,14 +4437,14 @@ suite('types', () => {
     test('long valid', () => {
       let t = Type.forSchema('long');
       let buf = Buffer.from([0, 128, 2, 0]);
-      let res = t.decode(buf, 1);
+      let res = t.binaryDecodeAt(buf, 1);
       assert.deepEqual(res, {value: 128, offset: 3});
     });
 
     test('bytes invalid', () => {
       let t = Type.forSchema('bytes');
       let buf = Buffer.from([4, 1]);
-      let res = t.decode(buf, 0);
+      let res = t.binaryDecodeAt(buf, 0);
       assert.deepEqual(res, {value: undefined, offset: -1});
     });
   });
@@ -4433,7 +4454,7 @@ suite('types', () => {
       let t = Type.forSchema('int');
       let buf = Buffer.alloc(2);
       buf.fill(0);
-      let n = t.encode(5, buf, 1);
+      let n = t.binaryEncodeAt(5, buf, 1);
       assert.equal(n, 2);
       assert.deepEqual(buf, Buffer.from([0, 10]));
     });
@@ -4441,7 +4462,7 @@ suite('types', () => {
     test('too short', () => {
       let t = Type.forSchema('string');
       let buf = Buffer.alloc(1);
-      let n = t.encode('\x01\x02', buf, 0);
+      let n = t.binaryEncodeAt('\x01\x02', buf, 0);
       assert.equal(n, -2);
     });
 
@@ -4449,7 +4470,7 @@ suite('types', () => {
       let t = Type.forSchema('float');
       let buf = Buffer.alloc(2);
       assert.throws(() => {
-        t.encode('hi', buf, 0);
+        t.binaryEncodeAt('hi', buf, 0);
       });
     });
 
@@ -4457,7 +4478,7 @@ suite('types', () => {
       let t = Type.forSchema('string');
       let buf = Buffer.alloc(2);
       assert.throws(() => {
-        t.encode('hi', buf, -1);
+        t.binaryEncodeAt('hi', buf, -1);
       });
     });
   });
@@ -4515,7 +4536,7 @@ suite('types', () => {
       fields: [{name: 'bar', doc: 'Bar', type: 'int'}],
     });
     assert.equal(t1.doc, 'A foo.');
-    assert.equal(t1.getField('bar').doc, 'Bar');
+    assert.equal(t1.field('bar').doc, 'Bar');
     let t2 = Type.forSchema({type: 'int', doc: 'A foo.'});
     assert.strictEqual(t2.doc, undefined);
   });
@@ -4532,7 +4553,7 @@ suite('types', () => {
   test('reset', () => {
     types.Type.__reset(0);
     let t = Type.forSchema('string');
-    let buf = t.toBuffer('\x01');
+    let buf = t.binaryEncode('\x01');
     assert.deepEqual(buf, Buffer.from([2, 1]));
   });
 
@@ -4570,16 +4591,16 @@ suite('types', () => {
       let t2 = Type.forSchema({type: 'map', values: 'string'});
       let t3;
       t3 = combine([t1, t2]);
-      assertUnionsEqual(t3.getValuesType(), Type.forSchema(['int', 'string']));
+      assertUnionsEqual(t3.valuesType, Type.forSchema(['int', 'string']));
       t3 = combine([t2, t1]);
-      assertUnionsEqual(t3.getValuesType(), Type.forSchema(['int', 'string']));
+      assertUnionsEqual(t3.valuesType, Type.forSchema(['int', 'string']));
     });
 
     test('arrays', () => {
       let t1 = Type.forSchema({type: 'array', items: 'null'});
       let t2 = Type.forSchema({type: 'array', items: 'int'});
       let t3 = combine([t1, t2]);
-      assertUnionsEqual(t3.getItemsType(), Type.forSchema(['null', 'int']));
+      assertUnionsEqual(t3.itemsType, Type.forSchema(['null', 'int']));
     });
 
     test('field single default', () => {
@@ -4592,7 +4613,7 @@ suite('types', () => {
         fields: [],
       });
       let t3 = combine([t1, t2], {strictDefaults: true});
-      assert.deepEqual(t3.getSchema({exportAttrs: true}), {
+      assert.deepEqual(t3.schema({exportAttrs: true}), {
         type: 'record',
         fields: [{name: 'foo', type: 'int', default: 2}],
       });
@@ -4608,7 +4629,7 @@ suite('types', () => {
         fields: [{name: 'foo', type: 'int', default: 2}],
       });
       let t3 = combine([t1, t2], {strictDefaults: true});
-      assert.deepEqual(t3.getSchema({exportAttrs: true}), {
+      assert.deepEqual(t3.schema({exportAttrs: true}), {
         type: 'record',
         fields: [
           // Int should be first in the union.
@@ -4631,7 +4652,7 @@ suite('types', () => {
       });
       let t3;
       t3 = combine([t1, t2]);
-      assert.deepEqual(t3.getSchema({exportAttrs: true}), {
+      assert.deepEqual(t3.schema({exportAttrs: true}), {
         type: 'record',
         fields: [
           // The null branch should always be first here.
@@ -4640,7 +4661,7 @@ suite('types', () => {
         ],
       });
       t3 = combine([t1, t2], {strictDefaults: true});
-      assertUnionsEqual(t3.getValuesType(), Type.forSchema(['int', 'string']));
+      assertUnionsEqual(t3.valuesType, Type.forSchema(['int', 'string']));
     });
 
     test('logical types', () => {
@@ -4743,11 +4764,11 @@ suite('types', () => {
       let t2 = Type.forSchema({type: 'enum', symbols: ['A', 'B']});
       let t3 = Type.forSchema('string');
       let symbols;
-      symbols = combine([t1, t1]).getSymbols().slice();
+      symbols = combine([t1, t1]).symbols.slice();
       assert.deepEqual(symbols.sort(), ['A', 'b']);
       assert.strictEqual(combine([t1, t3]), t3);
       assert.strictEqual(combine([t1, t2, t3]), t3);
-      symbols = combine([t1, t2]).getSymbols().slice();
+      symbols = combine([t1, t2]).symbols.slice();
       assert.deepEqual(symbols.sort(), ['A', 'B', 'b']);
     });
 
@@ -4757,7 +4778,7 @@ suite('types', () => {
       let t2 = Type.forSchema(['null', 'long', 'string'], opts);
       let t3 = Type.forSchema(['string'], opts);
       let t4 = combine([t1, t2, t3]);
-      assert.deepEqual(t4.getSchema(), ['null', 'int', 'long', 'string']);
+      assert.deepEqual(t4.schema(), ['null', 'int', 'long', 'string']);
     });
   });
 
@@ -4778,7 +4799,7 @@ suite('types', () => {
 
     test('record', () => {
       let t = infer({b: true, n: null, s: '', f: Buffer.alloc(0)});
-      assert.deepEqual(t.getSchema(), {
+      assert.deepEqual(t.schema(), {
         type: 'record',
         fields: [
           {name: 'b', type: 'boolean'},
@@ -4792,20 +4813,20 @@ suite('types', () => {
     test('empty array', () => {
       // Mostly check that the sentinel behaves correctly.
       let t1 = infer({0: [], 1: [true]});
-      assert.equal(t1.getValuesType().getItemsType().typeName, 'boolean');
+      assert.equal(t1.valuesType.itemsType.typeName, 'boolean');
       let t2 = infer({0: [], 1: [true], 2: [null]});
       assertUnionsEqual(
-        t2.getValuesType().getItemsType(),
+        t2.valuesType.itemsType,
         Type.forSchema(['boolean', 'null'])
       );
       let t3 = infer({0: [], 1: []});
-      assert.equal(t3.getValuesType().getItemsType().typeName, 'null');
+      assert.equal(t3.valuesType.itemsType.typeName, 'null');
     });
 
     test('value hook', () => {
       let t = infer({foo: 23, bar: 'hi'}, {valueHook: hook});
-      assert.equal(t.getField('foo').getType().typeName, 'long');
-      assert.equal(t.getField('bar').getType().typeName, 'string');
+      assert.equal(t.field('foo').type.typeName, 'long');
+      assert.equal(t.field('bar').type.typeName, 'string');
       assert.throws(() => {
         infer({foo: function () {}}, {valueHook: hook});
       });
@@ -4859,8 +4880,8 @@ function testType(Type, data, invalidSchemas) {
       elem.valid.forEach((v) => {
         assert(type.isValid(v), '' + v);
         let fn = elem.check || assert.deepEqual;
-        fn(type.fromBuffer(type.toBuffer(v)), v);
-        fn(type.fromString(type.toString(v), {coerceBuffers: true}), v);
+        fn(type.binaryDecode(type.binaryEncode(v)), v);
+        fn(type.jsonDecode(JSON.parse(JSON.stringify(type.jsonEncode(v)))), v);
       });
       elem.invalid.forEach((v) => {
         assert(!type.isValid(v), '' + v);
@@ -4868,7 +4889,7 @@ function testType(Type, data, invalidSchemas) {
           type.isValid(v, {errorHook: hook});
         });
         assert.throws(() => {
-          type.toBuffer(v);
+          type.binaryEncode(v);
         });
 
         function hook() {

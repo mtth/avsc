@@ -25,7 +25,7 @@ switch (argv.length) {
     fromStdin();
     return;
   case 3:
-    show(avro.Type.forValue(JSON.parse(argv[2])));
+    show(avro.inferType(JSON.parse(argv[2])));
     return;
   default:
     console.error(`usage: ${argv[1]} [JSON]`);
@@ -48,9 +48,9 @@ function fromStdin() {
       while ((pos = utils.jsonEnd(str)) >= 0) {
         let val = JSON.parse(str.slice(0, pos));
         if (type === null) {
-          type = avro.Type.forValue(val);
+          type = avro.inferType(val);
         } else if (!type.isValid(val, {noUndeclaredFields: true})) {
-          type = avro.Type.forTypes([type, avro.Type.forValue(val)]);
+          type = avro.combineTypes([type, avro.inferType(val)]);
         }
         str = str.slice(pos);
       }

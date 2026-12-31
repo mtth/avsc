@@ -24,7 +24,7 @@ let avro = require('../../lib');
  * Deal with Avro's inconsistent union representation.
  *
  */
-class MetaType extends avro.types.LogicalType {
+class MetaType extends avro.LogicalType {
   constructor(attrs, opts) {
     super(attrs, opts);
     this._state = opts.state;
@@ -40,11 +40,11 @@ class MetaType extends avro.types.LogicalType {
   }
 
   _toValue(any) {
-    let name = any.getName();
+    let name = any.name;
     let obj;
     if (name && this._state.references[name]) {
       obj = {string: name};
-    } else if (avro.Type.isType(any, 'union')) {
+    } else if (avro.isType(any, 'union')) {
       obj = {array: any.types};
     } else {
       if (name) {
@@ -61,10 +61,10 @@ class MetaType extends avro.types.LogicalType {
 // enough place to write the full schema in one try, otherwise the global state
 // for references will be stale.
 let STATE = {references: undefined};
-avro.Type.__reset(1048576);
+require('../../packages/types/dist/types').Type.__reset(1048576);
 
 // Finally.
-let META_TYPE = avro.parse(
+let META_TYPE = avro.parseType(
   {
     name: 'MetaType',
     type: 'record',
@@ -117,23 +117,6 @@ let META_TYPE = avro.parse(
   {logicalTypes: {meta: MetaType}, state: STATE, wrapUnions: true}
 );
 
-// We override entry points to handle the global state required to handle named
-// references correctly. (It might be safe to expose a limited API rather than
-// the full one, to enforce that only these two methods are supported.)
-
-META_TYPE.toBuffer = function (val) {
-  STATE.references = {};
-  return avro.Type.prototype.toBuffer.call(META_TYPE, val);
-};
-
-META_TYPE.fromBuffer = function (buf) {
-  // We can't do the attrs to type transformation inside the logical type's
-  // `_fromValue` method since that method is called in post-order (and we need
-  // pre-order to be able to resolve references).
-  let attrs = avro.Type.prototype.fromBuffer.call(META_TYPE, buf);
-  return avro.Type.forType(attrs, {wrapUnions: true});
-};
-
 const DECODER = new TextDecoder();
 
 // Example of things we can do.
@@ -143,8 +126,9 @@ switch (process.argv[2]) {
       if (err) {
         throw err;
       }
-      let type = avro.Type.forSchema(DECODER.decode(buf));
-      process.stdout.write(META_TYPE.toBuffer(type));
+      let type = avro.parseType(JSON.parse(DECODER.decode(buf)));
+      STATE.references = {};
+      process.stdout.write(META_TYPE.binaryEncode(type));
     });
     break;
   case 'decompress':
@@ -155,7 +139,7 @@ switch (process.argv[2]) {
       if (!buf.length) {
         throw new Error('empty input');
       }
-      process.stdout.write(META_TYPE.fromBuffer(buf).schema());
+      process.stdout.write(JSON.stringify(META_TYPE.binaryDecode(buf)));
     });
     break;
   case 'random':

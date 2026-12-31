@@ -139,6 +139,11 @@
       "count": 5
     }
   },
+  "packages/idl/test/test_specs.js": {
+    "prefer-const": {
+      "count": 48
+    }
+  },
   "packages/streams/lib/containers.js": {
     "no-else-return": {
       "count": 1
@@ -150,58 +155,17 @@
       "count": 44
     }
   },
-  "packages/types/lib/platform.js": {
-    "prefer-const": {
-      "count": 3
-    }
-  },
-  "packages/types/lib/types.js": {
-    "consistent-return": {
-      "count": 4
-    },
-    "no-else-return": {
-      "count": 11
-    },
-    "no-useless-catch": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 249
-    },
-    "preserve-caught-error": {
-      "count": 1
-    },
-    "unused-imports/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "packages/types/lib/utils.js": {
-    "curly": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 22
-    },
-    "unused-imports/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/streams/test/test_containers.js": {
     "object-shorthand": {
       "count": 2
     },
     "prefer-const": {
-      "count": 161
+      "count": 160
     }
   },
-  "test/test_index.js": {
+  "packages/types/lib/platform.js": {
     "prefer-const": {
-      "count": 7
-    }
-  },
-  "packages/idl/test/test_specs.js": {
-    "prefer-const": {
-      "count": 48
+      "count": 3
     }
   },
   "packages/types/test/test_types.js": {
@@ -233,6 +197,11 @@
     },
     "prefer-const": {
       "count": 43
+    }
+  },
+  "test/test_index.js": {
+    "prefer-const": {
+      "count": 7
     }
   },
   "types/index.d.ts": {

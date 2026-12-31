@@ -34,7 +34,6 @@
     "packages/types/lib/*.js",
     "packages/types/dist/*.js",
     "packages/types/dist/*.d.ts",
-    "packages/types/index.d.ts",
     "types/index.d.ts"
   ],
   "main": "./lib",
@@ -57,7 +56,7 @@
   },
   "scripts": {
     "build": "pnpm --filter @avro/types run build",
-    "check-types": "pnpm --filter @avro/types run check-types && tsc --types node --strict --noEmit types/test/*.ts",
+    "check-types": "pnpm run build && tsc --types node --strict --noEmit types/test/*.ts",
     "clean": "rm -rf coverage node_modules packages/*/node_modules packages/types/dist",
     "cover": "pnpm run build && vitest run --coverage",
     "fix": "prettier --write \"{lib,test,types,etc,packages}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
