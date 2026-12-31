@@ -1408,6 +1408,21 @@ suite('types', () => {
       assert.throws(() => { t.fromBuffer(buf); }, limit);
     });
 
+    test('array comparisons count each side across blocks', () => {
+      const t = Type.forSchema({type: 'array', items: 'null'});
+      const split = Buffer.from([1, 0, 2, 0]);
+      const single = t.toBuffer([null, null]);
+      Type.__setMaxCollectionItems(2);
+      assert.equal(t.compareBuffers(split, single), 0);
+      assert.equal(t.compareBuffers(single, split), 0);
+      Type.__setMaxCollectionItems(1);
+      const one = t.toBuffer([null]);
+      [single, split].forEach((buf) => {
+        assert.throws(() => t.compareBuffers(buf, one), limit);
+        assert.throws(() => t.compareBuffers(one, buf), limit);
+      });
+    });
+
     test('partial count and block size', () => {
       Type.__setMaxCollectionItems(1);
       const t = Type.forSchema({type: 'array', items: 'int'});
@@ -1488,9 +1503,12 @@ suite('types', () => {
         assert.throws(() => { reader.fromBuffer(buf, resolver); }, limit);
       });
 
-      test('invalid skipped ' + schema.type + ' sizes', () => {
+      test('invalid ' + schema.type + ' sizes on reads and skips', () => {
+        const type = Type.forSchema(schema);
+        const invalid = /invalid collection block size/;
         [[132], [1, 129]].forEach((bytes) => {
           const partial = Buffer.from(bytes);
+          assert.equal(type.decode(partial).offset, -1);
           assert.equal(reader.decode(partial, 0, resolver).offset, -1);
         });
         [-1, Math.pow(2, 53)].forEach((len) => {
@@ -1498,9 +1516,11 @@ suite('types', () => {
           tap.writeLong(-1);
           tap.writeLong(len);
           const buf = tap.arr.slice(0, tap.pos);
-          assert.throws(() => {
-            reader.fromBuffer(buf, resolver);
-          }, /invalid collection block size/);
+          assert.throws(() => type.fromBuffer(buf), invalid);
+          assert.throws(() => reader.fromBuffer(buf, resolver), invalid);
+          if (schema.type === 'array') {
+            assert.throws(() => type.compareBuffers(buf, buf), invalid);
+          }
         });
       });
     });
