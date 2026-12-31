@@ -1423,6 +1423,15 @@ suite('types', () => {
       });
     });
 
+    test('array comparisons stop at the first incomplete item', () => {
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      const partial = Buffer.from([6]);
+      const full = t.toBuffer([0, 1, 2]);
+      for (const pair of [[partial, full], [full, partial], [partial, partial]]) {
+        assert.throws(() => t.compareBuffers(...pair), /truncated buffer/);
+      }
+    });
+
     test('partial count and block size', () => {
       Type.__setMaxCollectionItems(1);
       const t = Type.forSchema({type: 'array', items: 'int'});

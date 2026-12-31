@@ -217,6 +217,30 @@ suite('containers', () => {
         decoder.end(new Block(1, Buffer.from([1, 1]), SYNC).toBuffer());
       });
 
+      test('collection limit error fails the pending block write', (cb) => {
+        const header = new Header(MAGIC_BYTES, {
+          'avro.schema': Buffer.from(JSON.stringify(schema)),
+        }, SYNC);
+        const t = Type.forSchema(schema);
+        const chunk = Buffer.concat([
+          header.toBuffer(),
+          new Block(1, t.toBuffer([1, 2, 3]), SYNC).toBuffer(),
+          new Block(1, t.toBuffer([4]), SYNC).toBuffer(),
+        ]);
+        let writeError, endError, streamError;
+        const decoder = new streams.BlockDecoder()
+          .on('error', (err) => { streamError = err; })
+          .on('close', () => {
+            assert.match(streamError.message, /collection item limit exceeded/);
+            assert.strictEqual(writeError, streamError);
+            assert.strictEqual(endError, streamError);
+            cb();
+          });
+        decoder.write(chunk, (err) => { writeError = err; });
+        decoder.end((err) => { endError = err; });
+        decoder.resume();
+      });
+
       test('resolved records in the same block', (cb) => {
         const values = [];
         const encoder = new streams.BlockEncoder(schema);
