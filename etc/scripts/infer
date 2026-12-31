@@ -16,8 +16,8 @@
  *
  */
 
-let avro = require('../../lib'),
-  utils = require('../../packages/types/lib/utils');
+let avro = require('../..'),
+  utils = require('../../packages/avro-types/lib/utils');
 
 let argv = process.argv;
 switch (argv.length) {

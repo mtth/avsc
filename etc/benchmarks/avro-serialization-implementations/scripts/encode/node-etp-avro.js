@@ -4,7 +4,7 @@
 
 let avro = require('etp-avro'),
   {Buffer} = require('buffer'),
-  avsc = require('../../../../lib');
+  avsc = require('../../../../..');
 
 let loops = 2;
 let records = [];

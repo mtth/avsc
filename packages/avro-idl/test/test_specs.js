@@ -6,7 +6,7 @@ let specs = require('@avro/idl'),
   assert = require('assert'),
   path = require('path');
 
-let DPATH = path.join(__dirname, '../../../test/dat');
+let DPATH = path.join(__dirname, 'fixtures');
 
 suite('specs', () => {
   suite('assembleProtocol', () => {

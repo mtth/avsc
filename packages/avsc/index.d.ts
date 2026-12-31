@@ -6,8 +6,8 @@
 
 import * as stream from 'stream';
 
-import {Schema, Type} from '../packages/types/index';
-export * from '../packages/types/index';
+import {Schema, Type} from '../avro-types/index';
+export * from '../avro-types/index';
 
 type Callback<V, Err = any> = (err: Err | null, value?: V) => void;
 

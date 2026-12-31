@@ -187,13 +187,13 @@ importers:
     devDependencies:
       '@avro/idl':
         specifier: workspace:*
-        version: link:packages/idl
+        version: link:packages/avro-idl
       '@avro/streams':
         specifier: workspace:*
-        version: link:packages/streams
+        version: link:packages/avro-streams
       '@avro/types':
         specifier: workspace:*
-        version: link:packages/types
+        version: link:packages/avro-types
       '@mtth/eslint-plugin':
         specifier: 0.10.5
         version: 0.10.5(@typescript-eslint/eslint-plugin@8.79.0(@typescript-eslint/parser@8.79.0(eslint@10.17.0)(typescript@6.0.3))(eslint@10.17.0)(typescript@6.0.3))(eslint@10.17.0)(typescript@6.0.3)
@@ -228,11 +228,11 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(vite@8.4.6(@types/node@22.20.8))
 
-  packages/idl: {}
+  packages/avro-idl: {}
 
-  packages/streams: {}
+  packages/avro-streams: {}
 
-  packages/types:
+  packages/avro-types:
     devDependencies:
       '@mtth/tsconfig':
         specifier: 0.10.5
@@ -243,6 +243,8 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+
+  packages/avsc: {}
 
 packages:
 

@@ -2,7 +2,7 @@
 
 'use strict';
 
-let avsc = require('../../../../lib'),
+let avsc = require('../../../../..'),
   msgpack = require('msgpack-lite');
 
 let dataPath = process.argv[2];

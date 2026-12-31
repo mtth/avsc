@@ -15,7 +15,7 @@
  *
  */
 
-let avro = require('../../lib');
+let avro = require('../..');
 
 let fpath = process.argv[2];
 if (!fpath) {

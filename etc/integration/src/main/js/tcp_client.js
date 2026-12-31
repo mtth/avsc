@@ -1,6 +1,6 @@
 'use strict';
 
-let avro = require('../../../../../lib'),
+let avro = require('../../../../..'),
   assert = require('assert'),
   net = require('net');
 

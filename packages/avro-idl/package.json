@@ -8,6 +8,6 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "pnpm -w run test packages/idl/test"
+    "test": "pnpm -w run test packages/avro-idl/test"
   }
 }

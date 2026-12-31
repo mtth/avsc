@@ -18,7 +18,7 @@
  *
  */
 
-let avro = require('../../lib');
+let avro = require('../..');
 
 /**
  * Deal with Avro's inconsistent union representation.

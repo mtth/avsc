@@ -3,7 +3,7 @@
 'use strict';
 
 let avro = require('etp-avro'),
-  avsc = require('../../../../lib');
+  avsc = require('../../../../..');
 
 let loops = 2;
 let bufs = [];

@@ -9,8 +9,8 @@
  * container files without depending on the filesystem.
  */
 
-let types = require('../../types/lib'),
-  utils = require('../../types/lib/utils'),
+let types = require('../../avro-types/lib'),
+  utils = require('../../avro-types/lib/utils'),
   stream = require('stream');
 
 const DECODER = new TextDecoder();
