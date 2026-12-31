@@ -10,8 +10,8 @@
  */
 
 let avro = require('../../lib'),
-    assert = require('assert'),
-    fs = require('fs');
+  assert = require('assert'),
+  fs = require('fs');
 
 let schemaPath = process.argv[2];
 let count = Number.parseInt(process.argv[3]);

@@ -15,7 +15,7 @@ export default defineConfig(
     files: ['etc/browser/**/*.js'],
     languageOptions: {sourceType: 'commonjs', globals: globals.browser},
   },
-  {files: ['test/**/*.js'], languageOptions: {globals: globals.mocha}},
+  {files: ['test/**/*.js'], languageOptions: {globals: globals.vitest}},
   {
     files: ['**/*.js', 'etc/scripts/*'],
     rules: {'no-new-func': 'error', 'no-loop-func': 'error'},

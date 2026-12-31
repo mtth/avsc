@@ -20,18 +20,17 @@
 
 let avro = require('../../lib');
 
-
 /**
  * Deal with Avro's inconsistent union representation.
  *
  */
 class MetaType extends avro.types.LogicalType {
-  constructor (attrs, opts) {
+  constructor(attrs, opts) {
     super(attrs, opts);
     this._state = opts.state;
   }
 
-  _fromValue (val) {
+  _fromValue(val) {
     let obj = val.value;
     let attrs = obj[Object.keys(obj)[0]];
     if (attrs.name === '') {
@@ -40,7 +39,7 @@ class MetaType extends avro.types.LogicalType {
     return attrs;
   }
 
-  _toValue (any) {
+  _toValue(any) {
     let name = any.getName();
     let obj;
     if (name && this._state.references[name]) {
@@ -58,7 +57,6 @@ class MetaType extends avro.types.LogicalType {
   }
 }
 
-
 // The global state used to handle references. We must also ensure we have
 // enough place to write the full schema in one try, otherwise the global state
 // for references will be stale.
@@ -66,55 +64,58 @@ let STATE = {references: undefined};
 avro.Type.__reset(1048576);
 
 // Finally.
-let META_TYPE = avro.parse({
-  name: 'MetaType',
-  type: 'record',
-  logicalType: 'meta',
-  fields: [
-    {
-      name: 'value',
-      type: [
-        derived('array', [{name: 'items', type: 'MetaType'}]),
-        primitive('boolean'),
-        primitive('bytes'),
-        primitive('double'),
-        derived('enum', [
-          {name: 'name', type: 'string', 'default': ''},
-          {name: 'symbols', type: {type: 'array', items: 'string'}}
-        ]),
-        derived('fixed', [
-          {name: 'name', type: 'string', 'default': ''},
-          {name: 'size', type: 'int'}
-        ]),
-        primitive('float'),
-        primitive('int'),
-        derived('map', [{name: 'values', type: 'MetaType'}]),
-        primitive('long'),
-        primitive('null'),
-        derived('record', [
-          {name: 'name', type: 'string', 'default': ''},
-          {
-            name: 'fields',
-            type: {
-              type: 'array',
-              items: {
-                name: 'Field',
-                type: 'record',
-                fields: [
-                  {name: 'name', type: 'string'},
-                  {name: 'type', type: 'MetaType'}
-                ]
-              }
-            }
-          }
-        ]),
-        primitive('string'),
-        {type: 'array', items: 'MetaType'}, // Union.
-        'string' // Reference.
-      ]
-    }
-  ]
-}, {logicalTypes: {meta: MetaType}, state: STATE, wrapUnions: true});
+let META_TYPE = avro.parse(
+  {
+    name: 'MetaType',
+    type: 'record',
+    logicalType: 'meta',
+    fields: [
+      {
+        name: 'value',
+        type: [
+          derived('array', [{name: 'items', type: 'MetaType'}]),
+          primitive('boolean'),
+          primitive('bytes'),
+          primitive('double'),
+          derived('enum', [
+            {name: 'name', type: 'string', default: ''},
+            {name: 'symbols', type: {type: 'array', items: 'string'}},
+          ]),
+          derived('fixed', [
+            {name: 'name', type: 'string', default: ''},
+            {name: 'size', type: 'int'},
+          ]),
+          primitive('float'),
+          primitive('int'),
+          derived('map', [{name: 'values', type: 'MetaType'}]),
+          primitive('long'),
+          primitive('null'),
+          derived('record', [
+            {name: 'name', type: 'string', default: ''},
+            {
+              name: 'fields',
+              type: {
+                type: 'array',
+                items: {
+                  name: 'Field',
+                  type: 'record',
+                  fields: [
+                    {name: 'name', type: 'string'},
+                    {name: 'type', type: 'MetaType'},
+                  ],
+                },
+              },
+            },
+          ]),
+          primitive('string'),
+          {type: 'array', items: 'MetaType'}, // Union.
+          'string', // Reference.
+        ],
+      },
+    ],
+  },
+  {logicalTypes: {meta: MetaType}, state: STATE, wrapUnions: true}
+);
 
 // We override entry points to handle the global state required to handle named
 // references correctly. (It might be safe to expose a limited API rather than
@@ -166,14 +167,13 @@ switch (process.argv[2]) {
   }
 }
 
-
 // Helpers, mostly to generate repetitive parts of the schema.
 
 function primitive(name) {
   return {
     name: capitalize(name) + 'Type',
     type: 'enum',
-    symbols: [name]
+    symbols: [name],
   };
 }
 
@@ -181,17 +181,23 @@ function derived(name, fields) {
   let typeName = capitalize(name) + 'Type';
   fields.unshift({
     name: 'type',
-    type: {type: 'enum', name: typeName + 'Name', symbols: [name]}
+    type: {type: 'enum', name: typeName + 'Name', symbols: [name]},
   });
   return {name: typeName, type: 'record', fields};
 }
 
-function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+function capitalize(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 function readInput(cb) {
   let bufs = [];
   process.stdin
     .on('error', cb)
-    .on('data', (buf) => { bufs.push(buf); })
-    .on('end', () => { cb(null, Buffer.concat(bufs)); });
+    .on('data', (buf) => {
+      bufs.push(buf);
+    })
+    .on('end', () => {
+      cb(null, Buffer.concat(bufs));
+    });
 }

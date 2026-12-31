@@ -1,10 +1,9 @@
 'use strict';
 
 let types = require('../lib/types'),
-    utils = require('../lib/utils'),
-    assert = require('assert'),
-    buffer = require('buffer');
-
+  utils = require('../lib/utils'),
+  assert = require('assert'),
+  buffer = require('buffer');
 
 let Buffer = buffer.Buffer;
 
@@ -13,16 +12,13 @@ let Tap = utils.Tap;
 let Type = types.Type;
 let builtins = types.builtins;
 
-
 suite('types', () => {
-
   suite('BooleanType', () => {
-
     let data = [
       {
         valid: [true, false],
-        invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213]
-      }
+        invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213],
+      },
     ];
 
     testType(builtins.BooleanType, data);
@@ -46,16 +42,14 @@ suite('types', () => {
       assert.strictEqual(t.getName(), undefined);
       assert.equal(t.getName(true), 'boolean');
     });
-
   });
 
   suite('IntType', () => {
-
     let data = [
       {
         valid: [1, -3, 12314, 0, 1e9, -2147483648, 2147483647],
-        invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213]
-      }
+        invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213],
+      },
     ];
 
     testType(builtins.IntType, data);
@@ -64,15 +58,16 @@ suite('types', () => {
       const type = Type.forSchema('int');
       const buf = new Uint8Array([128, 128, 128, 128, 16]);
       assert.throws(() => type.fromBuffer(buf), /invalid int encoding/);
-      assert.throws(() => type.compareBuffers(buf, buf), /invalid int encoding/);
+      assert.throws(
+        () => type.compareBuffers(buf, buf),
+        /invalid int encoding/
+      );
     });
 
     test('toBuffer int', () => {
-
       let type = Type.forSchema('int');
       assert.equal(type.fromBuffer(Buffer.from([0x80, 0x01])), 64);
       assert(Buffer.from([0]).equals(type.toBuffer(0)));
-
     });
 
     test('resolve int > long', () => {
@@ -96,10 +91,7 @@ suite('types', () => {
       let wt = Type.forSchema('int');
       let rt = Type.forSchema(['null', 'int'], {wrapUnions: true});
       let buf = wt.toBuffer(123);
-      assert.deepEqual(
-        rt.fromBuffer(buf, rt.createResolver(wt)),
-        {'int': 123}
-      );
+      assert.deepEqual(rt.fromBuffer(buf, rt.createResolver(wt)), {int: 123});
     });
 
     test('resolve int > float', () => {
@@ -125,28 +117,32 @@ suite('types', () => {
       let t = Type.forSchema('int');
       assert.equal(t.clone(123), 123);
       assert.equal(t.clone(123, {}), 123);
-      assert.throws(() => { t.clone(''); });
+      assert.throws(() => {
+        t.clone('');
+      });
     });
 
     test('resolve invalid', () => {
-      assert.throws(() => { getResolver('int', 'long'); });
+      assert.throws(() => {
+        getResolver('int', 'long');
+      });
     });
-
   });
 
   suite('LongType', () => {
-
     let data = [
       {
         valid: [1, -3, 12314, 4503599627370496],
-        invalid: [null, 'hi', undefined, 9007199254740990, 1.3, 1e67]
-      }
+        invalid: [null, 'hi', undefined, 9007199254740990, 1.3, 1e67],
+      },
     ];
 
     testType(builtins.LongType, data);
 
     test('resolve invalid', () => {
-      assert.throws(() => { getResolver('long', 'double'); });
+      assert.throws(() => {
+        getResolver('long', 'double');
+      });
     });
 
     test('resolve long > float', () => {
@@ -188,20 +184,20 @@ suite('types', () => {
 
     test('precision loss', () => {
       let type = Type.forSchema('long');
-      let buf = Buffer.from(
-        [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x20]
-      );
-      assert.throws(() => { type.fromBuffer(buf); });
+      let buf = Buffer.from([0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x20]);
+      assert.throws(() => {
+        type.fromBuffer(buf);
+      });
     });
 
     test('using missing methods', () => {
-      assert.throws(() => { builtins.LongType.__with(); });
+      assert.throws(() => {
+        builtins.LongType.__with();
+      });
     });
-
   });
 
   suite('StringType', () => {
-
     let data = [
       {
         valid: [
@@ -212,10 +208,10 @@ suite('types', () => {
           ' ვეპხის ტყაოსანი შოთა რუსთაველი ',
           '私はガラスを食べられます。それは私を傷つけません。',
           'ฉันกินกระจกได้ แต่มันไม่ทำให้ฉันเจ็บ',
-          '\ud800\udfff'
+          '\ud800\udfff',
         ],
-        invalid: [null, undefined, 1, 0]
-      }
+        invalid: [null, undefined, 1, 0],
+      },
     ];
 
     testType(builtins.StringType, data);
@@ -256,17 +252,15 @@ suite('types', () => {
       assert(pos >= 0);
       assert.equal(s, t.fromBuffer(b)); // Also checks exact length match.
     });
-
   });
 
   suite('NullType', () => {
-
     let data = [
       {
         schema: 'null',
         valid: [null],
-        invalid: [0, 1, 'hi', undefined]
-      }
+        invalid: [0, 1, 'hi', undefined],
+      },
     ];
 
     testType(builtins.NullType, data);
@@ -275,17 +269,17 @@ suite('types', () => {
       let t = Type.forSchema('null');
       assert.strictEqual(t.wrap(null), null);
     });
-
   });
 
   suite('FloatType', () => {
-
     let data = [
       {
         valid: [1, -3, 123e7],
         invalid: [null, 'hi', undefined],
-        check: function (a, b) { assert(floatEquals(a, b)); }
-      }
+        check: function (a, b) {
+          assert(floatEquals(a, b));
+        },
+      },
     ];
 
     testType(builtins.FloatType, data);
@@ -301,11 +295,15 @@ suite('types', () => {
     });
 
     test('resolver float > float', () => {
-      assert.doesNotThrow(() => { getResolver('float', 'float'); });
+      assert.doesNotThrow(() => {
+        getResolver('float', 'float');
+      });
     });
 
     test('resolver double > float', () => {
-      assert.throws(() => { getResolver('float', 'double'); });
+      assert.throws(() => {
+        getResolver('float', 'double');
+      });
     });
 
     test('fromString', () => {
@@ -321,23 +319,25 @@ suite('types', () => {
       f = t.clone(d);
       assert(t.isValid(f));
     });
-
   });
 
   suite('DoubleType', () => {
-
     let data = [
       {
         valid: [1, -3.4, 12314e31, 5e37],
         invalid: [null, 'hi', undefined],
-        check: function (a, b) { assert(floatEquals(a, b), '' + [a, b]); }
-      }
+        check: function (a, b) {
+          assert(floatEquals(a, b), '' + [a, b]);
+        },
+      },
     ];
 
     testType(builtins.DoubleType, data);
 
     test('resolver string > double', () => {
-      assert.throws(() => { getResolver('double', 'string'); });
+      assert.throws(() => {
+        getResolver('double', 'string');
+      });
     });
 
     test('compare buffer', () => {
@@ -349,16 +349,14 @@ suite('types', () => {
       let b3 = t.toBuffer(175);
       assert.equal(t.compareBuffers(b1, b3), -1);
     });
-
   });
 
   suite('BytesType', () => {
-
     let data = [
       {
         valid: [Buffer.alloc(1), Buffer.from('abc')],
-        invalid: [null, 'hi', undefined, 1, 0, -3.5]
-      }
+        invalid: [null, 'hi', undefined, 1, 0, -3.5],
+      },
     ];
 
     testType(builtins.BytesType, data);
@@ -368,7 +366,9 @@ suite('types', () => {
       const fixed = Type.forSchema({type: 'fixed', name: 'Pair', size: 2});
       const invalid = new Uint8Array(10);
       invalid.fill(0x80);
-      assert.throws(() => { bytes.fromBuffer(invalid); }, /long encoding/);
+      assert.throws(() => {
+        bytes.fromBuffer(invalid);
+      }, /long encoding/);
       const buf = Buffer.from([4, 1, 2]);
       assert.strictEqual(bytes.decode(buf.slice(0, 2)).offset, -1);
       assert.deepEqual(bytes.fromBuffer(buf), Buffer.from([1, 2]));
@@ -397,10 +397,14 @@ suite('types', () => {
       assert.deepEqual(clone, buf);
       clone[0] = 0;
       assert.equal(buf[0], 1);
-      assert.throws(() => { t.clone(s); });
+      assert.throws(() => {
+        t.clone(s);
+      });
       clone = t.clone(buf.toJSON(), {coerceBuffers: true});
       assert.deepEqual(clone, buf);
-      assert.throws(() => { t.clone(1, {coerceBuffers: true}); });
+      assert.throws(() => {
+        t.clone(1, {coerceBuffers: true});
+      });
     });
 
     test('fromString', () => {
@@ -423,40 +427,38 @@ suite('types', () => {
       let b3 = t.toBuffer(Buffer.from([1]));
       assert.equal(t.compareBuffers(b3, b1), 1);
     });
-
   });
 
   suite('UnwrappedUnionType', () => {
-
     let data = [
       {
         name: 'null & string',
         schema: ['null', 'string'],
         valid: [null, 'hi'],
         invalid: [undefined, {string: 'hi'}],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'qualified name',
         schema: ['null', {type: 'fixed', name: 'a.B', size: 2}],
         valid: [null, Buffer.alloc(2)],
         invalid: [{'a.B': Buffer.alloc(2)}],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'array int',
         schema: ['int', {type: 'array', items: 'int'}],
-        valid: [1, [1,3]],
+        valid: [1, [1, 3]],
         invalid: [null, 'hi', {array: [2]}],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'null',
         schema: ['null'],
         valid: [null],
         invalid: [{array: ['a']}, [4], 'null'],
-        check: assert.deepEqual
-      }
+        check: assert.deepEqual,
+      },
     ];
 
     let schemas = [
@@ -467,7 +469,7 @@ suite('types', () => {
       ['fixed', 'bytes'],
       [{name: 'Letter', type: 'enum', symbols: ['A', 'B']}, 'string'],
       ['null', {type: 'map', values: 'int'}, {type: 'map', values: 'long'}],
-      ['null', ['int', 'string']]
+      ['null', ['int', 'string']],
     ];
 
     testType(builtins.UnwrappedUnionType, data, schemas);
@@ -488,32 +490,44 @@ suite('types', () => {
 
     test('invalid read', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => { type.fromBuffer(Buffer.from([4])); });
+      assert.throws(() => {
+        type.fromBuffer(Buffer.from([4]));
+      });
     });
 
     test('missing bucket write', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => { type.toBuffer('hi'); });
+      assert.throws(() => {
+        type.toBuffer('hi');
+      });
     });
 
     test('invalid bucket write', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => { type.toBuffer(2.5); });
+      assert.throws(() => {
+        type.toBuffer(2.5);
+      });
     });
 
     test('fromString', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
       assert.strictEqual(type.fromString('null'), null);
       assert.deepEqual(type.fromString('{"int": 48}'), 48);
-      assert.throws(() => { type.fromString('48'); });
-      assert.throws(() => { type.fromString('{"long": 48}'); });
+      assert.throws(() => {
+        type.fromString('48');
+      });
+      assert.throws(() => {
+        type.fromString('{"long": 48}');
+      });
     });
 
     test('toString', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
       assert.strictEqual(type.toString(null), 'null');
       assert.deepEqual(type.toString(48), '{"int":48}');
-      assert.throws(() => { type.toString(2.5); });
+      assert.throws(() => {
+        type.toString(2.5);
+      });
     });
 
     test('non wrapped write', () => {
@@ -525,7 +539,9 @@ suite('types', () => {
     test('coerce buffers', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'bytes']);
       let obj = {type: 'Buffer', data: [1, 2]};
-      assert.throws(() => { type.clone(obj); });
+      assert.throws(() => {
+        type.clone(obj);
+      });
       assert.deepEqual(
         type.clone(obj, {coerceBuffers: true}),
         Buffer.from([1, 2])
@@ -535,7 +551,9 @@ suite('types', () => {
 
     test('wrapped write', () => {
       let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => { type.toBuffer({'int': 1}); });
+      assert.throws(() => {
+        type.toBuffer({int: 1});
+      });
     });
 
     test('to JSON', () => {
@@ -566,15 +584,16 @@ suite('types', () => {
       let buf;
       buf = t1.toBuffer({string: 'hi'});
       assert.deepEqual(t2.fromBuffer(buf, a), Buffer.from('hi'));
-      buf = t1.toBuffer({'int': 1});
+      buf = t1.toBuffer({int: 1});
       assert.deepEqual(t2.fromBuffer(buf, a), 1);
     });
 
     test('clone', () => {
-      let t = new builtins.UnwrappedUnionType(
-        ['null', {type: 'map', values: 'int'}]
-      );
-      let o = {'int': 1};
+      let t = new builtins.UnwrappedUnionType([
+        'null',
+        {type: 'map', values: 'int'},
+      ]);
+      let o = {int: 1};
       assert.strictEqual(t.clone(null), null);
       let c;
       c = t.clone(o);
@@ -583,33 +602,46 @@ suite('types', () => {
       assert.deepEqual(c, o);
       c.int = 2;
       assert.equal(o.int, 1);
-      assert.throws(() => { t.clone([]); });
-      assert.throws(() => { t.clone([], {}); });
-      assert.throws(() => { t.clone(undefined); });
+      assert.throws(() => {
+        t.clone([]);
+      });
+      assert.throws(() => {
+        t.clone([], {});
+      });
+      assert.throws(() => {
+        t.clone(undefined);
+      });
     });
 
     test('invalid null', () => {
       let t = new builtins.UnwrappedUnionType(['string', 'int']);
-      assert.throws(() => { t.fromString(null); }, /invalid/);
+      assert.throws(() => {
+        t.fromString(null);
+      }, /invalid/);
     });
 
     test('invalid multiple keys', () => {
       let t = new builtins.UnwrappedUnionType(['null', 'int']);
-      let o = {'int': 2};
+      let o = {int: 2};
       assert.equal(t.fromString(JSON.stringify(o)), 2);
       o.foo = 3;
-      assert.throws(() => { t.fromString(JSON.stringify(o)); });
+      assert.throws(() => {
+        t.fromString(JSON.stringify(o));
+      });
     });
 
     test('clone named type', () => {
-      let t = Type.forSchema({
-        name: 'Person',
-        type: 'record',
-        fields: [
-          {name: 'id1', type: {name: 'an.Id', type: 'fixed', size: 1}},
-          {name: 'id2', type: ['null', 'an.Id']}
-        ]
-      }, {wrapUnions: false});
+      let t = Type.forSchema(
+        {
+          name: 'Person',
+          type: 'record',
+          fields: [
+            {name: 'id1', type: {name: 'an.Id', type: 'fixed', size: 1}},
+            {name: 'id2', type: ['null', 'an.Id']},
+          ],
+        },
+        {wrapUnions: false}
+      );
       let b = Buffer.from([0]);
       let o = {id1: b, id2: b};
       assert.deepEqual(t.clone(o), o);
@@ -631,48 +663,52 @@ suite('types', () => {
       t = new builtins.UnwrappedUnionType(['null', 'int']);
       assert.equal(t.compare(null, 3), -1);
       assert.equal(t.compare(null, null), 0);
-      assert.throws(() => { t.compare('hi', 2); });
-      assert.throws(() => { t.compare(null, 'hey'); });
+      assert.throws(() => {
+        t.compare('hi', 2);
+      });
+      assert.throws(() => {
+        t.compare(null, 'hey');
+      });
     });
 
     test('wrap', () => {
       let t = new builtins.UnwrappedUnionType(['null', 'double']);
-      assert.throws(() => { t.wrap(1.0); }, /directly/);
+      assert.throws(() => {
+        t.wrap(1.0);
+      }, /directly/);
     });
-
   });
 
   suite('WrappedUnionType', () => {
-
     let data = [
       {
         name: 'null & string',
         schema: ['null', 'string'],
         valid: [null, {string: 'hi'}],
         invalid: ['null', undefined, {string: 1}],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'qualified name',
         schema: ['null', {type: 'fixed', name: 'a.B', size: 2}],
         valid: [null, {'a.B': Buffer.alloc(2)}],
         invalid: [Buffer.alloc(2)],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'array int',
         schema: ['int', {type: 'array', items: 'int'}],
-        valid: [{'int': 1}, {array: [1,3]}],
+        valid: [{int: 1}, {array: [1, 3]}],
         invalid: [null, 2, {array: ['a']}, [4], 2],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'null',
         schema: ['null'],
         valid: [null],
         invalid: [{array: ['a']}, [4], 'null'],
-        check: assert.deepEqual
-      }
+        check: assert.deepEqual,
+      },
     ];
 
     let schemas = [
@@ -680,7 +716,7 @@ suite('types', () => {
       [],
       ['null', 'null'],
       ['null', {type: 'map', values: 'int'}, {type: 'map', values: 'long'}],
-      ['null', ['int', 'string']]
+      ['null', ['int', 'string']],
     ];
 
     testType(builtins.WrappedUnionType, data, schemas);
@@ -694,7 +730,7 @@ suite('types', () => {
 
     test('get branch type', () => {
       let type = new builtins.WrappedUnionType(['null', 'int']);
-      let buf = type.toBuffer({'int': 48});
+      let buf = type.toBuffer({int: 48});
       let branchType = type.fromBuffer(buf).constructor.type;
       assert(branchType instanceof builtins.IntType);
     });
@@ -709,7 +745,9 @@ suite('types', () => {
     test('read invalid index', () => {
       let type = new builtins.WrappedUnionType(['null', 'int']);
       let buf = Buffer.from([1, 0]);
-      assert.throws(() => { type.fromBuffer(buf); });
+      assert.throws(() => {
+        type.fromBuffer(buf);
+      });
     });
 
     test('non wrapped write', () => {
@@ -729,7 +767,7 @@ suite('types', () => {
       let t2 = new builtins.WrappedUnionType(['long', 'int']);
       let a = t2.createResolver(t1);
       let buf = t1.toBuffer(23);
-      assert.deepEqual(t2.fromBuffer(buf, a), {'long': 23});
+      assert.deepEqual(t2.fromBuffer(buf, a), {long: 23});
     });
 
     test('resolve null to [null, int]', () => {
@@ -745,12 +783,9 @@ suite('types', () => {
       let a = t2.createResolver(t1);
       let buf;
       buf = t1.toBuffer({string: 'hi'});
-      assert.deepEqual(
-        t2.fromBuffer(buf, a),
-        {'bytes': Buffer.from('hi')}
-      );
-      buf = t1.toBuffer({'int': 1});
-      assert.deepEqual(t2.fromBuffer(buf, a), {'long': 1});
+      assert.deepEqual(t2.fromBuffer(buf, a), {bytes: Buffer.from('hi')});
+      buf = t1.toBuffer({int: 1});
+      assert.deepEqual(t2.fromBuffer(buf, a), {long: 1});
     });
 
     test('resolve unwrapped [string, int] to [long, bytes]', () => {
@@ -759,17 +794,14 @@ suite('types', () => {
       let a = t2.createResolver(t1);
       let buf;
       buf = t1.toBuffer('hi');
-      assert.deepEqual(
-        t2.fromBuffer(buf, a),
-        {'bytes': Buffer.from('hi')}
-      );
+      assert.deepEqual(t2.fromBuffer(buf, a), {bytes: Buffer.from('hi')});
       buf = t1.toBuffer(1);
-      assert.deepEqual(t2.fromBuffer(buf, a), {'long': 1});
+      assert.deepEqual(t2.fromBuffer(buf, a), {long: 1});
     });
 
     test('clone', () => {
       let t = new builtins.WrappedUnionType(['null', 'int']);
-      let o = {'int': 1};
+      let o = {int: 1};
       assert.strictEqual(t.clone(null), null);
       let c;
       c = t.clone(o);
@@ -778,19 +810,27 @@ suite('types', () => {
       assert.deepEqual(c, o);
       c.int = 2;
       assert.equal(o.int, 1);
-      assert.throws(() => { t.clone([]); });
-      assert.throws(() => { t.clone([], {}); });
-      assert.throws(() => { t.clone(undefined); });
+      assert.throws(() => {
+        t.clone([]);
+      });
+      assert.throws(() => {
+        t.clone([], {});
+      });
+      assert.throws(() => {
+        t.clone(undefined);
+      });
     });
 
     test('clone and wrap', () => {
       let t = new builtins.WrappedUnionType(['string', 'int']);
       let o;
       o = t.clone('hi', {wrapUnions: true});
-      assert.deepEqual(o, {'string': 'hi'});
+      assert.deepEqual(o, {string: 'hi'});
       o = t.clone(3, {wrapUnions: true});
-      assert.deepEqual(o, {'int': 3});
-      assert.throws(() => { t.clone(null, {wrapUnions: 2}); });
+      assert.deepEqual(o, {int: 3});
+      assert.throws(() => {
+        t.clone(null, {wrapUnions: 2});
+      });
     });
 
     test('unwrap', () => {
@@ -801,7 +841,7 @@ suite('types', () => {
 
     test('invalid multiple keys', () => {
       let t = new builtins.WrappedUnionType(['null', 'int']);
-      let o = {'int': 2};
+      let o = {int: 2};
       assert(t.isValid(o));
       o.foo = 3;
       assert(!t.isValid(o));
@@ -809,73 +849,91 @@ suite('types', () => {
 
     test('clone multiple keys', () => {
       let t = new builtins.WrappedUnionType(['null', 'int']);
-      let o = {'int': 2, foo: 3};
-      assert.throws(() => { t.clone(o); });
-      assert.throws(() => { t.clone(o, {}); });
+      let o = {int: 2, foo: 3};
+      assert.throws(() => {
+        t.clone(o);
+      });
+      assert.throws(() => {
+        t.clone(o, {});
+      });
     });
 
     test('clone qualify names', () => {
-      let t = Type.forSchema({
-        name: 'Person',
-        type: 'record',
-        fields: [
-          {name: 'id1', type: {name: 'an.Id', type: 'fixed', size: 1}},
-          {name: 'id2', type: ['null', 'an.Id']}
-        ]
-      }, {wrapUnions: true});
+      let t = Type.forSchema(
+        {
+          name: 'Person',
+          type: 'record',
+          fields: [
+            {name: 'id1', type: {name: 'an.Id', type: 'fixed', size: 1}},
+            {name: 'id2', type: ['null', 'an.Id']},
+          ],
+        },
+        {wrapUnions: true}
+      );
       let b = Buffer.from([0]);
       let o = {id1: b, id2: {Id: b}};
       let c = {id1: b, id2: {'an.Id': b}};
-      assert.throws(() => { t.clone(o, {}); });
+      assert.throws(() => {
+        t.clone(o, {});
+      });
       assert.deepEqual(t.clone(o, {qualifyNames: true}), c);
     });
 
     test('clone invalid qualified names', () => {
-      let t = Type.forSchema({
-        name: 'Person',
-        type: 'record',
-        fields: [
-          {name: 'id1', type: {name: 'Id', type: 'fixed', size: 1}},
-          {name: 'id2', type: ['null', 'Id']}
-        ]
-      }, {wrapUnions: true});
+      let t = Type.forSchema(
+        {
+          name: 'Person',
+          type: 'record',
+          fields: [
+            {name: 'id1', type: {name: 'Id', type: 'fixed', size: 1}},
+            {name: 'id2', type: ['null', 'Id']},
+          ],
+        },
+        {wrapUnions: true}
+      );
       let b = Buffer.from([0]);
       let o = {id1: b, id2: {'an.Id': b}};
-      assert.throws(() => { t.clone(o); });
-      assert.throws(() => { t.clone(o, {}); });
+      assert.throws(() => {
+        t.clone(o);
+      });
+      assert.throws(() => {
+        t.clone(o, {});
+      });
     });
 
     test('compare buffers', () => {
       let t = new builtins.WrappedUnionType(['null', 'double']);
       let b1 = t.toBuffer(null);
       assert.equal(t.compareBuffers(b1, b1), 0);
-      let b2 = t.toBuffer({'double': 4});
+      let b2 = t.toBuffer({double: 4});
       assert.equal(t.compareBuffers(b2, b1), 1);
       assert.equal(t.compareBuffers(b1, b2), -1);
-      let b3 = t.toBuffer({'double': 6});
+      let b3 = t.toBuffer({double: 6});
       assert.equal(t.compareBuffers(b3, b2), 1);
     });
 
     test('compare', () => {
       let t;
       t = new builtins.WrappedUnionType(['null', 'int']);
-      assert.equal(t.compare(null, {'int': 3}), -1);
+      assert.equal(t.compare(null, {int: 3}), -1);
       assert.equal(t.compare(null, null), 0);
       t = new builtins.WrappedUnionType(['int', 'float']);
-      assert.equal(t.compare({'int': 2}, {'float': 0.5}), -1);
-      assert.equal(t.compare({'int': 20}, {'int': 5}), 1);
+      assert.equal(t.compare({int: 2}, {float: 0.5}), -1);
+      assert.equal(t.compare({int: 20}, {int: 5}), 1);
     });
 
     test('isValid hook', () => {
       let t = new builtins.WrappedUnionType(['null', 'int']);
       let paths = [];
       assert(t.isValid(null, {errorHook: hook}));
-      assert(t.isValid({'int': 1}, {errorHook: hook}));
+      assert(t.isValid({int: 1}, {errorHook: hook}));
       assert(!paths.length);
-      assert(!t.isValid({'int': 'hi'}, {errorHook: hook}));
+      assert(!t.isValid({int: 'hi'}, {errorHook: hook}));
       assert.deepEqual(paths, [['int']]);
 
-      function hook(path) { paths.push(path); }
+      function hook(path) {
+        paths.push(path);
+      }
     });
 
     // via https://github.com/mtth/avsc/pull/469
@@ -883,7 +941,11 @@ suite('types', () => {
       const name = 'Foo';
       const type = types.Type.forSchema([
         'null',
-        {type: 'record', name: `test.${name}`, fields: [{name: 'id', type: 'string'}]},
+        {
+          type: 'record',
+          name: `test.${name}`,
+          fields: [{name: 'id', type: 'string'}],
+        },
       ]);
 
       const data = {id: 'abc'};
@@ -894,26 +956,25 @@ suite('types', () => {
   });
 
   suite('EnumType', () => {
-
     let data = [
       {
         name: 'single symbol',
         schema: {name: 'Foo', symbols: ['HI']},
         valid: ['HI'],
-        invalid: ['HEY', null, undefined, 0]
+        invalid: ['HEY', null, undefined, 0],
       },
       {
         name: 'number-ish as symbol',
         schema: {name: 'Foo', symbols: ['HI', 'A0']},
         valid: ['HI', 'A0'],
-        invalid: ['HEY', null, undefined, 0, 'a0']
-      }
+        invalid: ['HEY', null, undefined, 0, 'a0'],
+      },
     ];
 
     let schemas = [
       {name: 'Foo', symbols: []},
       {name: 'Foo'},
-      {name: 'G', symbols: ['0']}
+      {name: 'G', symbols: ['0']},
     ];
 
     testType(builtins.EnumType, data, schemas);
@@ -923,7 +984,7 @@ suite('types', () => {
         type: 'enum',
         symbols: ['A', 'B'],
         name: 'Letter',
-        namespace: 'latin'
+        namespace: 'latin',
       });
       assert.equal(t.name, 'latin.Letter');
       assert.equal(t.branchName, 'latin.Letter');
@@ -935,7 +996,7 @@ suite('types', () => {
         symbols: ['A', 'B'],
         name: 'Letter',
         namespace: 'latin',
-        aliases: ['Character', 'alphabet.Letter']
+        aliases: ['Character', 'alphabet.Letter'],
       });
       let aliases = t.getAliases();
       assert.deepEqual(aliases, ['latin.Character', 'alphabet.Letter']);
@@ -947,7 +1008,7 @@ suite('types', () => {
       let t = Type.forSchema({
         type: 'enum',
         symbols: ['A', 'B'],
-        name: 'Letter'
+        name: 'Letter',
       });
       let symbols = t.getSymbols();
       assert.deepEqual(symbols, ['A', 'B']);
@@ -978,10 +1039,14 @@ suite('types', () => {
 
     test('read invalid index', () => {
       let type = new builtins.EnumType({
-        type: 'enum', symbols: ['A'], name: 'a'
+        type: 'enum',
+        symbols: ['A'],
+        name: 'a',
       });
       let buf = Buffer.from([2]);
-      assert.throws(() => { type.fromBuffer(buf); });
+      assert.throws(() => {
+        type.fromBuffer(buf);
+      });
     });
 
     test('resolve', () => {
@@ -1046,19 +1111,23 @@ suite('types', () => {
       let t = Type.forSchema({
         type: 'enum',
         name: 'Foo',
-        symbols: ['bar', 'baz']
+        symbols: ['bar', 'baz'],
       });
       assert.equal(t.clone('bar'), 'bar');
       assert.equal(t.clone('bar', {}), 'bar');
-      assert.throws(() => { t.clone('BAR'); });
-      assert.throws(() => { t.clone(null); });
+      assert.throws(() => {
+        t.clone('BAR');
+      });
+      assert.throws(() => {
+        t.clone(null);
+      });
     });
 
     test('compare buffers', () => {
       let t = Type.forSchema({
         type: 'enum',
         name: 'Foo',
-        symbols: ['bar', 'baz']
+        symbols: ['bar', 'baz'],
       });
       let b1 = t.toBuffer('bar');
       let b2 = t.toBuffer('baz');
@@ -1071,33 +1140,26 @@ suite('types', () => {
       assert.equal(t.compare('b', 'a'), -1);
       assert.equal(t.compare('a', 'a'), 0);
     });
-
   });
 
   suite('FixedType', () => {
-
     let data = [
       {
         name: 'size 1',
         schema: {name: 'Foo', size: 2},
         valid: [Buffer.from([1, 2]), Buffer.from([2, 3])],
-        invalid: [
-          'HEY',
-          null,
-          undefined,
-          0,
-          Buffer.alloc(1),
-          Buffer.alloc(3)
-        ],
-        check: function (a, b) { assert(Buffer.compare(a, b) === 0); }
-      }
+        invalid: ['HEY', null, undefined, 0, Buffer.alloc(1), Buffer.alloc(3)],
+        check: function (a, b) {
+          assert(Buffer.compare(a, b) === 0);
+        },
+      },
     ];
 
     let invalidSchemas = [
       {name: 'Foo', size: NaN},
       {name: 'Foo', size: -2},
       {name: 'Foo'},
-      {}
+      {},
     ];
 
     testType(builtins.FixedType, data, invalidSchemas);
@@ -1107,7 +1169,7 @@ suite('types', () => {
         type: 'fixed',
         size: 2,
         name: 'Id',
-        namespace: 'id'
+        namespace: 'id',
       });
       assert.equal(t.getName(), 'id.Id');
       assert.equal(t.getName(true), 'id.Id');
@@ -1117,7 +1179,7 @@ suite('types', () => {
       let t = Type.forSchema({
         type: 'fixed',
         size: 3,
-        name: 'Id'
+        name: 'Id',
       });
       let aliases = t.getAliases();
       assert.deepEqual(aliases, []);
@@ -1138,13 +1200,21 @@ suite('types', () => {
     test('resolve', () => {
       let t1 = new builtins.FixedType({name: 'Id', size: 4});
       let t2 = new builtins.FixedType({name: 'Id', size: 4});
-      assert.doesNotThrow(() => { t2.createResolver(t1); });
+      assert.doesNotThrow(() => {
+        t2.createResolver(t1);
+      });
       t2 = new builtins.FixedType({name: 'Id2', size: 4});
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
       t2 = new builtins.FixedType({name: 'Id2', size: 4, aliases: ['Id']});
-      assert.doesNotThrow(() => { t2.createResolver(t1); });
+      assert.doesNotThrow(() => {
+        t2.createResolver(t1);
+      });
       t2 = new builtins.FixedType({name: 'Id2', size: 5, aliases: ['Id']});
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
     });
 
     test('clone', () => {
@@ -1158,12 +1228,20 @@ suite('types', () => {
       assert.deepEqual(clone, buf);
       clone[0] = 0;
       assert.equal(buf[0], 1);
-      assert.throws(() => { t.clone(s); });
-      assert.throws(() => { t.clone(s, {}); });
+      assert.throws(() => {
+        t.clone(s);
+      });
+      assert.throws(() => {
+        t.clone(s, {});
+      });
       clone = t.clone(buf.toJSON(), {coerceBuffers: true});
       assert.deepEqual(clone, buf);
-      assert.throws(() => { t.clone(1, {coerceBuffers: true}); });
-      assert.throws(() => { t.clone(Buffer.from([2])); });
+      assert.throws(() => {
+        t.clone(1, {coerceBuffers: true});
+      });
+      assert.throws(() => {
+        t.clone(Buffer.from([2]));
+      });
     });
 
     test('fromString', () => {
@@ -1181,40 +1259,34 @@ suite('types', () => {
       let b2 = Buffer.from([2, 2]);
       assert.equal(t.compareBuffers(b1, b2), -1);
     });
-
   });
 
   suite('MapType', () => {
-
     let data = [
       {
         name: 'int',
         schema: {values: 'int'},
         valid: [{one: 1}, {two: 2, o: 0}],
         invalid: [1, {o: null}, [], undefined, {o: 'hi'}, {1: '', 2: 3}, ''],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'enum',
         schema: {values: {type: 'enum', name: 'a', symbols: ['A', 'B']}},
         valid: [{a: 'A'}, {a: 'A', b: 'B'}, {}],
         invalid: [{o: 'a'}, {1: 'A', 2: 'b'}, {a: 3}],
-        check: assert.deepEqual
+        check: assert.deepEqual,
       },
       {
         name: 'array of string',
         schema: {values: {type: 'array', items: 'string'}},
         valid: [{a: []}, {a: ['A'], b: ['B', '']}, {}],
         invalid: [{o: 'a', b: []}, {a: [1, 2]}, {a: {b: ''}}],
-        check: assert.deepEqual
-      }
+        check: assert.deepEqual,
+      },
     ];
 
-    let schemas = [
-      {},
-      {values: ''},
-      {values: {type: 'array'}}
-    ];
+    let schemas = [{}, {values: ''}, {values: {type: 'array'}}];
 
     testType(builtins.MapType, data, schemas);
 
@@ -1237,7 +1309,7 @@ suite('types', () => {
 
     test('read with sizes', () => {
       let t = new builtins.MapType({type: 'map', values: 'int'});
-      let buf = Buffer.from([1,6,2,97,2,0]);
+      let buf = Buffer.from([1, 6, 2, 97, 2, 0]);
       assert.deepEqual(t.fromBuffer(buf), {a: 1});
     });
 
@@ -1247,16 +1319,16 @@ suite('types', () => {
         type: 'record',
         fields: [
           {name: 'map', type: {type: 'map', values: 'int'}},
-          {name: 'val', type: 'int'}
-        ]
+          {name: 'val', type: 'int'},
+        ],
       });
       let v2 = Type.forSchema({
         name: 'Foo',
         type: 'record',
-        fields: [{name: 'val', type: 'int'}]
+        fields: [{name: 'val', type: 'int'}],
       });
-      let b1 = Buffer.from([2,2,97,2,0,6]); // Without sizes.
-      let b2 = Buffer.from([1,6,2,97,2,0,6]); // With sizes.
+      let b1 = Buffer.from([2, 2, 97, 2, 0, 6]); // Without sizes.
+      let b2 = Buffer.from([1, 6, 2, 97, 2, 0, 6]); // With sizes.
       let resolver = v2.createResolver(v1);
       assert.deepEqual(v2.fromBuffer(b1, resolver), {val: 3});
       assert.deepEqual(v2.fromBuffer(b2, resolver), {val: 3});
@@ -1282,19 +1354,28 @@ suite('types', () => {
     test('resolve invalid', () => {
       let t1 = new builtins.MapType({type: 'map', values: 'int'});
       let t2 = new builtins.MapType({type: 'map', values: 'string'});
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
       t2 = new builtins.ArrayType({type: 'array', items: 'string'});
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
     });
 
     test('resolve fixed', () => {
       let t1 = Type.forSchema({
-        type: 'map', values: {name: 'Id', type: 'fixed', size: 2}
+        type: 'map',
+        values: {name: 'Id', type: 'fixed', size: 2},
       });
       let t2 = Type.forSchema({
-        type: 'map', values: {
-          name: 'Id2', aliases: ['Id'], type: 'fixed', size: 2
-        }
+        type: 'map',
+        values: {
+          name: 'Id2',
+          aliases: ['Id'],
+          type: 'fixed',
+          size: 2,
+        },
       });
       let resolver = t2.createResolver(t1);
       let obj = {one: Buffer.from([1, 2])};
@@ -1312,15 +1393,23 @@ suite('types', () => {
       assert.deepEqual(c, o);
       c.one = 3;
       assert.equal(o.one, 1);
-      assert.throws(() => { t.clone(undefined); });
-      assert.throws(() => { t.clone(undefined, {}); });
+      assert.throws(() => {
+        t.clone(undefined);
+      });
+      assert.throws(() => {
+        t.clone(undefined, {});
+      });
     });
 
     test('clone coerce buffers', () => {
       let t = new builtins.MapType({type: 'map', values: 'bytes'});
       let o = {one: {type: 'Buffer', data: [1]}};
-      assert.throws(() => { t.clone(o, {}); });
-      assert.throws(() => { t.clone(o); });
+      assert.throws(() => {
+        t.clone(o, {});
+      });
+      assert.throws(() => {
+        t.clone(o);
+      });
       let c = t.clone(o, {coerceBuffers: true});
       assert.deepEqual(c, {one: Buffer.from([1])});
     });
@@ -1328,7 +1417,9 @@ suite('types', () => {
     test('compare buffers', () => {
       let t = new builtins.MapType({type: 'map', values: 'bytes'});
       let b1 = t.toBuffer({});
-      assert.throws(() => { t.compareBuffers(b1, b1); });
+      assert.throws(() => {
+        t.compareBuffers(b1, b1);
+      });
     });
 
     test('isValid hook', () => {
@@ -1350,14 +1441,15 @@ suite('types', () => {
       assert.strictEqual(t.getName(), undefined);
       assert.strictEqual(t.getName(true), 'map');
     });
-
   });
 
   suite('collection limits', () => {
     const limit = /collection item limit exceeded/;
     const defaultLimit = new Tap(new Uint8Array(0)).remainingItems;
 
-    teardown(() => { Type.__setMaxCollectionItems(defaultLimit); });
+    afterEach(() => {
+      Type.__setMaxCollectionItems(defaultLimit);
+    });
 
     test('the limit is captured when decoding starts', () => {
       const t = Type.forSchema({type: 'array', items: 'null'});
@@ -1367,12 +1459,16 @@ suite('types', () => {
       assert.deepEqual(t._read(tap), [null]);
       tap.resetCollectionLimit();
       assert.strictEqual(tap.remainingItems, 0);
-      assert.throws(() => { t.fromBuffer(buf); }, limit);
+      assert.throws(() => {
+        t.fromBuffer(buf);
+      }, limit);
     });
 
     test('invalid limits', () => {
       [-1, 1.5, NaN, Infinity, 9007199254740992, '1'].forEach((n) => {
-        assert.throws(() => { Type.__setMaxCollectionItems(n); });
+        assert.throws(() => {
+          Type.__setMaxCollectionItems(n);
+        });
       });
     });
 
@@ -1383,20 +1479,27 @@ suite('types', () => {
       const buf = Buffer.from([3, 0, 2, 0]);
       assert.deepEqual(t.fromBuffer(buf), [null, null, null]);
       Type.__setMaxCollectionItems(2);
-      assert.throws(() => { t.fromBuffer(buf); }, limit);
+      assert.throws(() => {
+        t.fromBuffer(buf);
+      }, limit);
       const records = Type.forSchema({
-        type: 'array', items: {type: 'record', name: 'Empty', fields: []},
+        type: 'array',
+        items: {type: 'record', name: 'Empty', fields: []},
       });
       assert.equal(records.fromBuffer(Buffer.from([4, 0])).length, 2);
-      assert.throws(() => { records.fromBuffer(buf); }, limit);
+      assert.throws(() => {
+        records.fromBuffer(buf);
+      }, limit);
     });
 
     test('nested collections with a resolver', () => {
       const t = Type.forSchema({
-        type: 'map', values: {type: 'array', items: 'int'},
+        type: 'map',
+        values: {type: 'array', items: 'int'},
       });
       const reader = Type.forSchema({
-        type: 'map', values: {type: 'array', items: 'long'},
+        type: 'map',
+        values: {type: 'array', items: 'long'},
       });
       const resolver = reader.createResolver(t);
       const val = {a: [1], b: [2]};
@@ -1404,7 +1507,9 @@ suite('types', () => {
       Type.__setMaxCollectionItems(4);
       assert.deepEqual(reader.fromBuffer(buf, resolver), val);
       Type.__setMaxCollectionItems(3);
-      assert.throws(() => { reader.fromBuffer(buf, resolver); }, limit);
+      assert.throws(() => {
+        reader.fromBuffer(buf, resolver);
+      }, limit);
     });
 
     test('map block limit', () => {
@@ -1412,7 +1517,9 @@ suite('types', () => {
       Type.__setMaxCollectionItems(0);
       assert.deepEqual(t.fromBuffer(t.toBuffer({})), {});
       const buf = t.toBuffer({a: null});
-      assert.throws(() => { t.fromBuffer(buf); }, limit);
+      assert.throws(() => {
+        t.fromBuffer(buf);
+      }, limit);
     });
 
     test('array comparisons count each side across blocks', () => {
@@ -1436,8 +1543,14 @@ suite('types', () => {
         const full = Buffer.from([...prefix, 0]);
         for (const suffix of [[], [128], [1], [1, 128]]) {
           const partial = Buffer.from([...prefix, ...suffix]);
-          assert.throws(() => t.compareBuffers(partial, full), /truncated buffer/);
-          assert.throws(() => t.compareBuffers(full, partial), /truncated buffer/);
+          assert.throws(
+            () => t.compareBuffers(partial, full),
+            /truncated buffer/
+          );
+          assert.throws(
+            () => t.compareBuffers(full, partial),
+            /truncated buffer/
+          );
         }
       }
     });
@@ -1447,9 +1560,18 @@ suite('types', () => {
       const valid = Buffer.from([4, 0, 0, 0]); // Two empty items.
       for (const items of ['bytes', 'string']) {
         const t = Type.forSchema({type: 'array', items});
-        assert.throws(() => t.compareBuffers(invalid, valid), /truncated buffer/);
-        assert.throws(() => t.compareBuffers(valid, invalid), /truncated buffer/);
-        assert.throws(() => t.compareBuffers(invalid, invalid), /truncated buffer/);
+        assert.throws(
+          () => t.compareBuffers(invalid, valid),
+          /truncated buffer/
+        );
+        assert.throws(
+          () => t.compareBuffers(valid, invalid),
+          /truncated buffer/
+        );
+        assert.throws(
+          () => t.compareBuffers(invalid, invalid),
+          /truncated buffer/
+        );
       }
     });
 
@@ -1457,7 +1579,11 @@ suite('types', () => {
       const t = Type.forSchema({type: 'array', items: 'int'});
       const partial = Buffer.from([6]);
       const full = t.toBuffer([0, 1, 2]);
-      for (const pair of [[partial, full], [full, partial], [partial, partial]]) {
+      for (const pair of [
+        [partial, full],
+        [full, partial],
+        [partial, partial],
+      ]) {
         assert.throws(() => t.compareBuffers(...pair), /truncated buffer/);
       }
     });
@@ -1467,12 +1593,18 @@ suite('types', () => {
       const t = Type.forSchema({type: 'array', items: 'int'});
       assert.equal(t.decode(Buffer.from([132])).offset, -1);
       assert.equal(t.decode(Buffer.from([3])).offset, -1);
-      assert.throws(() => { t.decode(Buffer.from([4])); }, limit);
+      assert.throws(() => {
+        t.decode(Buffer.from([4]));
+      }, limit);
     });
 
     test('sized blocks skip items without visiting them', () => {
       const tap = new Tap(Buffer.from([1, 2, 8, 1, 2, 6, 0]));
-      const items = {_skip: () => { assert.fail('unexpected item skip'); }};
+      const items = {
+        _skip: () => {
+          assert.fail('unexpected item skip');
+        },
+      };
       builtins.ArrayType.prototype._skip.call({itemsType: items}, tap);
       assert.equal(tap.pos, tap.length);
       assert.equal(tap.remainingItems, defaultLimit - 2);
@@ -1487,12 +1619,15 @@ suite('types', () => {
       assert.equal(tap.pos, buf.length);
       assert.equal(tap.remainingItems, 0);
       Type.__setMaxCollectionItems(2);
-      assert.throws(() => { t._skip(new Tap(buf)); }, limit);
+      assert.throws(() => {
+        t._skip(new Tap(buf));
+      }, limit);
     });
 
     test('nested skips count only blocks visited', () => {
       const t = Type.forSchema({
-        type: 'array', items: {type: 'array', items: 'null'},
+        type: 'array',
+        items: {type: 'array', items: 'null'},
       });
       Type.__setMaxCollectionItems(1);
       const tap = new Tap(Buffer.from([1, 4, 4, 0, 0]));
@@ -1500,7 +1635,9 @@ suite('types', () => {
       assert.equal(tap.remainingItems, 0);
       assert.equal(tap.pos, tap.length);
       const buf = t.toBuffer([[null]]);
-      assert.throws(() => { t._skip(new Tap(buf)); }, limit);
+      assert.throws(() => {
+        t._skip(new Tap(buf));
+      }, limit);
     });
 
     test('truncated skips stop at the first incomplete item', () => {
@@ -1523,15 +1660,22 @@ suite('types', () => {
     ].forEach((schema) => {
       const field = {name: 'keep', type: {type: 'array', items: 'int'}};
       const writer = Type.forSchema({
-        type: 'record', name: 'R',
+        type: 'record',
+        name: 'R',
         fields: [{name: 'omit', type: schema}, field],
       });
-      const reader = Type.forSchema({type: 'record', name: 'R', fields: [field]});
+      const reader = Type.forSchema({
+        type: 'record',
+        name: 'R',
+        fields: [field],
+      });
       const resolver = reader.createResolver(writer);
 
       test('resolve skipped ' + schema.type + ' blocks', () => {
-        const bytes = schema.type === 'array' ? [1, 2, 6, 2, 8, 0] :
-          [1, 6, 2, 97, 6, 2, 2, 98, 8, 0];
+        const bytes =
+          schema.type === 'array'
+            ? [1, 2, 6, 2, 8, 0]
+            : [1, 6, 2, 97, 6, 2, 2, 98, 8, 0];
         const buf = Buffer.from(bytes.concat([2, 10, 0]));
         Type.__setMaxCollectionItems(3);
         assert.deepEqual(reader.fromBuffer(buf, resolver).keep, [5]);
@@ -1539,7 +1683,9 @@ suite('types', () => {
           assert.equal(reader.decode(buf.slice(0, i), 0, resolver).offset, -1);
         }
         Type.__setMaxCollectionItems(2);
-        assert.throws(() => { reader.fromBuffer(buf, resolver); }, limit);
+        assert.throws(() => {
+          reader.fromBuffer(buf, resolver);
+        }, limit);
       });
 
       test('invalid ' + schema.type + ' sizes on reads and skips', () => {
@@ -1567,7 +1713,9 @@ suite('types', () => {
     test('truncated arrays stop on the first incomplete item', () => {
       const t = Type.forSchema({type: 'array', items: 'int'});
       const buf = Buffer.from([64, 2]);
-      assert.throws(() => { t.fromBuffer(buf); }, /truncated buffer/);
+      assert.throws(() => {
+        t.fromBuffer(buf);
+      }, /truncated buffer/);
       assert.equal(t.decode(buf).offset, -1);
       const tap = new Tap(buf);
       assert.equal(t._read(tap).length, 2);
@@ -1578,7 +1726,9 @@ suite('types', () => {
       const t = Type.forSchema({type: 'map', values: 'int'});
       const bufs = [Buffer.from([64]), Buffer.from([64, 0])];
       bufs.forEach((buf) => {
-        assert.throws(() => { t.fromBuffer(buf); }, /truncated buffer/);
+        assert.throws(() => {
+          t.fromBuffer(buf);
+        }, /truncated buffer/);
         const tap = new Tap(buf);
         t._read(tap);
         assert.equal(tap.pos, buf.length + 1);
@@ -1587,21 +1737,17 @@ suite('types', () => {
   });
 
   suite('ArrayType', () => {
-
     let data = [
       {
         name: 'int',
         schema: {items: 'int'},
-        valid: [[1,3,4], []],
+        valid: [[1, 3, 4], []],
         invalid: [1, {o: null}, undefined, ['a'], [true]],
-        check: assert.deepEqual
-      }
+        check: assert.deepEqual,
+      },
     ];
 
-    let schemas = [
-      {},
-      {items: ''},
-    ];
+    let schemas = [{}, {items: ''}];
 
     testType(builtins.ArrayType, data, schemas);
 
@@ -1612,7 +1758,7 @@ suite('types', () => {
 
     test('read with sizes', () => {
       let t = new builtins.ArrayType({type: 'array', items: 'int'});
-      let buf = Buffer.from([1,2,2,0]);
+      let buf = Buffer.from([1, 2, 2, 0]);
       assert.deepEqual(t.fromBuffer(buf), [1]);
     });
 
@@ -1622,16 +1768,16 @@ suite('types', () => {
         type: 'record',
         fields: [
           {name: 'array', type: {type: 'array', items: 'int'}},
-          {name: 'val', type: 'int'}
-        ]
+          {name: 'val', type: 'int'},
+        ],
       });
       let v2 = Type.forSchema({
         name: 'Foo',
         type: 'record',
-        fields: [{name: 'val', type: 'int'}]
+        fields: [{name: 'val', type: 'int'}],
       });
-      let b1 = Buffer.from([2,2,0,6]); // Without sizes.
-      let b2 = Buffer.from([1,2,2,0,6]); // With sizes.
+      let b1 = Buffer.from([2, 2, 0, 6]); // Without sizes.
+      let b2 = Buffer.from([1, 2, 2, 0, 6]); // With sizes.
       let resolver = v2.createResolver(v1);
       assert.deepEqual(v2.fromBuffer(b1, resolver), {val: 3});
       assert.deepEqual(v2.fromBuffer(b2, resolver), {val: 3});
@@ -1643,18 +1789,19 @@ suite('types', () => {
       let resolver = t2.createResolver(t1);
       let obj = ['\x01\x02'];
       let buf = t1.toBuffer(obj);
-      assert.deepEqual(
-        t2.fromBuffer(buf, resolver),
-        [Buffer.from([1, 2])]
-      );
+      assert.deepEqual(t2.fromBuffer(buf, resolver), [Buffer.from([1, 2])]);
     });
 
     test('resolve invalid', () => {
       let t1 = new builtins.ArrayType({type: 'array', items: 'string'});
       let t2 = new builtins.ArrayType({type: 'array', items: 'long'});
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
       t2 = new builtins.MapType({type: 'map', values: 'string'});
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
     });
 
     test('clone', () => {
@@ -1667,18 +1814,26 @@ suite('types', () => {
       assert.deepEqual(c, o);
       c.one = 3;
       assert.equal(o[0], 1);
-      assert.throws(() => { t.clone({}); });
-      assert.throws(() => { t.clone({}, {}); });
+      assert.throws(() => {
+        t.clone({});
+      });
+      assert.throws(() => {
+        t.clone({}, {});
+      });
     });
 
     test('clone coerce buffers', () => {
       let t = Type.forSchema({
         type: 'array',
-        items: {type: 'fixed', name: 'Id', size: 2}
+        items: {type: 'fixed', name: 'Id', size: 2},
       });
       let o = [{type: 'Buffer', data: [1, 2]}];
-      assert.throws(() => { t.clone(o); });
-      assert.throws(() => { t.clone(o, {}); });
+      assert.throws(() => {
+        t.clone(o);
+      });
+      assert.throws(() => {
+        t.clone(o, {});
+      });
       let c = t.clone(o, {coerceBuffers: true});
       assert.deepEqual(c, [Buffer.from([1, 2])]);
     });
@@ -1728,13 +1883,21 @@ suite('types', () => {
 
     test('isValid hook reentrant', () => {
       let t = new builtins.ArrayType({
-        items: new builtins.ArrayType({items: 'int'})
+        items: new builtins.ArrayType({items: 'int'}),
       });
-      let a1 = [[1, 3], ['a', 2, 'c'], [3, 'b']];
+      let a1 = [
+        [1, 3],
+        ['a', 2, 'c'],
+        [3, 'b'],
+      ];
       let a2 = [[1, 3]];
       let paths = [];
       assert(!t.isValid(a1, {errorHook: hook}));
-      assert.deepEqual(paths, [['1', '0'], ['1', '2'], ['2', '1']]);
+      assert.deepEqual(paths, [
+        ['1', '0'],
+        ['1', '2'],
+        ['2', '1'],
+      ]);
 
       function hook(path, any, type, val) {
         paths.push(path);
@@ -1752,28 +1915,27 @@ suite('types', () => {
       tap.writeString('hello');
       tap.writeLong(0);
       let t = new builtins.ArrayType({items: 'string'});
-      assert.deepEqual(
-        t.fromBuffer(tap.subarray(0, tap.pos)),
-        ['hi', 'hey', 'hello']
-      );
+      assert.deepEqual(t.fromBuffer(tap.subarray(0, tap.pos)), [
+        'hi',
+        'hey',
+        'hello',
+      ]);
     });
-
   });
 
   suite('RecordType', () => {
-
     let data = [
       {
         name: 'union field null and string with default',
         schema: {
           type: 'record',
           name: 'a',
-          fields: [{name: 'b', type: ['null', 'string'], 'default': null}]
+          fields: [{name: 'b', type: ['null', 'string'], default: null}],
         },
         valid: [],
         invalid: [],
-        check: assert.deepEqual
-      }
+        check: assert.deepEqual,
+      },
     ];
 
     let schemas = [
@@ -1782,9 +1944,9 @@ suite('types', () => {
       {
         type: 'record',
         name: 'a',
-        fields: [{name: 'b', type: ['null', 'string'], 'default': 'a'}]
+        fields: [{name: 'b', type: ['null', 'string'], default: 'a'}],
       },
-      {type: 'record', name: 'a', fields: {type: 'int', name: 'age'}}
+      {type: 'record', name: 'a', fields: {type: 'int', name: 'age'}},
     ];
 
     testType(builtins.RecordType, data, schemas);
@@ -1794,7 +1956,10 @@ suite('types', () => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
-          fields: [{name: 'age', type: 'int'}, {name: 'age', type: 'float'}]
+          fields: [
+            {name: 'age', type: 'int'},
+            {name: 'age', type: 'float'},
+          ],
         });
       });
     });
@@ -1803,7 +1968,7 @@ suite('types', () => {
       let schema = {
         name: 'foo-bar.Bar',
         type: 'record',
-        fields: [{name: 'id', type: 'int'}]
+        fields: [{name: 'id', type: 'int'}],
       };
       assert.throws(() => {
         Type.forSchema(schema);
@@ -1814,7 +1979,7 @@ suite('types', () => {
       let schema = {
         name: 'case',
         type: 'record',
-        fields: [{name: 'id', type: 'int'}]
+        fields: [{name: 'id', type: 'int'}],
       };
       let Case = Type.forSchema(schema).recordConstructor;
       let c = new Case(123);
@@ -1825,7 +1990,7 @@ suite('types', () => {
       let type = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int', 'default': 25}]
+        fields: [{name: 'age', type: 'int', default: 25}],
       });
       let Person = type.getRecordConstructor();
       let p = new Person();
@@ -1838,7 +2003,7 @@ suite('types', () => {
         namespace: 'id',
         type: 'record',
         name: 'Id',
-        fields: [{name: 'n', type: 'int'}]
+        fields: [{name: 'n', type: 'int'}],
       });
       let Id = type.recordConstructor;
       let id = new Id(12);
@@ -1852,9 +2017,9 @@ suite('types', () => {
         type: 'record',
         name: 'Person',
         fields: [
-          {name: 'age', type: 'int', 'default': 25},
-          {name: 'name', type: 'string', 'default': '\x01'}
-        ]
+          {name: 'age', type: 'int', default: 25},
+          {name: 'name', type: 'string', default: '\x01'},
+        ],
       });
       assert.deepEqual(type.toBuffer({}), Buffer.from([50, 2, 1]));
     });
@@ -1869,9 +2034,9 @@ suite('types', () => {
           {
             name: 'id',
             type: {type: 'fixed', size: 2, name: 'Id'},
-            'default': s
-          }
-        ]
+            default: s,
+          },
+        ],
       });
       let obj = new (type.getRecordConstructor())();
       assert.deepEqual(obj.id, Buffer.from([1, 4]));
@@ -1887,9 +2052,9 @@ suite('types', () => {
             {
               name: 'id',
               type: {type: 'fixed', size: 2, name: 'Id'},
-              'default': Buffer.from([0])
-            }
-          ]
+              default: Buffer.from([0]),
+            },
+          ],
         });
       });
     });
@@ -1899,7 +2064,7 @@ suite('types', () => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
-          fields: [{name: 'name', type: ['null', 'string'], 'default': ''}]
+          fields: [{name: 'name', type: ['null', 'string'], default: ''}],
         });
       }, /incompatible.*first branch/);
     });
@@ -1917,19 +2082,20 @@ suite('types', () => {
               type: 'record',
               fields: [
                 {name: 'street', type: ['null', 'string']},
-                {name: 'zip', type: ['int', 'string']}
-              ]
+                {name: 'zip', type: ['int', 'string']},
+              ],
             },
-            'default': d
-          }
-        ]
+            default: d,
+          },
+        ],
       };
       let Person, person;
       // Wrapped
-      Person = Type.forSchema(schema, {wrapUnions: true})
-        .getRecordConstructor();
+      Person = Type.forSchema(schema, {
+        wrapUnions: true,
+      }).getRecordConstructor();
       person = new Person();
-      assert.deepEqual(person.address, {street: null, zip: {'int': 123}});
+      assert.deepEqual(person.address, {street: null, zip: {int: 123}});
       // Unwrapped.
       Person = Type.forSchema(schema).getRecordConstructor();
       person = new Person();
@@ -1940,33 +2106,35 @@ suite('types', () => {
       let type = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'null', type: 'int'}]
+        fields: [{name: 'null', type: 'int'}],
       });
       let Person = type.getRecordConstructor();
-      assert.deepEqual(new Person(2), {'null': 2});
+      assert.deepEqual(new Person(2), {null: 2});
     });
 
     test('record isValid', () => {
       let type = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int'}]
+        fields: [{name: 'age', type: 'int'}],
       });
       let Person = type.getRecordConstructor();
-      assert((new Person(20)).isValid());
-      assert(!(new Person()).isValid());
-      assert(!(new Person('a')).isValid());
+      assert(new Person(20).isValid());
+      assert(!new Person().isValid());
+      assert(!new Person('a').isValid());
     });
 
     test('record toBuffer', () => {
       let type = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int'}]
+        fields: [{name: 'age', type: 'int'}],
       });
       let Person = type.getRecordConstructor();
-      assert.deepEqual((new Person(48)).toBuffer(), Buffer.from([96]));
-      assert.throws(() => { (new Person()).toBuffer(); });
+      assert.deepEqual(new Person(48).toBuffer(), Buffer.from([96]));
+      assert.throws(() => {
+        new Person().toBuffer();
+      });
     });
 
     test('record compare', () => {
@@ -1974,9 +2142,9 @@ suite('types', () => {
         type: 'record',
         name: 'Person',
         fields: [
-          {name: 'data', type: {type: 'map', values: 'int'}, order:'ignore'},
-          {name: 'age', type: 'int'}
-        ]
+          {name: 'data', type: {type: 'map', values: 'int'}, order: 'ignore'},
+          {name: 'age', type: 'int'},
+        ],
       }).getRecordConstructor();
       let p1 = new P({}, 1);
       let p2 = new P({}, 2);
@@ -1989,7 +2157,7 @@ suite('types', () => {
       let type = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int'}]
+        fields: [{name: 'age', type: 'int'}],
       });
       let Person = type.getRecordConstructor();
       assert.strictEqual(Person.getType(), type);
@@ -2003,9 +2171,9 @@ suite('types', () => {
           {
             name: 'friends',
             type: {type: 'array', items: 'string'},
-            'default': []
-          }
-        ]
+            default: [],
+          },
+        ],
       }).getRecordConstructor();
       let p1 = new Person(undefined);
       assert.deepEqual(p1.friends, []);
@@ -2018,7 +2186,7 @@ suite('types', () => {
       let v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let p = v1.random();
       let buf = v1.toBuffer(p);
@@ -2026,16 +2194,18 @@ suite('types', () => {
         type: 'record',
         name: 'Human',
         aliases: ['Person'],
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let resolver = v2.createResolver(v1);
       assert.deepEqual(v2.fromBuffer(buf, resolver), p);
       let v3 = Type.forSchema({
         type: 'record',
         name: 'Human',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
-      assert.throws(() => { v3.createResolver(v1); });
+      assert.throws(() => {
+        v3.createResolver(v1);
+      });
     });
 
     test('resolve alias with namespace', () => {
@@ -2043,22 +2213,26 @@ suite('types', () => {
         type: 'record',
         name: 'Person',
         namespace: 'earth',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Human',
         aliases: ['Person'],
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
-      assert.throws(() => { v2.createResolver(v1); });
+      assert.throws(() => {
+        v2.createResolver(v1);
+      });
       let v3 = Type.forSchema({
         type: 'record',
         name: 'Human',
         aliases: ['earth.Person'],
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
-      assert.doesNotThrow(() => { v3.createResolver(v1); });
+      assert.doesNotThrow(() => {
+        v3.createResolver(v1);
+      });
     });
 
     test('resolve skip field', () => {
@@ -2067,15 +2241,15 @@ suite('types', () => {
         name: 'Person',
         fields: [
           {name: 'age', type: 'int'},
-          {name: 'name', type: 'string'}
-        ]
+          {name: 'name', type: 'string'},
+        ],
       });
       let p = {age: 25, name: 'Ann'};
       let buf = v1.toBuffer(p);
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let resolver = v2.createResolver(v1);
       assert.deepEqual(v2.fromBuffer(buf, resolver), {name: 'Ann'});
@@ -2085,7 +2259,7 @@ suite('types', () => {
       let v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let p = {name: 'Ann'};
       let buf = v1.toBuffer(p);
@@ -2093,9 +2267,9 @@ suite('types', () => {
         type: 'record',
         name: 'Person',
         fields: [
-          {name: 'age', type: 'int', 'default': 25},
-          {name: 'name', type: 'string'}
-        ]
+          {name: 'age', type: 'int', default: 25},
+          {name: 'name', type: 'string'},
+        ],
       });
       let resolver = v2.createResolver(v1);
       assert.deepEqual(v2.fromBuffer(buf, resolver), {name: 'Ann', age: 25});
@@ -2105,16 +2279,14 @@ suite('types', () => {
       let v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'void', type: 'string'}]
+        fields: [{name: 'void', type: 'string'}],
       });
       let p = {void: 'Ann'};
       let buf = v1.toBuffer(p);
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [
-          {name: 'void', type: 'string'}
-        ]
+        fields: [{name: 'void', type: 'string'}],
       });
       let resolver = v2.createResolver(v1);
       assert.deepEqual(v2.fromBuffer(buf, resolver), {void: 'Ann'});
@@ -2124,29 +2296,31 @@ suite('types', () => {
       let v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
           {name: 'age', type: 'int'},
-          {name: 'name', type: 'string'}
-        ]
+          {name: 'name', type: 'string'},
+        ],
       });
-      assert.throws(() => { v2.createResolver(v1); });
+      assert.throws(() => {
+        v2.createResolver(v1);
+      });
     });
 
     test('resolve from recursive schema', () => {
       let v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}]
+        fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       });
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int', 'default': -1}]
+        fields: [{name: 'age', type: 'int', default: -1}],
       });
       let resolver = v2.createResolver(v1);
       let p1 = {friends: [{friends: []}]};
@@ -2158,7 +2332,7 @@ suite('types', () => {
       let v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int', 'default': -1}]
+        fields: [{name: 'age', type: 'int', default: -1}],
       });
       let v2 = Type.forSchema({
         type: 'record',
@@ -2167,9 +2341,9 @@ suite('types', () => {
           {
             name: 'friends',
             type: {type: 'array', items: 'Person'},
-            'default': []
-          }
-        ]
+            default: [],
+          },
+        ],
       });
       let resolver = v2.createResolver(v1);
       let p1 = {age: 25};
@@ -2183,13 +2357,13 @@ suite('types', () => {
         name: 'Person',
         fields: [
           {name: 'friends', type: {type: 'array', items: 'Person'}},
-          {name: 'age', type: 'int'}
-        ]
+          {name: 'age', type: 'int'},
+        ],
       });
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}]
+        fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       });
       let resolver = v2.createResolver(v1);
       let p1 = {friends: [{age: 1, friends: []}], age: 10};
@@ -2203,24 +2377,24 @@ suite('types', () => {
         name: 'Person',
         fields: [
           {name: 'phone', type: 'string'},
-          {name: 'number', type: 'string'}
-        ]
+          {name: 'number', type: 'string'},
+        ],
       });
       let v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'number', type: 'string', aliases: ['phone']}]
+        fields: [{name: 'number', type: 'string', aliases: ['phone']}],
       });
-      assert.throws(() => { v2.createResolver(v1); });
+      assert.throws(() => {
+        v2.createResolver(v1);
+      });
     });
 
     test('resolve consolidated reads same type', () => {
       let t1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [
-          {name: 'phone', type: 'int'},
-        ]
+        fields: [{name: 'phone', type: 'int'}],
       });
       let t2 = Type.forSchema({
         type: 'record',
@@ -2229,23 +2403,22 @@ suite('types', () => {
           {name: 'number1', type: 'int', aliases: ['phone']},
           {name: 'number2', type: 'int', aliases: ['phone']},
           {name: 'phone', type: 'int'},
-        ]
+        ],
       });
       let rsv = t2.createResolver(t1);
       let buf = t1.toBuffer({phone: 123});
-      assert.deepEqual(
-        t2.fromBuffer(buf, rsv),
-        {number1: 123, number2: 123, phone: 123}
-      );
+      assert.deepEqual(t2.fromBuffer(buf, rsv), {
+        number1: 123,
+        number2: 123,
+        phone: 123,
+      });
     });
 
     test('resolve consolidated reads different types', () => {
       let t1 = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [
-          {name: 'phone', type: 'int'},
-        ]
+        fields: [{name: 'phone', type: 'int'}],
       });
       let t2 = Type.forSchema({
         type: 'record',
@@ -2254,14 +2427,15 @@ suite('types', () => {
           {name: 'phoneLong', type: 'long', aliases: ['phone']},
           {name: 'phoneDouble', type: 'double', aliases: ['phone']},
           {name: 'phone', type: 'int'},
-        ]
+        ],
       });
       let rsv = t2.createResolver(t1);
       let buf = t1.toBuffer({phone: 123});
-      assert.deepEqual(
-        t2.fromBuffer(buf, rsv),
-        {phoneLong: 123, phoneDouble: 123, phone: 123}
-      );
+      assert.deepEqual(t2.fromBuffer(buf, rsv), {
+        phoneLong: 123,
+        phoneDouble: 123,
+        phone: 123,
+      });
     });
 
     test('getName', () => {
@@ -2273,8 +2447,8 @@ suite('types', () => {
         aliases: ['Human'],
         fields: [
           {name: 'friends', type: {type: 'array', items: 'string'}},
-          {name: 'age', aliases: ['years'], type: {type: 'int'}}
-        ]
+          {name: 'age', aliases: ['years'], type: {type: 'int'}},
+        ],
       });
       assert.strictEqual(t.getName(), 'earth.Person');
       assert.strictEqual(t.getName(true), 'earth.Person');
@@ -2295,12 +2469,13 @@ suite('types', () => {
             name: 'age',
             aliases: ['years'],
             type: {type: 'int'},
-            'default': 0,
-            order: 'descending'
-          }
-        ]
+            default: 0,
+            order: 'descending',
+          },
+        ],
       });
-      let schemaStr = '{"name":"earth.Person","type":"record","fields":[{"name":"friends","type":{"type":"array","items":"string"}},{"name":"age","type":"int"}]}';
+      let schemaStr =
+        '{"name":"earth.Person","type":"record","fields":[{"name":"friends","type":{"type":"array","items":"string"}},{"name":"age","type":"int"}]}';
       assert.equal(JSON.stringify(t.getSchema()), schemaStr);
       assert.deepEqual(t.getSchema(), JSON.parse(schemaStr));
       assert.deepEqual(t.getSchema({exportAttrs: true}), {
@@ -2314,10 +2489,10 @@ suite('types', () => {
             name: 'age',
             aliases: ['years'],
             type: 'int',
-            'default': 0,
-            order: 'descending'
-          }
-        ]
+            default: 0,
+            order: 'descending',
+          },
+        ],
       });
       assert.equal(t.getSchema({noDeref: true}), 'earth.Person');
     });
@@ -2327,9 +2502,7 @@ suite('types', () => {
         type: 'record',
         name: 'Person',
         namespace: 'earth',
-        fields: [
-          {name: 'friends', type: {type: 'array', items: 'Person'}},
-        ]
+        fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       });
       assert.equal(
         JSON.stringify(t.getSchema()),
@@ -2347,21 +2520,20 @@ suite('types', () => {
         name: 'Person',
         fields: [
           {name: 'age', type: 'int'},
-          {name: 'name', type: 'string', 'default': 'UNKNOWN'}
-        ]
+          {name: 'name', type: 'string', default: 'UNKNOWN'},
+        ],
       });
-      assert.deepEqual(
-        t.fromString('{"age": 23}'),
-        {age: 23, name: 'UNKNOWN'}
-      );
-      assert.throws(() => { t.fromString('{}'); });
+      assert.deepEqual(t.fromString('{"age": 23}'), {age: 23, name: 'UNKNOWN'});
+      assert.throws(() => {
+        t.fromString('{}');
+      });
     });
 
     test('toString record', () => {
       let T = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'pwd', type: 'bytes'}]
+        fields: [{name: 'pwd', type: 'bytes'}],
       }).getRecordConstructor();
       let r = new T(Buffer.from([1, 2]));
       assert.equal(r.toString(), T.getType().toString(r));
@@ -2371,7 +2543,10 @@ suite('types', () => {
       let t = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int'}, {name: 'name', type: 'string'}]
+        fields: [
+          {name: 'age', type: 'int'},
+          {name: 'name', type: 'string'},
+        ],
       });
       let Person = t.getRecordConstructor();
       let o = {age: 25, name: 'Ann'};
@@ -2387,45 +2562,58 @@ suite('types', () => {
     });
 
     test('clone field default', () => {
-      let t = Type.forSchema({
-        type: 'record',
-        name: 'Person',
-        fields: [
-          {name: 'id', type: 'int'},
-          {name: 'name', type: 'string', 'default': 'UNKNOWN'},
-          {name: 'age', type: ['null', 'int'], 'default': null},
-        ]
-      }, {wrapUnions: true});
-      assert.deepEqual(
-        t.clone({id: 1, name: 'Ann'}),
-        {id: 1, name: 'Ann', age: null}
+      let t = Type.forSchema(
+        {
+          type: 'record',
+          name: 'Person',
+          fields: [
+            {name: 'id', type: 'int'},
+            {name: 'name', type: 'string', default: 'UNKNOWN'},
+            {name: 'age', type: ['null', 'int'], default: null},
+          ],
+        },
+        {wrapUnions: true}
       );
-      assert.deepEqual(
-        t.clone({id: 1, name: 'Ann', age: {'int': 21}}),
-        {id: 1, name: 'Ann', age: {'int': 21}}
-      );
-      assert.deepEqual(
-        t.clone({id: 1, name: 'Ann', age: {'int': 21}}, {}),
-        {id: 1, name: 'Ann', age: {'int': 21}}
-      );
+      assert.deepEqual(t.clone({id: 1, name: 'Ann'}), {
+        id: 1,
+        name: 'Ann',
+        age: null,
+      });
+      assert.deepEqual(t.clone({id: 1, name: 'Ann', age: {int: 21}}), {
+        id: 1,
+        name: 'Ann',
+        age: {int: 21},
+      });
+      assert.deepEqual(t.clone({id: 1, name: 'Ann', age: {int: 21}}, {}), {
+        id: 1,
+        name: 'Ann',
+        age: {int: 21},
+      });
       assert.deepEqual(
         t.clone({id: 1, name: 'Ann', age: 21}, {wrapUnions: true}),
-        {id: 1, name: 'Ann', age: {'int': 21}}
+        {id: 1, name: 'Ann', age: {int: 21}}
       );
-      assert.throws(() => { t.clone({}); });
+      assert.throws(() => {
+        t.clone({});
+      });
     });
 
     test('clone field hook', () => {
       let t = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int'}, {name: 'name', type: 'string'}]
+        fields: [
+          {name: 'age', type: 'int'},
+          {name: 'name', type: 'string'},
+        ],
       });
       let o = {name: 'Ann', age: 25};
-      let c = t.clone(o, {fieldHook: function (f, o, r) {
-        assert.strictEqual(r, t);
-        return f.type instanceof builtins.StringType ? o.toUpperCase() : o;
-      }});
+      let c = t.clone(o, {
+        fieldHook: function (f, o, r) {
+          assert.strictEqual(r, t);
+          return f.type instanceof builtins.StringType ? o.toUpperCase() : o;
+        },
+      });
       assert.deepEqual(c, {name: 'ANN', age: 25});
     });
 
@@ -2436,32 +2624,34 @@ suite('types', () => {
         fields: [
           {name: 'id', type: 'int'},
           {name: 'name', type: ['null', 'string']},
-          {name: 'age', type: ['null', 'int'], 'default': null},
-        ]
+          {name: 'age', type: ['null', 'int'], default: null},
+        ],
       });
-      assert.throws(() => { t.clone({id: 1}); }, /invalid/);
-      assert.deepEqual(
-        t.clone({id: 1}, {skipMissingFields: true}),
-        {id: 1, name: undefined, age: null}
-      );
+      assert.throws(() => {
+        t.clone({id: 1});
+      }, /invalid/);
+      assert.deepEqual(t.clone({id: 1}, {skipMissingFields: true}), {
+        id: 1,
+        name: undefined,
+        age: null,
+      });
     });
 
     test('unwrapped union field default', () => {
       assert.throws(() => {
-        Type.forSchema({
-          type: 'record',
-          name: 'Person',
-          fields: [
-            {name: 'name', type: ['null', 'string'], 'default': 'Bob'}
-          ]
-        }, {wrapUnions: false});
+        Type.forSchema(
+          {
+            type: 'record',
+            name: 'Person',
+            fields: [{name: 'name', type: ['null', 'string'], default: 'Bob'}],
+          },
+          {wrapUnions: false}
+        );
       });
       let schema = {
         type: 'record',
         name: 'Person',
-        fields: [
-          {name: 'name', type: ['string', 'null'], 'default': 'Bob'}
-        ]
+        fields: [{name: 'name', type: ['string', 'null'], default: 'Bob'}],
       };
       let t = Type.forSchema(schema, {wrapUnions: false});
       let o = {name: 'Ann'};
@@ -2473,20 +2663,21 @@ suite('types', () => {
 
     test('wrapped union field default', () => {
       assert.throws(() => {
-        Type.forSchema({
-          type: 'record',
-          name: 'Person',
-          fields: [
-            {name: 'name', type: ['null', 'string'], 'default': 'Bob'}
-          ]
-        }, {wrapUnions: true});
+        Type.forSchema(
+          {
+            type: 'record',
+            name: 'Person',
+            fields: [{name: 'name', type: ['null', 'string'], default: 'Bob'}],
+          },
+          {wrapUnions: true}
+        );
       });
       let schema = {
         type: 'record',
         name: 'Person',
         fields: [
-          {name: 'name', type: ['string', 'null'], 'default': 'Bob', doc: ''}
-        ]
+          {name: 'name', type: ['string', 'null'], default: 'Bob', doc: ''},
+        ],
       };
       let t = Type.forSchema(schema, {wrapUnions: true});
       let o = {name: {string: 'Ann'}};
@@ -2500,7 +2691,10 @@ suite('types', () => {
         type: 'record',
         name: 'Person',
         namespace: 'a',
-        fields: [{name: 'age', type: 'int'}, {name: 'name', type: 'string'}]
+        fields: [
+          {name: 'age', type: 'int'},
+          {name: 'name', type: 'string'},
+        ],
       });
       assert.equal(t.getName(), 'a.Person');
       assert.deepEqual(t.getAliases(), []);
@@ -2513,8 +2707,8 @@ suite('types', () => {
         namespace: 'a',
         fields: [
           {name: 'age', type: 'int'},
-          {name: 'name', type: 'string', aliases: ['word'], namespace: 'b'}
-        ]
+          {name: 'name', type: 'string', aliases: ['word'], namespace: 'b'},
+        ],
       });
       assert.equal(t.getField('age').getName(), 'age');
       assert.strictEqual(t.getField('foo'), undefined);
@@ -2529,7 +2723,7 @@ suite('types', () => {
       let t = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int'}]
+        fields: [{name: 'age', type: 'int'}],
       });
       let field = t.getFields()[0];
       assert.equal(field.order, 'ascending'); // Default.
@@ -2544,7 +2738,7 @@ suite('types', () => {
           {name: 'age', type: 'long'},
           {name: 'name', type: 'string'},
           {name: 'weight', type: 'float'},
-        ]
+        ],
       });
       let b1 = t.toBuffer({age: 20, name: 'Ann', weight: 0.5});
       assert.equal(t.compareBuffers(b1, b1), 0);
@@ -2560,8 +2754,8 @@ suite('types', () => {
         name: 'Person',
         fields: [
           {name: 'meta', type: {type: 'map', values: 'int'}, order: 'ignore'},
-          {name: 'name', type: 'string', order: 'descending'}
-        ]
+          {name: 'name', type: 'string', order: 'descending'},
+        ],
       });
       let b1 = t.toBuffer({meta: {}, name: 'Ann'});
       assert.equal(t.compareBuffers(b1, b1), 0);
@@ -2572,18 +2766,20 @@ suite('types', () => {
     });
 
     test('compare buffers invalid order', () => {
-      assert.throws(() => { Type.forSchema({
-        type: 'record',
-        name: 'Person',
-        fields: [{name: 'age', type: 'int', order: 'up'}]
-      }); });
+      assert.throws(() => {
+        Type.forSchema({
+          type: 'record',
+          name: 'Person',
+          fields: [{name: 'age', type: 'int', order: 'up'}],
+        });
+      });
     });
 
     test('error type', () => {
       let t = Type.forSchema({
         type: 'error',
         name: 'Ouch',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let E = t.getRecordConstructor();
       let err = new E('MyError');
@@ -2591,14 +2787,17 @@ suite('types', () => {
     });
 
     test('error stack field not overwritten', () => {
-      let t = Type.forSchema({
-        type: 'error',
-        name: 'Ouch',
-        fields: [
-          {name: 'name', type: 'string'},
-          {name: 'stack', type: 'string'},
-        ]
-      }, {errorStackTraces: true});
+      let t = Type.forSchema(
+        {
+          type: 'error',
+          name: 'Ouch',
+          fields: [
+            {name: 'name', type: 'string'},
+            {name: 'stack', type: 'string'},
+          ],
+        },
+        {errorStackTraces: true}
+      );
       let E = t.recordConstructor;
       let err = new E('MyError', 'my amazing stack');
       assert(err instanceof Error);
@@ -2606,14 +2805,17 @@ suite('types', () => {
     });
 
     test('error stack trace', () => {
-      let t = Type.forSchema({
-        type: 'error',
-        name: 'Ouch',
-        fields: [
-          {name: 'name', type: 'string'},
-          {name: 'stack', type: 'string'},
-        ]
-      }, {errorStackTraces: true});
+      let t = Type.forSchema(
+        {
+          type: 'error',
+          name: 'Ouch',
+          fields: [
+            {name: 'name', type: 'string'},
+            {name: 'stack', type: 'string'},
+          ],
+        },
+        {errorStackTraces: true}
+      );
       let E = t.recordConstructor;
       let err = new E('MyError');
       assert(err instanceof Error);
@@ -2626,7 +2828,7 @@ suite('types', () => {
       let t = Type.forSchema({
         type: 'error',
         name: 'Ouch',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let E = t.recordConstructor;
       let err = new E('MyError');
@@ -2635,11 +2837,14 @@ suite('types', () => {
     });
 
     test('no stack when no matching field', () => {
-      let t = Type.forSchema({
-        type: 'error',
-        name: 'Ouch',
-        fields: [{name: 'name', type: 'string'}]
-      }, {errorStackTraces: true});
+      let t = Type.forSchema(
+        {
+          type: 'error',
+          name: 'Ouch',
+          fields: [{name: 'name', type: 'string'}],
+        },
+        {errorStackTraces: true}
+      );
       let E = t.recordConstructor;
       let err = new E('MyError');
       assert(err instanceof Error);
@@ -2647,14 +2852,17 @@ suite('types', () => {
     });
 
     test('no stack when non-string stack field', () => {
-      let t = Type.forSchema({
-        type: 'error',
-        name: 'Ouch',
-        fields: [
-          {name: 'name', type: 'string'},
-          {name: 'stack', type: 'boolean'},
-        ]
-      }, {errorStackTraces: true});
+      let t = Type.forSchema(
+        {
+          type: 'error',
+          name: 'Ouch',
+          fields: [
+            {name: 'name', type: 'string'},
+            {name: 'stack', type: 'boolean'},
+          ],
+        },
+        {errorStackTraces: true}
+      );
       let E = t.recordConstructor;
       let err = new E('MyError');
       assert(err instanceof Error);
@@ -2662,23 +2870,25 @@ suite('types', () => {
     });
 
     test('anonymous error type', () => {
-      assert.doesNotThrow(() => { Type.forSchema({
-        type: 'error',
-        fields: [{name: 'name', type: 'string'}]
-      }); });
+      assert.doesNotThrow(() => {
+        Type.forSchema({
+          type: 'error',
+          fields: [{name: 'name', type: 'string'}],
+        });
+      });
     });
 
     test('resolve error type', () => {
       let t1 = Type.forSchema({
         type: 'error',
         name: 'Ouch',
-        fields: [{name: 'name', type: 'string'}]
+        fields: [{name: 'name', type: 'string'}],
       });
       let t2 = Type.forSchema({
         type: 'error',
         name: 'OuchAgain',
         aliases: ['Ouch'],
-        fields: [{name: 'code', type: 'int', 'default': -1}]
+        fields: [{name: 'code', type: 'int', default: -1}],
       });
       let res = t2.createResolver(t1);
       let err1 = t1.random();
@@ -2692,8 +2902,8 @@ suite('types', () => {
         name: 'Person',
         fields: [
           {name: 'age', type: 'int'},
-          {name: 'names', type: {type: 'array', items: 'string'}}
-        ]
+          {name: 'names', type: {type: 'array', items: 'string'}},
+        ],
       });
       let hasErr = false;
       try {
@@ -2726,7 +2936,7 @@ suite('types', () => {
     test('isValid no undeclared fields', () => {
       let t = Type.forSchema({
         type: 'record',
-        fields: [{name: 'foo', type: 'int'}]
+        fields: [{name: 'foo', type: 'int'}],
       });
       let obj = {foo: 1, bar: 'bar'};
       assert(t.isValid(obj));
@@ -2735,41 +2945,45 @@ suite('types', () => {
     });
 
     test('qualified name namespacing', () => {
-      let t = Type.forSchema({
-        type: 'record',
-        name: '.Foo',
-        fields: [
-          {name: 'id', type: {type: 'record', name: 'Bar', fields: []}}
-        ]
-      }, {namespace: 'bar'});
+      let t = Type.forSchema(
+        {
+          type: 'record',
+          name: '.Foo',
+          fields: [
+            {name: 'id', type: {type: 'record', name: 'Bar', fields: []}},
+          ],
+        },
+        {namespace: 'bar'}
+      );
       assert.equal(t.getField('id').getType().getName(), 'Bar');
     });
 
     test('omit record methods', () => {
-      let t = Type.forSchema({
-        type: 'record',
-        name: 'Foo',
-        fields: [{name: 'id', type: 'string'}]
-      }, {omitRecordMethods: true});
+      let t = Type.forSchema(
+        {
+          type: 'record',
+          name: 'Foo',
+          fields: [{name: 'id', type: 'string'}],
+        },
+        {omitRecordMethods: true}
+      );
       let Foo = t.recordConstructor;
       assert.strictEqual(Foo.type, undefined);
       let v = t.clone({id: 'abc'});
       assert.strictEqual(v.toBuffer, undefined);
     });
-
   });
 
   suite('AbstractLongType', () => {
-
     let fastLongType = new builtins.LongType();
 
     suite('unpacked', () => {
-
       let slowLongType = builtins.LongType.__with({
         fromBuffer: function (buf) {
           let dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
           let neg = buf[7] >> 7;
-          if (neg) { // Negative number.
+          if (neg) {
+            // Negative number.
             invert(buf);
           }
           let n = dv.getInt32(0, true) + Math.pow(2, 32) * dv.getInt32(4, true);
@@ -2788,8 +3002,8 @@ suite('types', () => {
             n = -n - 1;
           }
           dv.setInt32(0, n | 0, true);
-          let h = n / Math.pow(2, 32) | 0;
-          dv.setInt32(4, h ? h : (n >= 0 ? 0 : -1), true);
+          let h = (n / Math.pow(2, 32)) | 0;
+          dv.setInt32(4, h ? h : n >= 0 ? 0 : -1, true);
           if (neg) {
             invert(buf);
           }
@@ -2798,11 +3012,15 @@ suite('types', () => {
         isValid: function (n) {
           return typeof n == 'number' && n % 1 === 0;
         },
-        fromJSON: function (n) { return n; },
-        toJSON: function (n) { return n; },
+        fromJSON: function (n) {
+          return n;
+        },
+        toJSON: function (n) {
+          return n;
+        },
         compare: function (n1, n2) {
-          return n1 === n2 ? 0 : (n1 < n2 ? -1 : 1);
-        }
+          return n1 === n2 ? 0 : n1 < n2 ? -1 : 1;
+        },
       });
 
       test('schema', () => {
@@ -2838,7 +3056,9 @@ suite('types', () => {
         let errs = [];
         assert(!slowLongType.isValid(s, {errorHook: hook}));
         assert.deepEqual(errs, [s]);
-        assert.throws(() => { slowLongType.toBuffer(s); });
+        assert.throws(() => {
+          slowLongType.toBuffer(s);
+        });
 
         function hook(path, obj, type) {
           assert.strictEqual(type, slowLongType);
@@ -2878,25 +3098,33 @@ suite('types', () => {
     });
 
     suite('packed', () => {
-
-      let slowLongType = builtins.LongType.__with({
-        fromBuffer: function (buf) {
-          let tap = Tap.fromBuffer(buf);
-          return tap.readLong();
+      let slowLongType = builtins.LongType.__with(
+        {
+          fromBuffer: function (buf) {
+            let tap = Tap.fromBuffer(buf);
+            return tap.readLong();
+          },
+          toBuffer: function (n) {
+            let buf = Buffer.alloc(10);
+            let tap = Tap.fromBuffer(buf);
+            tap.writeLong(n);
+            return buf.subarray(0, tap.pos);
+          },
+          fromJSON: function (n) {
+            return n;
+          },
+          toJSON: function (n) {
+            return n;
+          },
+          isValid: function (n) {
+            return typeof n == 'number' && n % 1 === 0;
+          },
+          compare: function (n1, n2) {
+            return n1 === n2 ? 0 : n1 < n2 ? -1 : 1;
+          },
         },
-        toBuffer: function (n) {
-          let buf = Buffer.alloc(10);
-          let tap = Tap.fromBuffer(buf);
-          tap.writeLong(n);
-          return buf.subarray(0, tap.pos);
-        },
-        fromJSON: function (n) { return n; },
-        toJSON: function (n) { return n; },
-        isValid: function (n) { return typeof n == 'number' && n % 1 === 0; },
-        compare: function (n1, n2) {
-          return n1 === n2 ? 0 : (n1 < n2 ? -1 : 1);
-        }
-      }, true);
+        true
+      );
 
       test('encode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
@@ -2922,33 +3150,53 @@ suite('types', () => {
       });
 
       test('evolution to/from', () => {
-        let t1 = Type.forSchema({
-          type: 'record',
-          name: 'Foo',
-          fields: [{name: 'foo', type: 'long'}],
-        }, {registry: {long: slowLongType}});
-        let t2 = Type.forSchema({
-          type: 'record',
-          name: 'Foo',
-          fields: [{name: 'bar', aliases: ['foo'], type: 'long'}],
-        }, {registry: {long: slowLongType}});
+        let t1 = Type.forSchema(
+          {
+            type: 'record',
+            name: 'Foo',
+            fields: [{name: 'foo', type: 'long'}],
+          },
+          {registry: {long: slowLongType}}
+        );
+        let t2 = Type.forSchema(
+          {
+            type: 'record',
+            name: 'Foo',
+            fields: [{name: 'bar', aliases: ['foo'], type: 'long'}],
+          },
+          {registry: {long: slowLongType}}
+        );
         let rsv = t2.createResolver(t1);
         let buf = t1.toBuffer({foo: 2});
         assert.deepEqual(t2.fromBuffer(buf, rsv), {bar: 2});
       });
-
     });
 
     test('within unwrapped union', () => {
-      let longType = builtins.LongType.__with({
-        fromBuffer: function (buf) { return {value: buf}; },
-        toBuffer: function (obj) { return obj.value; },
-        fromJSON: function () { throw new Error(); },
-        toJSON: function () { throw new Error(); },
-        isValid: function (obj) { return obj && Buffer.isBuffer(obj.value); },
-        compare: function () { throw new Error(); }
-      }, true);
-      let t = Type.forSchema(['null', 'long'], {registry: {'long': longType}});
+      let longType = builtins.LongType.__with(
+        {
+          fromBuffer: function (buf) {
+            return {value: buf};
+          },
+          toBuffer: function (obj) {
+            return obj.value;
+          },
+          fromJSON: function () {
+            throw new Error();
+          },
+          toJSON: function () {
+            throw new Error();
+          },
+          isValid: function (obj) {
+            return obj && Buffer.isBuffer(obj.value);
+          },
+          compare: function () {
+            throw new Error();
+          },
+        },
+        true
+      );
+      let t = Type.forSchema(['null', 'long'], {registry: {long: longType}});
       let v = {value: Buffer.from([4])}; // Long encoding of 2.
 
       assert(t.isValid(null));
@@ -2959,34 +3207,37 @@ suite('types', () => {
     test('incomplete buffer', () => {
       // Check that `fromBuffer` doesn't get called.
       let slowLongType = builtins.LongType.__with({
-        fromBuffer: function () { throw new Error('no'); },
+        fromBuffer: function () {
+          throw new Error('no');
+        },
         toBuffer: null,
         fromJSON: null,
         toJSON: null,
         isValid: null,
-        compare: null
+        compare: null,
       });
       let buf = fastLongType.toBuffer(12314);
-      assert.deepEqual(
-        slowLongType.decode(buf.subarray(0, 1)),
-        {value: undefined, offset: -1}
-      );
+      assert.deepEqual(slowLongType.decode(buf.subarray(0, 1)), {
+        value: undefined,
+        offset: -1,
+      });
     });
   });
 
   suite('LogicalType', () => {
-
     class DateType extends LogicalType {
-      constructor (schema, opts) {
+      constructor(schema, opts) {
         super(schema, opts);
         if (!types.Type.isType(this.getUnderlyingType(), 'long', 'string')) {
           throw new Error('invalid underlying date type');
         }
       }
 
-      _fromValue (val) { return new Date(val); }
+      _fromValue(val) {
+        return new Date(val);
+      }
 
-      _toValue (date) {
+      _toValue(date) {
         if (!(date instanceof Date)) {
           return undefined;
         }
@@ -2998,7 +3249,7 @@ suite('types', () => {
         }
       }
 
-      _resolve (type) {
+      _resolve(type) {
         if (types.Type.isType(type, 'long', 'string')) {
           return this._fromValue;
         }
@@ -3006,15 +3257,17 @@ suite('types', () => {
     }
 
     class AgeType extends LogicalType {
-      _fromValue (val) { return val; }
+      _fromValue(val) {
+        return val;
+      }
 
-      _toValue (any) {
+      _toValue(any) {
         if (typeof any == 'number' && any >= 0) {
           return any;
         }
       }
 
-      _resolve (type) {
+      _resolve(type) {
         if (types.Type.isType(type, 'logical:age')) {
           return this._fromValue;
         }
@@ -3024,10 +3277,13 @@ suite('types', () => {
     let logicalTypes = {age: AgeType, date: DateType};
 
     test('valid type', () => {
-      let t = Type.forSchema({
-        type: 'long',
-        logicalType: 'date'
-      }, {logicalTypes});
+      let t = Type.forSchema(
+        {
+          type: 'long',
+          logicalType: 'date',
+        },
+        {logicalTypes}
+      );
       assert(t instanceof DateType);
       assert(/<(Date|Logical)Type {.+}>/.test(t.inspect())); // IE.
       assert(t.getUnderlyingType() instanceof builtins.LongType);
@@ -3047,7 +3303,7 @@ suite('types', () => {
     test('invalid type', () => {
       let schema = {
         type: 'int',
-        logicalType: 'date'
+        logicalType: 'date',
       };
       let t;
       t = Type.forSchema(schema); // Missing.
@@ -3057,16 +3313,19 @@ suite('types', () => {
       assert.throws(() => {
         Type.forSchema(schema, {
           logicalTypes,
-          assertLogicalTypes: true
+          assertLogicalTypes: true,
         });
       });
     });
 
     test('missing type', () => {
-      let t = Type.forSchema({
-        type: 'long',
-        logicalType: 'date'
-      }, {logicalTypes: {}});
+      let t = Type.forSchema(
+        {
+          type: 'long',
+          logicalType: 'date',
+        },
+        {logicalTypes: {}}
+      );
       assert(t.typeName, 'long');
     });
 
@@ -3076,8 +3335,8 @@ suite('types', () => {
         type: 'record',
         fields: [
           {name: 'age', type: {type: 'int', logicalType: 'age'}},
-          {name: 'time', type: {type: 'long', logicalType: 'date'}}
-        ]
+          {name: 'time', type: {type: 'long', logicalType: 'date'}},
+        ],
       };
       let base = Type.forSchema(schema);
       let derived = Type.forSchema(schema, {logicalTypes});
@@ -3097,38 +3356,43 @@ suite('types', () => {
       assert.deepEqual(person.time, date);
 
       let invalid = {age: -1, time: date};
-      assert.throws(() => { derived.toBuffer(invalid); });
+      assert.throws(() => {
+        derived.toBuffer(invalid);
+      });
       let hasError = false;
-      derived.isValid(invalid, {errorHook: function (path, any, type) {
-        hasError = true;
-        assert.deepEqual(path, ['age']);
-        assert.equal(any, -1);
-        assert(type instanceof AgeType);
-      }});
+      derived.isValid(invalid, {
+        errorHook: function (path, any, type) {
+          hasError = true;
+          assert.deepEqual(path, ['age']);
+          assert.equal(any, -1);
+          assert(type instanceof AgeType);
+        },
+      });
       assert(hasError);
     });
 
     test('recursive', () => {
-      function Person(friends) { this.friends = friends || []; }
+      function Person(friends) {
+        this.friends = friends || [];
+      }
 
       class PersonType extends LogicalType {
-        _fromValue (val) {
+        _fromValue(val) {
           return new Person(val.friends);
         }
 
-        _toValue (val) { return val; }
+        _toValue(val) {
+          return val;
+        }
       }
-
 
       let schema = {
         type: 'record',
         name: 'Person',
         logicalType: 'person',
-        fields: [
-          {name: 'friends', type: {type: 'array', items: 'Person'}},
-        ]
+        fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       };
-      let t = Type.forSchema(schema, {logicalTypes: {'person': PersonType}});
+      let t = Type.forSchema(schema, {logicalTypes: {person: PersonType}});
 
       let p1 = new Person([new Person()]);
       let buf = t.toBuffer(p1);
@@ -3141,21 +3405,28 @@ suite('types', () => {
 
     test('recursive dereferencing name', () => {
       class BoxType extends LogicalType {
-        _fromValue (val) { return val.unboxed; }
-        _toValue (any) { return {unboxed: any}; }
+        _fromValue(val) {
+          return val.unboxed;
+        }
+        _toValue(any) {
+          return {unboxed: any};
+        }
       }
 
-      let t = Type.forSchema({
-        name: 'BoxedMap',
-        type: 'record',
-        logicalType: 'box',
-        fields: [
-          {
-            name: 'unboxed',
-            type: {type: 'map', values: ['string', 'BoxedMap']}
-          }
-        ]
-      }, {logicalTypes: {box: BoxType}});
+      let t = Type.forSchema(
+        {
+          name: 'BoxedMap',
+          type: 'record',
+          logicalType: 'box',
+          fields: [
+            {
+              name: 'unboxed',
+              type: {type: 'map', values: ['string', 'BoxedMap']},
+            },
+          ],
+        },
+        {logicalTypes: {box: BoxType}}
+      );
 
       let v = {foo: 'hi', bar: {baz: {}}};
       assert(t.isValid({}));
@@ -3165,49 +3436,63 @@ suite('types', () => {
 
     test('resolve underlying > logical', () => {
       let t1 = Type.forSchema({type: 'string'});
-      let t2 = Type.forSchema({
-        type: 'long',
-        logicalType: 'date'
-      }, {logicalTypes});
+      let t2 = Type.forSchema(
+        {
+          type: 'long',
+          logicalType: 'date',
+        },
+        {logicalTypes}
+      );
 
       let d1 = new Date(Date.now());
       let buf = t1.toBuffer('' + d1);
       let res = t2.createResolver(t1);
-      assert.throws(() => { t2.createResolver(Type.forSchema('float')); });
+      assert.throws(() => {
+        t2.createResolver(Type.forSchema('float'));
+      });
       let d2 = t2.fromBuffer(buf, res);
       assert.deepEqual('' + d2, '' + d1); // Rounding error on date objects.
     });
 
     test('resolve logical > underlying', () => {
-      let t1 = Type.forSchema({
-        type: 'long',
-        logicalType: 'date'
-      }, {logicalTypes});
+      let t1 = Type.forSchema(
+        {
+          type: 'long',
+          logicalType: 'date',
+        },
+        {logicalTypes}
+      );
       let t2 = Type.forSchema({type: 'double'}); // Note long > double too.
 
       let d = new Date(Date.now());
       let buf = t1.toBuffer(d);
       let res = t2.createResolver(t1);
-      assert.throws(() => { Type.forSchema('int').createResolver(t1); });
+      assert.throws(() => {
+        Type.forSchema('int').createResolver(t1);
+      });
       assert.equal(t2.fromBuffer(buf, res), +d);
     });
 
     test('resolve logical type into a schema without the field', () => {
-      let t1 = Type.forSchema({
-        name: 'Person',
-        type: 'record',
-        fields: [
-          {name: 'age', type: {type: 'int', logicalType: 'age'}},
-          {name: 'time', type: {type: 'long', logicalType: 'date'}}
-        ]
-      }, {logicalTypes});
-      let t2 = Type.forSchema({
-        name: 'Person',
-        type: 'record',
-        fields: [
-          {name: 'age', type: {type: 'int', logicalType: 'age'}}
-        ]
-      }, {logicalTypes});
+      let t1 = Type.forSchema(
+        {
+          name: 'Person',
+          type: 'record',
+          fields: [
+            {name: 'age', type: {type: 'int', logicalType: 'age'}},
+            {name: 'time', type: {type: 'long', logicalType: 'date'}},
+          ],
+        },
+        {logicalTypes}
+      );
+      let t2 = Type.forSchema(
+        {
+          name: 'Person',
+          type: 'record',
+          fields: [{name: 'age', type: {type: 'int', logicalType: 'age'}}],
+        },
+        {logicalTypes}
+      );
 
       let buf = t1.toBuffer({age: 12, time: new Date()});
 
@@ -3223,20 +3508,20 @@ suite('types', () => {
         {logicalTypes, wrapUnions: true}
       );
       let resolver = t.createResolver(t);
-      let v = {'int': 34};
+      let v = {int: 34};
       assert.deepEqual(t.fromBuffer(t.toBuffer(v), resolver), v);
     });
 
     test('even integer', () => {
       class EvenIntType extends LogicalType {
-        _fromValue (val) {
+        _fromValue(val) {
           if (val !== (val | 0) || val % 2) {
             throw new Error('invalid');
           }
           return val;
         }
 
-        _toValue (val) {
+        _toValue(val) {
           return this._fromValue(val);
         }
       }
@@ -3257,10 +3542,18 @@ suite('types', () => {
       assert(types.Type.isType(t));
       assert(!types.Type.isType(t, 'int'));
       assert(types.Type.isType(t, 'logical'));
-      assert.throws(() => { t.clone(3); });
-      assert.throws(() => { t.fromString('5'); });
-      assert.throws(() => { t.toBuffer(3); });
-      assert.throws(() => { t.fromBuffer(Buffer.from([2])); });
+      assert.throws(() => {
+        t.clone(3);
+      });
+      assert.throws(() => {
+        t.fromString('5');
+      });
+      assert.throws(() => {
+        t.toBuffer(3);
+      });
+      assert.throws(() => {
+        t.fromBuffer(Buffer.from([2]));
+      });
     });
 
     test('inside unwrapped union', () => {
@@ -3268,7 +3561,7 @@ suite('types', () => {
         [
           'null',
           {type: 'long', logicalType: 'age'},
-          {type: 'string', logicalType: 'date'}
+          {type: 'string', logicalType: 'date'},
         ],
         {logicalTypes}
       );
@@ -3284,45 +3577,51 @@ suite('types', () => {
         {logicalTypes}
       );
       assert(t.isValid(-34));
-      assert.throws(() => { t.isValid(32); }, /ambiguous/);
+      assert.throws(() => {
+        t.isValid(32);
+      }, /ambiguous/);
     });
 
     test('inside unwrapped union with duplicate underlying type', () => {
       class FooType extends LogicalType {}
       assert.throws(() => {
-        types.Type.forSchema([
-          'int',
-          {type: 'int', logicalType: 'foo'}
-        ], {logicalTypes: {foo: FooType}, wrapUnions: false});
+        types.Type.forSchema(['int', {type: 'int', logicalType: 'foo'}], {
+          logicalTypes: {foo: FooType},
+          wrapUnions: false,
+        });
       }, /duplicate/);
     });
 
     test('inside wrapped union', () => {
       class EvenIntType extends LogicalType {
-        _fromValue (val) {
+        _fromValue(val) {
           if (val !== (val | 0) || val % 2) {
             throw new Error('invalid');
           }
           return val;
         }
 
-        _toValue (val) {
+        _toValue(val) {
           return this._fromValue(val);
         }
       }
 
-      let t = types.Type.forSchema(
-        [{type: 'int', logicalType: 'even'}],
-        {logicalTypes: {even: EvenIntType}, wrapUnions: true}
-      );
+      let t = types.Type.forSchema([{type: 'int', logicalType: 'even'}], {
+        logicalTypes: {even: EvenIntType},
+        wrapUnions: true,
+      });
       assert(t.isValid({int: 2}));
       assert(!t.isValid({int: 3}));
     });
 
     test('of records inside wrapped union', () => {
       class PassThroughType extends LogicalType {
-        _fromValue (val) { return val; }
-        _toValue (val) { return val; }
+        _fromValue(val) {
+          return val;
+        }
+        _toValue(val) {
+          return val;
+        }
       }
 
       let t = types.Type.forSchema(
@@ -3331,14 +3630,14 @@ suite('types', () => {
             type: 'record',
             logicalType: 'pt',
             name: 'A',
-            fields: [{name: 'a', type: 'int'}]
+            fields: [{name: 'a', type: 'int'}],
           },
           {
             type: 'record',
             logicalType: 'pt',
             name: 'B',
-            fields: [{name: 'b', type: 'int'}]
-          }
+            fields: [{name: 'b', type: 'int'}],
+          },
         ],
         {logicalTypes: {pt: PassThroughType}, wrapUnions: true}
       );
@@ -3350,7 +3649,6 @@ suite('types', () => {
     // Unions are slightly tricky to override with logical types since their
     // schemas aren't represented as objects.
     suite('union logical types', () => {
-
       let schema = [
         'null',
         {
@@ -3358,14 +3656,14 @@ suite('types', () => {
           type: 'record',
           fields: [
             {name: 'name', type: 'string'},
-            {name: 'age', type: ['null', 'int'], 'default': null}
-          ]
-        }
+            {name: 'age', type: ['null', 'int'], default: null},
+          ],
+        },
       ];
 
       function createUnionTypeHook(Type) {
         let visited = [];
-        return function(schema, opts) {
+        return function (schema, opts) {
           if (Array.isArray(schema) && !~visited.indexOf(schema)) {
             visited.push(schema);
             return new Type(schema, opts);
@@ -3374,43 +3672,39 @@ suite('types', () => {
       }
 
       /**
-      * A generic union type which exposes its values directly.
-      *
-      * This implementation predates the existence of the
-      * `UnwrappedUnionType` currently in the built-in types. It can still be
-      * used as an example to implement custom unwrapped unions (which would
-      * be able to cover ambiguous unions).
-      *
-      */
+       * A generic union type which exposes its values directly.
+       *
+       * This implementation predates the existence of the
+       * `UnwrappedUnionType` currently in the built-in types. It can still be
+       * used as an example to implement custom unwrapped unions (which would
+       * be able to cover ambiguous unions).
+       *
+       */
       class UnwrappedUnionType extends LogicalType {
-        _fromValue (val) {
+        _fromValue(val) {
           return val === null ? null : val[Object.keys(val)[0]];
         }
 
-        _toValue (any) {
+        _toValue(any) {
           return this.getUnderlyingType().clone(any, {wrapUnions: true});
         }
       }
 
       test('unwrapped', () => {
-
-        let t1 = Type.forSchema(
-          schema,
-          {typeHook: createUnionTypeHook(UnwrappedUnionType), wrapUnions: true}
-        );
+        let t1 = Type.forSchema(schema, {
+          typeHook: createUnionTypeHook(UnwrappedUnionType),
+          wrapUnions: true,
+        });
         let obj = {name: 'Ann', age: 23};
         assert(t1.isValid(obj));
         let buf = t1.toBuffer(obj);
         let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(
-          t2.fromBuffer(buf),
-          {Person: {name: 'Ann', age: {'int': 23}}}
-        );
-
+        assert.deepEqual(t2.fromBuffer(buf), {
+          Person: {name: 'Ann', age: {int: 23}},
+        });
       });
 
       test('unwrapped with nested logical types', () => {
-
         let schema = [
           'null',
           {
@@ -3419,22 +3713,16 @@ suite('types', () => {
             fields: [
               {
                 name: 'date',
-                type: [
-                  'null',
-                  {type: 'long', logicalType: 'timestamp-millis'}
-                ]
-              }
-            ]
-          }
+                type: ['null', {type: 'long', logicalType: 'timestamp-millis'}],
+              },
+            ],
+          },
         ];
-        let t1 = Type.forSchema(
-          schema,
-          {
-            logicalTypes: {'timestamp-millis': DateType},
-            typeHook: createUnionTypeHook(UnwrappedUnionType),
-            wrapUnions: true,
-          }
-        );
+        let t1 = Type.forSchema(schema, {
+          logicalTypes: {'timestamp-millis': DateType},
+          typeHook: createUnionTypeHook(UnwrappedUnionType),
+          wrapUnions: true,
+        });
         let obj = {date: new Date(1234)};
         assert(t1.isValid(obj));
         let buf = t1.toBuffer(obj);
@@ -3443,32 +3731,31 @@ suite('types', () => {
       });
 
       test('optional', () => {
-
         /**
-        * A basic optional type.
-        *
-        * It assumes an underlying union of the form `["null", ???]`.
-        *
-        * Enhancements include:
-        *
-        * + Performing a check in the constructor on the underlying type (i.e.
-        *   union with the correct form).
-        * + Code-generating the conversion methods (especially a constructor
-        *   for `_toValue`).
-        *
-        */
+         * A basic optional type.
+         *
+         * It assumes an underlying union of the form `["null", ???]`.
+         *
+         * Enhancements include:
+         *
+         * + Performing a check in the constructor on the underlying type (i.e.
+         *   union with the correct form).
+         * + Code-generating the conversion methods (especially a constructor
+         *   for `_toValue`).
+         *
+         */
         class OptionalType extends LogicalType {
-          constructor (schema, opts) {
+          constructor(schema, opts) {
             super(schema, opts);
             let type = this.getUnderlyingType().getTypes()[1];
             this.name = type.getName(true);
           }
 
-          _fromValue (val) {
+          _fromValue(val) {
             return val === null ? null : val[this.name];
           }
 
-          _toValue (any) {
+          _toValue(any) {
             if (any === null) {
               return null;
             }
@@ -3478,34 +3765,35 @@ suite('types', () => {
           }
         }
 
-        let t1 = Type.forSchema(
-          schema,
-          {typeHook: createUnionTypeHook(OptionalType), wrapUnions: true}
-        );
+        let t1 = Type.forSchema(schema, {
+          typeHook: createUnionTypeHook(OptionalType),
+          wrapUnions: true,
+        });
         let obj = {name: 'Ann', age: 23};
         assert(t1.isValid(obj));
         let buf = t1.toBuffer(obj);
         let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(
-          t2.fromBuffer(buf),
-          {Person: {name: 'Ann', age: {'int': 23}}}
-        );
-
+        assert.deepEqual(t2.fromBuffer(buf), {
+          Person: {name: 'Ann', age: {int: 23}},
+        });
       });
-
     });
-
   });
 
   suite('Type.forSchema', () => {
-
     test('null type', () => {
-      assert.throws(() => { Type.forSchema(null); });
+      assert.throws(() => {
+        Type.forSchema(null);
+      });
     });
 
     test('unknown types', () => {
-      assert.throws(() => { Type.forSchema('a'); });
-      assert.throws(() => { Type.forSchema({type: 'b'}); });
+      assert.throws(() => {
+        Type.forSchema('a');
+      });
+      assert.throws(() => {
+        Type.forSchema({type: 'b'});
+      });
     });
 
     test('namespaced type', () => {
@@ -3516,7 +3804,7 @@ suite('types', () => {
         fields: [
           {
             name: 'id',
-            type: {type: 'fixed', name: 'Id', size: 2, namespace: 'all'}
+            type: {type: 'fixed', name: 'Id', size: 2, namespace: 'all'},
           },
           {
             name: 'alien',
@@ -3527,10 +3815,10 @@ suite('types', () => {
               fields: [
                 {name: 'friend', type: 'earth.Human'},
                 {name: 'id', type: 'Id'},
-              ]
-            }
-          }
-        ]
+              ],
+            },
+          },
+        ],
       });
       assert.equal(type.name, 'earth.Human');
       assert.equal(type.fields[0].type.name, 'all.Id');
@@ -3545,13 +3833,13 @@ suite('types', () => {
         fields: [
           {
             name: 'id1',
-            type: {type: 'fixed', name: 'Id', size: 2, namespace: 'all'}
+            type: {type: 'fixed', name: 'Id', size: 2, namespace: 'all'},
           },
           {
             name: 'id2',
-            type: {type: 'fixed', name: 'Id', size: 4}
-          }
-        ]
+            type: {type: 'fixed', name: 'Id', size: 4},
+          },
+        ],
       });
       assert.equal(type.name, 'earth.Human');
       assert.equal(type.fields[0].type.name, 'all.Id');
@@ -3570,9 +3858,9 @@ suite('types', () => {
           },
           {
             name: 'id2',
-            type: {type: 'fixed', name: 'Id', size: 4, namespace: ''}
-          }
-        ]
+            type: {type: 'fixed', name: 'Id', size: 4, namespace: ''},
+          },
+        ],
       });
       assert.equal(type.name, 'earth.Human');
       assert.equal(type.fields[0].type.name, 'earth.Id');
@@ -3584,7 +3872,7 @@ suite('types', () => {
         type: 'record',
         name: 'earth.Human',
         namespace: '',
-        fields: [{name: 'id', type: {type: 'fixed', name: 'Id', size: 2}}]
+        fields: [{name: 'id', type: {type: 'fixed', name: 'Id', size: 2}}],
       });
       assert.equal(type.name, 'earth.Human');
       assert.equal(type.fields[0].type.name, 'Id');
@@ -3601,8 +3889,8 @@ suite('types', () => {
             type: {type: 'fixed', name: 'Id', namespace: '', size: 2},
           },
           {name: 'id2', type: '.Id'}, // Not `earth.Id`.
-          {name: 'id3', type: '.string'} // Also works with primitives.
-        ]
+          {name: 'id3', type: '.string'}, // Also works with primitives.
+        ],
       });
       assert.equal(type.name, 'earth.Human');
       assert.equal(type.fields[1].type.name, 'Id');
@@ -3612,7 +3900,7 @@ suite('types', () => {
       let type = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'nothing', type: {type: 'null'}}]
+        fields: [{name: 'nothing', type: {type: 'null'}}],
       });
       assert.strictEqual(type.fields[0].type.constructor, builtins.NullType);
     });
@@ -3646,8 +3934,12 @@ suite('types', () => {
 
     test('toBuffer', () => {
       let type = Type.forSchema('int');
-      assert.throws(() => { type.toBuffer('abc'); });
-      assert.doesNotThrow(() => { type.toBuffer(123); });
+      assert.throws(() => {
+        type.toBuffer('abc');
+      });
+      assert.doesNotThrow(() => {
+        type.toBuffer(123);
+      });
     });
 
     test('toBuffer and resize', () => {
@@ -3663,8 +3955,8 @@ suite('types', () => {
         name: 'Human',
         fields: [
           {name: 'age', type: 'int'},
-          {name: 'name', type: {type: 'string'}}
-        ]
+          {name: 'name', type: {type: 'string'}},
+        ],
       };
       Type.forSchema(o, {typeHook: hook});
       assert.equal(ts.length, 1);
@@ -3690,23 +3982,21 @@ suite('types', () => {
         Type.forSchema({type: 'int'}, {typeHook: hook});
       });
 
-      function hook() { return 'int'; }
+      function hook() {
+        return 'int';
+      }
     });
 
     test('type hook for aliases', () => {
       let a1 = {
         type: 'record',
         name: 'R1',
-        fields: [
-          {name: 'r2', type: 'R2'},
-        ]
+        fields: [{name: 'r2', type: 'R2'}],
       };
       let a2 = {
         type: 'record',
         name: 'R2',
-        fields: [
-          {name: 'r1', type: 'R1'},
-        ]
+        fields: [{name: 'r1', type: 'R1'}],
       };
       let opts = {typeHook: hook, registry: {}};
       Type.forSchema(a1, opts);
@@ -3731,39 +4021,37 @@ suite('types', () => {
         type: 'record',
         name: 'Human',
         fields: [
-          {name: 'id1', type: ['string', 'null'], 'default': ''},
-          {name: 'id2', type: ['null', 'string'], 'default': null}
-        ]
+          {name: 'id1', type: ['string', 'null'], default: ''},
+          {name: 'id2', type: ['null', 'string'], default: null},
+        ],
       });
-      assert.deepEqual(
-        type.getSchema(),
-        {
-          type: 'record',
-          name: 'Human',
-          fields: [
-            {name: 'id1', type: ['string', 'null']}, // Stripped defaults.
-            {name: 'id2', type: ['null', 'string']}
-          ]
-        }
-      );
+      assert.deepEqual(type.getSchema(), {
+        type: 'record',
+        name: 'Human',
+        fields: [
+          {name: 'id1', type: ['string', 'null']}, // Stripped defaults.
+          {name: 'id2', type: ['null', 'string']},
+        ],
+      });
     });
 
     test('invalid unwrapped union default', () => {
       assert.throws(() => {
-        Type.forSchema({
-          name: 'Person',
-          type: 'record',
-          fields: [
-            {name: 'id', type: ['null', 'int'], 'default': 2}
-          ]
-        }, {wrapUnions: false});
+        Type.forSchema(
+          {
+            name: 'Person',
+            type: 'record',
+            fields: [{name: 'id', type: ['null', 'int'], default: 2}],
+          },
+          {wrapUnions: false}
+        );
       }, /invalid "null"/);
     });
 
     test('anonymous types', () => {
       let t = Type.forSchema({
         type: 'record',
-        fields: [{name: 'foo', type: 'int'}]
+        fields: [{name: 'foo', type: 'int'}],
       });
       assert.strictEqual(t.name, undefined);
       assert.strictEqual(t.branchName, 'record');
@@ -3774,13 +4062,16 @@ suite('types', () => {
     });
 
     test('auto union wrapping', () => {
-      let t = Type.forSchema({
-        type: 'record',
-        fields: [
-          {name: 'wrapped', type: ['int', 'double' ]}, // Ambiguous.
-          {name: 'unwrapped', type: ['string', 'int']} // Non-ambiguous.
-        ]
-      }, {wrapUnions: 'AUTO'});
+      let t = Type.forSchema(
+        {
+          type: 'record',
+          fields: [
+            {name: 'wrapped', type: ['int', 'double']}, // Ambiguous.
+            {name: 'unwrapped', type: ['string', 'int']}, // Non-ambiguous.
+          ],
+        },
+        {wrapUnions: 'AUTO'}
+      );
       assert(Type.isType(t.field('wrapped').type, 'union:wrapped'));
       assert(Type.isType(t.field('unwrapped').type, 'union:unwrapped'));
     });
@@ -3789,23 +4080,22 @@ suite('types', () => {
       const Dog = {
         type: 'record',
         name: 'Dog',
-        fields: [
-          { type: 'string', name: 'bark' }
-        ],
+        fields: [{type: 'string', name: 'bark'}],
       };
       const Cat = {
         type: 'record',
         name: 'Cat',
-        fields: [
-          { type: 'string', name: 'meow' }
-        ],
+        fields: [{type: 'string', name: 'meow'}],
       };
       const animalTypes = [Dog, Cat];
 
       let callsToWrapUnions = 0;
       const wrapUnions = (types) => {
         callsToWrapUnions++;
-        assert.deepEqual(types.map((t) => t.name), ['Dog', 'Cat']);
+        assert.deepEqual(
+          types.map((t) => t.name),
+          ['Dog', 'Cat']
+        );
         return (animal) => {
           const animalType = ((animal) => {
             if ('bark' in animal) {
@@ -3820,19 +4110,22 @@ suite('types', () => {
       };
 
       // Ambiguous, but we have a projection function
-      const Animal = Type.forSchema(animalTypes, { wrapUnions });
-      Animal.toBuffer({ meow: '🐈' });
+      const Animal = Type.forSchema(animalTypes, {wrapUnions});
+      Animal.toBuffer({meow: '🐈'});
       assert.equal(callsToWrapUnions, 1);
-      assert.throws(() => Animal.toBuffer({ snap: '🐊' }), /Unknown animal/);
+      assert.throws(() => Animal.toBuffer({snap: '🐊'}), /Unknown animal/);
     });
 
     test('union projection with fallback', () => {
-      let t = Type.forSchema({
-        type: 'record',
-        fields: [
-          {name: 'wrapped', type: ['int', 'double' ]}, // Ambiguous.
-        ]
-      }, {wrapUnions: () => undefined });
+      let t = Type.forSchema(
+        {
+          type: 'record',
+          fields: [
+            {name: 'wrapped', type: ['int', 'double']}, // Ambiguous.
+          ],
+        },
+        {wrapUnions: () => undefined}
+      );
       assert(Type.isType(t.field('wrapped').type, 'union:wrapped'));
     });
 
@@ -3844,28 +4137,30 @@ suite('types', () => {
         Type.forSchema('string', {wrapUnions: 123});
       }, /invalid wrap unions option/);
     });
-
   });
 
   suite('fromString', () => {
-
     test('int', () => {
       let t = Type.forSchema('int');
       assert.equal(t.fromString('2'), 2);
-      assert.throws(() => { t.fromString('"a"'); });
+      assert.throws(() => {
+        t.fromString('"a"');
+      });
     });
 
     test('string', () => {
       let t = Type.forSchema('string');
       assert.equal(t.fromString('"2"'), '2');
-      assert.throws(() => { t.fromString('a'); });
+      assert.throws(() => {
+        t.fromString('a');
+      });
     });
 
     test('coerce buffers', () => {
       let t = Type.forSchema({
         name: 'Ids',
         type: 'record',
-        fields: [{name: 'id1', type: {name: 'Id1', type: 'fixed', size: 2}}]
+        fields: [{name: 'id1', type: {name: 'Id1', type: 'fixed', size: 2}}],
       });
       let o = {id1: Buffer.from([0, 1])};
       let s = '{"id1": "\\u0000\\u0001"}';
@@ -3873,25 +4168,25 @@ suite('types', () => {
       assert.deepEqual(c, o);
       assert(c instanceof t.getRecordConstructor());
     });
-
   });
 
   suite('toString', () => {
-
     test('int', () => {
       let t = Type.forSchema('int');
       assert.equal(t.toString(2), '2');
-      assert.throws(() => { t.toString('a'); });
+      assert.throws(() => {
+        t.toString('a');
+      });
     });
-
   });
 
   suite('resolve', () => {
-
     test('non type', () => {
       let t = Type.forSchema({type: 'map', values: 'int'});
       let obj = {type: 'map', values: 'int'};
-      assert.throws(() => { t.createResolver(obj); });
+      assert.throws(() => {
+        t.createResolver(obj);
+      });
     });
 
     test('union to valid wrapped union', () => {
@@ -3899,23 +4194,27 @@ suite('types', () => {
       let t2 = Type.forSchema(['null', 'string', 'long'], {wrapUnions: true});
       let resolver = t2.createResolver(t1);
       let buf = t1.toBuffer(12);
-      assert.deepEqual(t2.fromBuffer(buf, resolver), {'long': 12});
+      assert.deepEqual(t2.fromBuffer(buf, resolver), {long: 12});
     });
 
     test('union to invalid union', () => {
       let t1 = Type.forSchema(['int', 'string']);
       let t2 = Type.forSchema(['null', 'long']);
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
     });
 
     test('wrapped union to non union', () => {
       let t1 = Type.forSchema(['int', 'long'], {wrapUnions: true});
       let t2 = Type.forSchema('long');
       let resolver = t2.createResolver(t1);
-      let buf = t1.toBuffer({'int': 12});
+      let buf = t1.toBuffer({int: 12});
       assert.equal(t2.fromBuffer(buf, resolver), 12);
       buf = Buffer.from([4, 0]);
-      assert.throws(() => { t2.fromBuffer(buf, resolver); });
+      assert.throws(() => {
+        t2.fromBuffer(buf, resolver);
+      });
     });
 
     test('union to non union', () => {
@@ -3929,49 +4228,67 @@ suite('types', () => {
     test('union to invalid non union', () => {
       let t1 = Type.forSchema(['int', 'long'], {wrapUnions: true});
       let t2 = Type.forSchema('int');
-      assert.throws(() => { t2.createResolver(t1); });
+      assert.throws(() => {
+        t2.createResolver(t1);
+      });
     });
 
     test('anonymous types', () => {
       let t1 = Type.forSchema({type: 'fixed', size: 2});
-      let t2 = Type.forSchema(
-        {type: 'fixed', size: 2, namespace: 'foo', aliases: ['Id']}
-      );
+      let t2 = Type.forSchema({
+        type: 'fixed',
+        size: 2,
+        namespace: 'foo',
+        aliases: ['Id'],
+      });
       let t3 = Type.forSchema({type: 'fixed', size: 2, name: 'foo.Id'});
-      assert.throws(() => { t1.createResolver(t3); });
-      assert.doesNotThrow(() => { t2.createResolver(t3); });
-      assert.doesNotThrow(() => { t3.createResolver(t1); });
+      assert.throws(() => {
+        t1.createResolver(t3);
+      });
+      assert.doesNotThrow(() => {
+        t2.createResolver(t3);
+      });
+      assert.doesNotThrow(() => {
+        t3.createResolver(t1);
+      });
     });
 
     test('ignore namespaces', () => {
       let t1 = Type.forSchema({type: 'fixed', name: 'foo.Two', size: 2});
-      let t2 = Type.forSchema(
-        {type: 'fixed', size: 2, name: 'bar.Deux', aliases: ['bar.Two']}
-      );
-      assert.throws(() => { t1.createResolver(t2); });
+      let t2 = Type.forSchema({
+        type: 'fixed',
+        size: 2,
+        name: 'bar.Deux',
+        aliases: ['bar.Two'],
+      });
+      assert.throws(() => {
+        t1.createResolver(t2);
+      });
       assert.doesNotThrow(() => {
         t2.createResolver(t1, {ignoreNamespaces: true});
       });
       let t3 = Type.forSchema({type: 'fixed', size: 2, name: 'Two'});
-      assert.throws(() => { t3.createResolver(t1); });
+      assert.throws(() => {
+        t3.createResolver(t1);
+      });
       assert.doesNotThrow(() => {
         t3.createResolver(t1, {ignoreNamespaces: true});
       });
     });
-
   });
 
   suite('type references', () => {
-
     test('null', () => {
-      assert.throws(() => { Type.forSchema(null); }, /did you mean/);
+      assert.throws(() => {
+        Type.forSchema(null);
+      }, /did you mean/);
     });
 
     test('existing', () => {
       let type = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'so', type: 'Person'}]
+        fields: [{name: 'so', type: 'Person'}],
       });
       assert.strictEqual(type, type.fields[0].type);
     });
@@ -3987,10 +4304,10 @@ suite('types', () => {
               type: 'record',
               name: 'Person',
               fields: [{name: 'age', type: 'int'}],
-              namespace: 'a'
-            }
-          }
-        ]
+              namespace: 'a',
+            },
+          },
+        ],
       });
       assert.equal(type.name, 'Person');
       assert.equal(type.fields[0].type.name, 'a.Person');
@@ -4004,9 +4321,9 @@ suite('types', () => {
         fields: [
           {
             name: 'gender',
-            type: {type: 'enum', name: 'Gender', symbols: ['F', 'M']}
-          }
-        ]
+            type: {type: 'enum', name: 'Gender', symbols: ['F', 'M']},
+          },
+        ],
       });
       assert.equal(type.getName(), 'Person');
       assert.equal(type.fields[0].type.getName(), 'earth.Gender');
@@ -4023,10 +4340,10 @@ suite('types', () => {
               type: {
                 type: 'record',
                 name: 'Person',
-                fields: [{name: 'age', type: 'int'}]
-              }
-            }
-          ]
+                fields: [{name: 'age', type: 'int'}],
+              },
+            },
+          ],
         });
       });
     });
@@ -4036,16 +4353,20 @@ suite('types', () => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
-          fields: [{name: 'so', type: 'Friend'}]
+          fields: [{name: 'so', type: 'Friend'}],
         });
       });
     });
 
     test('redefining primitive', () => {
-      assert.throws( // Unqualified.
-        () => { Type.forSchema({type: 'fixed', name: 'int', size: 2}); }
+      assert.throws(
+        // Unqualified.
+        () => {
+          Type.forSchema({type: 'fixed', name: 'int', size: 2});
+        }
       );
-      assert.throws( // Qualified.
+      assert.throws(
+        // Qualified.
         () => {
           Type.forSchema({type: 'fixed', name: 'int', size: 2, namespace: 'a'});
         }
@@ -4058,7 +4379,7 @@ suite('types', () => {
         name: 'Person',
         namespace: 'a',
         aliases: ['Human', 'b.Being'],
-        fields: [{name: 'age', type: 'int'}]
+        fields: [{name: 'age', type: 'int'}],
       });
       assert.deepEqual(type.aliases, ['a.Human', 'b.Being']);
     });
@@ -4082,18 +4403,16 @@ suite('types', () => {
       let t = Type.forSchema([
         {type: 'enum', symbols: ['A']},
         'int',
-        {type: 'record', fields: [{name: 'foo', type: 'string'}]}
+        {type: 'record', fields: [{name: 'foo', type: 'string'}]},
       ]);
       assert.equal(
         JSON.stringify(t.getSchema()),
         '[{"type":"enum","symbols":["A"]},"int",{"type":"record","fields":[{"name":"foo","type":"string"}]}]'
       );
     });
-
   });
 
   suite('decode', () => {
-
     test('long valid', () => {
       let t = Type.forSchema('long');
       let buf = Buffer.from([0, 128, 2, 0]);
@@ -4107,11 +4426,9 @@ suite('types', () => {
       let res = t.decode(buf, 0);
       assert.deepEqual(res, {value: undefined, offset: -1});
     });
-
   });
 
   suite('encode', () => {
-
     test('int valid', () => {
       let t = Type.forSchema('int');
       let buf = Buffer.alloc(2);
@@ -4131,19 +4448,21 @@ suite('types', () => {
     test('invalid', () => {
       let t = Type.forSchema('float');
       let buf = Buffer.alloc(2);
-      assert.throws(() => { t.encode('hi', buf, 0); });
+      assert.throws(() => {
+        t.encode('hi', buf, 0);
+      });
     });
 
     test('invalid offset', () => {
       let t = Type.forSchema('string');
       let buf = Buffer.alloc(2);
-      assert.throws(() => { t.encode('hi', buf, -1); });
+      assert.throws(() => {
+        t.encode('hi', buf, -1);
+      });
     });
-
   });
 
   suite('inspect', () => {
-
     test('type', () => {
       assert.equal(Type.forSchema('int').inspect(), '<IntType>');
       assert.equal(
@@ -4162,7 +4481,6 @@ suite('types', () => {
       let resolver = t2.createResolver(t1);
       assert.equal(resolver.inspect(), '<Resolver>');
     });
-
   });
 
   test('equals', () => {
@@ -4194,9 +4512,7 @@ suite('types', () => {
     let t1 = Type.forSchema({
       type: 'record',
       doc: 'A foo.',
-      fields: [
-        {name: 'bar', doc: 'Bar', type: 'int'}
-      ]
+      fields: [{name: 'bar', doc: 'Bar', type: 'int'}],
     });
     assert.equal(t1.doc, 'A foo.');
     assert.equal(t1.getField('bar').doc, 'Bar');
@@ -4221,11 +4537,12 @@ suite('types', () => {
   });
 
   suite('forTypes', () => {
-
     let combine = Type.forTypes;
 
     test('empty', () => {
-      assert.throws(() => { combine([]); });
+      assert.throws(() => {
+        combine([]);
+      });
     });
 
     test('numbers', () => {
@@ -4248,7 +4565,7 @@ suite('types', () => {
     test('records & maps', () => {
       let t1 = Type.forSchema({
         type: 'record',
-        fields: [{name: 'foo', type: 'int', 'default': 2}]
+        fields: [{name: 'foo', type: 'int', default: 2}],
       });
       let t2 = Type.forSchema({type: 'map', values: 'string'});
       let t3;
@@ -4268,76 +4585,70 @@ suite('types', () => {
     test('field single default', () => {
       let t1 = Type.forSchema({
         type: 'record',
-        fields: [{name: 'foo', type: 'int', 'default': 2}]
+        fields: [{name: 'foo', type: 'int', default: 2}],
       });
       let t2 = Type.forSchema({
         type: 'record',
-        fields: []
+        fields: [],
       });
       let t3 = combine([t1, t2], {strictDefaults: true});
-      assert.deepEqual(
-        t3.getSchema({exportAttrs: true}),
-        {
-          type: 'record',
-          fields: [
-            {name: 'foo', type: 'int', 'default': 2}
-          ]
-        }
-      );
+      assert.deepEqual(t3.getSchema({exportAttrs: true}), {
+        type: 'record',
+        fields: [{name: 'foo', type: 'int', default: 2}],
+      });
     });
 
     test('field multiple types default', () => {
       let t1 = Type.forSchema({
         type: 'record',
-        fields: [{name: 'foo', type: 'string'}]
+        fields: [{name: 'foo', type: 'string'}],
       });
       let t2 = Type.forSchema({
         type: 'record',
-        fields: [{name: 'foo', type: 'int', 'default': 2}]
+        fields: [{name: 'foo', type: 'int', default: 2}],
       });
       let t3 = combine([t1, t2], {strictDefaults: true});
-      assert.deepEqual(
-        t3.getSchema({exportAttrs: true}),
-        {
-          type: 'record',
-          fields: [
-            // Int should be first in the union.
-            {name: 'foo', type: ['int', 'string'], 'default': 2}
-          ]
-        }
-      );
+      assert.deepEqual(t3.getSchema({exportAttrs: true}), {
+        type: 'record',
+        fields: [
+          // Int should be first in the union.
+          {name: 'foo', type: ['int', 'string'], default: 2},
+        ],
+      });
     });
 
     test('missing fields no null default', () => {
       let t1 = Type.forSchema({
         type: 'record',
-        fields: [{name: 'foo', type: 'int'}, {name: 'bar', type: 'string'}]
+        fields: [
+          {name: 'foo', type: 'int'},
+          {name: 'bar', type: 'string'},
+        ],
       });
       let t2 = Type.forSchema({
         type: 'record',
-        fields: [{name: 'bar', type: 'string'}]
+        fields: [{name: 'bar', type: 'string'}],
       });
       let t3;
       t3 = combine([t1, t2]);
-      assert.deepEqual(
-        t3.getSchema({exportAttrs: true}),
-        {
-          type: 'record',
-          fields: [
-            // The null branch should always be first here.
-            {name: 'foo', type: ['null', 'int'], 'default': null},
-            {name: 'bar', type: 'string'}
-          ]
-        }
-      );
+      assert.deepEqual(t3.getSchema({exportAttrs: true}), {
+        type: 'record',
+        fields: [
+          // The null branch should always be first here.
+          {name: 'foo', type: ['null', 'int'], default: null},
+          {name: 'bar', type: 'string'},
+        ],
+      });
       t3 = combine([t1, t2], {strictDefaults: true});
       assertUnionsEqual(t3.getValuesType(), Type.forSchema(['int', 'string']));
     });
 
     test('logical types', () => {
       class EvenType extends LogicalType {
-        _fromValue (val) { return 2 * val; }
-        _toValue (any) {
+        _fromValue(val) {
+          return 2 * val;
+        }
+        _toValue(any) {
           if (any === (any | 0) && any % 2 === 0) {
             return any / 2;
           }
@@ -4345,8 +4656,10 @@ suite('types', () => {
       }
 
       class OddType extends LogicalType {
-        _fromValue (val) { return 2 * val + 1; }
-        _toValue (any) {
+        _fromValue(val) {
+          return 2 * val + 1;
+        }
+        _toValue(any) {
           if (any === (any | 0) && any % 2 === 1) {
             return any / 2;
           }
@@ -4358,35 +4671,43 @@ suite('types', () => {
       let t1 = Type.forSchema({type: 'int', logicalType: 'even'}, opts);
       let t2 = Type.forSchema({type: 'long', logicalType: 'odd'}, opts);
       assertUnionsEqual(combine([t1, t2]), Type.forSchema([t1, t2]));
-      assert.throws(() => { combine([t1, t1]); });
+      assert.throws(() => {
+        combine([t1, t1]);
+      });
     });
 
     test('invalid wrapped union', () => {
       let t1 = Type.forSchema(['int'], {wrapUnions: true});
       let t2 = Type.forSchema('string');
-      assert.throws(() => { combine([t1, t2]); }, /cannot combine/);
+      assert.throws(() => {
+        combine([t1, t2]);
+      }, /cannot combine/);
     });
 
     test('error while creating wrapped union', () => {
       let opts = {typeHook: hook, wrapUnions: false};
       let t1 = Type.forSchema(['int'], {wrapUnions: true});
       let t2 = Type.forSchema(['string'], {wrapUnions: true});
-      assert.throws(() => { combine([t1, t2], opts); }, /foo/);
+      assert.throws(() => {
+        combine([t1, t2], opts);
+      }, /foo/);
       assert(!opts.wrapUnions);
 
-      function hook() { throw new Error('foo'); }
+      function hook() {
+        throw new Error('foo');
+      }
     });
 
     test('inconsistent wrapped union', () => {
-      let t1 = Type.forSchema(
-        [{type: 'fixed', name: 'Id', size: 2}],
-        {wrapUnions: true}
-      );
-      let t2 = Type.forSchema(
-        [{type: 'fixed', name: 'Id', size: 3}],
-        {wrapUnions: true}
-      );
-      assert.throws(() => { combine([t1, t2]); }, /inconsistent/);
+      let t1 = Type.forSchema([{type: 'fixed', name: 'Id', size: 2}], {
+        wrapUnions: true,
+      });
+      let t2 = Type.forSchema([{type: 'fixed', name: 'Id', size: 3}], {
+        wrapUnions: true,
+      });
+      assert.throws(() => {
+        combine([t1, t2]);
+      }, /inconsistent/);
     });
 
     test('valid wrapped unions', () => {
@@ -4436,16 +4757,11 @@ suite('types', () => {
       let t2 = Type.forSchema(['null', 'long', 'string'], opts);
       let t3 = Type.forSchema(['string'], opts);
       let t4 = combine([t1, t2, t3]);
-      assert.deepEqual(
-        t4.getSchema(),
-        ['null', 'int', 'long', 'string']
-      );
+      assert.deepEqual(t4.getSchema(), ['null', 'int', 'long', 'string']);
     });
-
   });
 
   suite('forValue', () => {
-
     let infer = Type.forValue;
 
     test('numbers', () => {
@@ -4455,23 +4771,22 @@ suite('types', () => {
     });
 
     test('function', () => {
-      assert.throws(() => { infer(() => {}); });
+      assert.throws(() => {
+        infer(() => {});
+      });
     });
 
     test('record', () => {
       let t = infer({b: true, n: null, s: '', f: Buffer.alloc(0)});
-      assert.deepEqual(
-        t.getSchema(),
-        {
-          type: 'record',
-          fields: [
-            {name: 'b', type: 'boolean'},
-            {name: 'n', type: 'null'},
-            {name: 's', type: 'string'},
-            {name: 'f', type: 'bytes'}
-          ]
-        }
-      );
+      assert.deepEqual(t.getSchema(), {
+        type: 'record',
+        fields: [
+          {name: 'b', type: 'boolean'},
+          {name: 'n', type: 'null'},
+          {name: 's', type: 'string'},
+          {name: 'f', type: 'bytes'},
+        ],
+      });
     });
 
     test('empty array', () => {
@@ -4516,7 +4831,7 @@ suite('types', () => {
         if (schema.type !== 'record') {
           return;
         }
-        schema.name = 'Foo' + (i++);
+        schema.name = 'Foo' + i++;
       }
     });
 
@@ -4531,16 +4846,13 @@ suite('types', () => {
         if (schema.type !== 'record') {
           return;
         }
-        schema.name = 'Foo' + (i++);
+        schema.name = 'Foo' + i++;
       }
     });
-
   });
-
 });
 
 function testType(Type, data, invalidSchemas) {
-
   data.forEach((elem) => {
     test('roundtrip', () => {
       let type = new Type(elem.schema);
@@ -4552,10 +4864,16 @@ function testType(Type, data, invalidSchemas) {
       });
       elem.invalid.forEach((v) => {
         assert(!type.isValid(v), '' + v);
-        assert.throws(() => { type.isValid(v, {errorHook: hook}); });
-        assert.throws(() => { type.toBuffer(v); });
+        assert.throws(() => {
+          type.isValid(v, {errorHook: hook});
+        });
+        assert.throws(() => {
+          type.toBuffer(v);
+        });
 
-        function hook() { throw new Error(); }
+        function hook() {
+          throw new Error();
+        }
       });
       let n = 50;
       while (n--) {
@@ -4585,11 +4903,12 @@ function testType(Type, data, invalidSchemas) {
   if (invalidSchemas) {
     test('invalid', () => {
       invalidSchemas.forEach((schema) => {
-        assert.throws(() => { new Type(schema); });
+        assert.throws(() => {
+          new Type(schema);
+        });
       });
     });
   }
-
 }
 
 function getResolver(reader, writer) {
@@ -4611,7 +4930,9 @@ function assertUnionsEqual(t1, t2) {
   // The order of branches in combined unions is undefined, this function
   // allows a safe equality check.
   assert.equal(t1.types.length, t2.types.length);
-  let b1 = utils.toMap(t1.types, (t) => { return t.branchName; });
+  let b1 = utils.toMap(t1.types, (t) => {
+    return t.branchName;
+  });
   t2.types.forEach((t) => {
     assert(t.equals(b1[t.branchName]));
   });

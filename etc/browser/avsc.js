@@ -8,12 +8,12 @@
  */
 
 let containers = require('../../lib/containers'),
-    types = require('../../lib/types'),
-    stream = require('stream');
+  types = require('../../lib/types'),
+  stream = require('stream');
 
 /** Transform stream which lazily reads a blob's contents. */
 class BlobReader extends stream.Readable {
-  constructor (blob, opts) {
+  constructor(blob, opts) {
     super();
     opts = opts || {};
 
@@ -22,7 +22,7 @@ class BlobReader extends stream.Readable {
     this._pos = 0;
   }
 
-  _read () {
+  _read() {
     let pos = this._pos;
     if (pos >= this._blob.size) {
       this.push(null);
@@ -33,31 +33,35 @@ class BlobReader extends stream.Readable {
     let blob = this._blob.slice(pos, this._pos, this._blob.type);
     let reader = new FileReader();
     let self = this;
-    reader.addEventListener('loadend', function cb(evt) {
-      reader.removeEventListener('loadend', cb, false);
-      if (evt.error) {
-        self.emit('error', evt.error);
-      } else {
-        self.push(reader.result);
-      }
-    }, false);
+    reader.addEventListener(
+      'loadend',
+      function cb(evt) {
+        reader.removeEventListener('loadend', cb, false);
+        if (evt.error) {
+          self.emit('error', evt.error);
+        } else {
+          self.push(reader.result);
+        }
+      },
+      false
+    );
     reader.readAsArrayBuffer(blob);
   }
 }
 
 /** Transform stream which builds a blob from all data written to it. */
 class BlobWriter extends stream.Transform {
-  constructor () {
+  constructor() {
     super({readableObjectMode: true});
     this._bufs = [];
   }
 
-  _transform (buf, encoding, cb) {
+  _transform(buf, encoding, cb) {
     this._bufs.push(buf);
     cb();
   }
 
-  _flush (cb) {
+  _flush(cb) {
     this.push(new Blob(this._bufs, {type: 'application/octet-binary'}));
     cb();
   }
@@ -97,10 +101,11 @@ function createBlobEncoder(schema, opts) {
     },
     write: function (val, encoding, cb) {
       return encoder.write(val, encoding, cb);
-    }
-  }).on('finish', () => { encoder.end(); });
+    },
+  }).on('finish', () => {
+    encoder.end();
+  });
 }
-
 
 module.exports = {
   createBlobDecoder,

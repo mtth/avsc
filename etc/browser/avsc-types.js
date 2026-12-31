@@ -8,7 +8,6 @@
 
 let types = require('../../lib/types');
 
-
 module.exports = {
   Type: types.Type,
   types: types.builtins,

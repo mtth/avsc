@@ -1,14 +1,12 @@
 'use strict';
 
 let utils = require('../lib/utils'),
-    assert = require('assert'),
-    buffer = require('buffer');
+  assert = require('assert'),
+  buffer = require('buffer');
 
 let Buffer = buffer.Buffer;
 
-
 suite('utils', () => {
-
   test('capitalize', () => {
     assert.equal(utils.capitalize('abc'), 'Abc');
     assert.equal(utils.capitalize(''), '');
@@ -20,7 +18,11 @@ suite('utils', () => {
     assert(!utils.hasDuplicates([]));
     assert(!utils.hasDuplicates(['ab', 'cb']));
     assert(!utils.hasDuplicates(['toString']));
-    assert(utils.hasDuplicates(['ab', 'cb'], (s) => { return s[1]; }));
+    assert(
+      utils.hasDuplicates(['ab', 'cb'], (s) => {
+        return s[1];
+      })
+    );
   });
 
   test('single index of', () => {
@@ -35,7 +37,10 @@ suite('utils', () => {
   });
 
   test('copy own properties', () => {
-    function Obj() { this.a = 1; this.b = 2; }
+    function Obj() {
+      this.a = 1;
+      this.b = 2;
+    }
     Obj.prototype.c = 2;
     let obj1 = new Obj();
 
@@ -61,15 +66,14 @@ suite('utils', () => {
   });
 
   test('OrderedQueue', () => {
-
     let seqs = [
       [0],
-      [0,1],
-      [0,1,2],
-      [2,1,0],
-      [0,2,1,3],
-      [1,3,2,4,0],
-      [0,1,2,3]
+      [0, 1],
+      [0, 1, 2],
+      [2, 1, 0],
+      [0, 2, 1, 3],
+      [1, 3, 2, 4, 0],
+      [0, 1, 2, 3],
     ];
 
     for (let i = 0; i < seqs.length; i++) {
@@ -87,11 +91,9 @@ suite('utils', () => {
         assert.equal(j !== null && j.index, i, seq.join());
       }
     }
-
   });
 
   suite('Lcg', () => {
-
     test('seed', () => {
       let r1 = new utils.Lcg(48);
       let r2 = new utils.Lcg(48);
@@ -129,7 +131,9 @@ suite('utils', () => {
       let r = new utils.Lcg(48);
       let arr = ['a'];
       assert(r.choice(arr), 'a');
-      assert.throws(() => { r.choice([]); });
+      assert.throws(() => {
+        r.choice([]);
+      });
     });
 
     test('string', () => {
@@ -140,12 +144,22 @@ suite('utils', () => {
       s = r.nextString(5, '#!');
       assert.equal(s.length, 5);
     });
-
   });
 
   suite('Tap', () => {
-
     let Tap = utils.Tap;
+
+    test('setData reuses Uint8Arrays and wraps Buffer slices', () => {
+      const bytes = new Uint8Array([1, 2]);
+      const tap = Tap.fromBuffer(bytes);
+      assert.strictEqual(tap.arr, bytes);
+
+      const buf = Buffer.from([0, 1, 2, 3]).subarray(1, 3);
+      tap.setData(buf);
+      assert.strictEqual(tap.arr.constructor, Uint8Array);
+      buf[0] = 4;
+      assert.deepStrictEqual(tap.arr, new Uint8Array([4, 2]));
+    });
 
     test('invalid fixed lengths leave the tap invalid', () => {
       for (const len of [-1, NaN, Infinity, 1.5, '2', undefined, 3]) {
@@ -158,7 +172,6 @@ suite('utils', () => {
     });
 
     suite('int & long', () => {
-
       test('check the last byte on reads and skips', () => {
         function check(method, size, max) {
           const buf = new Uint8Array(size);
@@ -168,7 +181,9 @@ suite('utils', () => {
           assert(!tap.isValid());
           [max + 1, 0x80].forEach((last) => {
             buf[size - 1] = last;
-            assert.throws(() => { new Tap(buf)[method](); }, /encoding/);
+            assert.throws(() => {
+              new Tap(buf)[method]();
+            }, /encoding/);
           });
           buf[size - 1] = max;
           tap = new Tap(buf);
@@ -185,104 +200,128 @@ suite('utils', () => {
 
       testWriterReader({
         elems: [0, -1, 109213, -1211, -1312411211, 900719925474090],
-        reader: function () { return this.readLong(); },
-        skipper: function () { this.skipLong(); },
-        writer: function (n) { this.writeLong(n); }
+        reader: function () {
+          return this.readLong();
+        },
+        skipper: function () {
+          this.skipLong();
+        },
+        writer: function (n) {
+          this.writeLong(n);
+        },
       });
 
       test('write', () => {
-
         let tap = Tap.withCapacity(6);
         tap.writeLong(1440756011948);
         let buf = Buffer.from(['0xd8', '0xce', '0x80', '0xbc', '0xee', '0x53']);
         assert(tap.isValid());
         assert(buf.equals(tap.toBuffer()));
-
       });
 
       test('read', () => {
-
         let buf = Buffer.from(['0xd8', '0xce', '0x80', '0xbc', '0xee', '0x53']);
-        assert.equal((Tap.fromBuffer(buf)).readLong(), 1440756011948);
-
+        assert.equal(Tap.fromBuffer(buf).readLong(), 1440756011948);
       });
-
     });
 
     suite('boolean', () => {
-
       testWriterReader({
         elems: [true, false],
-        reader: function () { return this.readBoolean(); },
-        skipper: function () { this.skipBoolean(); },
-        writer: function (b) { this.writeBoolean(b); }
+        reader: function () {
+          return this.readBoolean();
+        },
+        skipper: function () {
+          this.skipBoolean();
+        },
+        writer: function (b) {
+          this.writeBoolean(b);
+        },
       });
-
     });
 
     suite('float', () => {
-
       testWriterReader({
-        elems: [1, 3,1, -5, 1e9],
-        reader: function () { return this.readFloat(); },
-        skipper: function () { this.skipFloat(); },
-        writer: function (b) { this.writeFloat(b); }
+        elems: [1, 3, 1, -5, 1e9],
+        reader: function () {
+          return this.readFloat();
+        },
+        skipper: function () {
+          this.skipFloat();
+        },
+        writer: function (b) {
+          this.writeFloat(b);
+        },
       });
-
     });
 
     suite('double', () => {
-
       testWriterReader({
-        elems: [1, 3,1, -5, 1e12],
-        reader: function () { return this.readDouble(); },
-        skipper: function () { this.skipDouble(); },
-        writer: function (b) { this.writeDouble(b); }
+        elems: [1, 3, 1, -5, 1e12],
+        reader: function () {
+          return this.readDouble();
+        },
+        skipper: function () {
+          this.skipDouble();
+        },
+        writer: function (b) {
+          this.writeDouble(b);
+        },
       });
-
     });
 
     suite('string', () => {
-
       testWriterReader({
         elems: [
           'ahierw',
           '',
           'alh hewlii! rew',
           'sérialisation',
-          'this string should be long enough that a different code path is exercised'
+          'this string should be long enough that a different code path is exercised',
         ],
-        reader: function () { return this.readString(); },
-        skipper: function () { this.skipString(); },
-        writer: function (s) { this.writeString(s); }
+        reader: function () {
+          return this.readString();
+        },
+        skipper: function () {
+          this.skipString();
+        },
+        writer: function (s) {
+          this.writeString(s);
+        },
       });
-
     });
 
     suite('bytes', () => {
-
       testWriterReader({
         elems: [Buffer.from('abc'), Buffer.alloc(0), Buffer.from([1, 5, 255])],
-        reader: function () { return this.readBytes(); },
-        skipper: function () { this.skipBytes(); },
-        writer: function (b) { this.writeBytes(b); }
+        reader: function () {
+          return this.readBytes();
+        },
+        skipper: function () {
+          this.skipBytes();
+        },
+        writer: function (b) {
+          this.writeBytes(b);
+        },
       });
-
     });
 
     suite('fixed', () => {
-
       testWriterReader({
         elems: [Buffer.from([1, 5, 255])],
-        reader: function () { return this.readFixed(3); },
-        skipper: function () { this.skipFixed(3); },
-        writer: function (b) { this.writeFixed(b, 3); }
+        reader: function () {
+          return this.readFixed(3);
+        },
+        skipper: function () {
+          this.skipFixed(3);
+        },
+        writer: function (b) {
+          this.writeFixed(b, 3);
+        },
       });
-
     });
 
     suite('pack & unpack longs', () => {
-
       test('unpack single byte', () => {
         let t = Tap.withCapacity(10);
         t.writeLong(5);
@@ -311,7 +350,8 @@ suite('utils', () => {
         dv = new DataView(
           unpacked.buffer,
           unpacked.byteOffset,
-          unpacked.byteLength);
+          unpacked.byteLength
+        );
         assert.deepEqual(dv.getInt32(0, true), l);
         t.pos = 0;
         l = -3210984;
@@ -321,7 +361,8 @@ suite('utils', () => {
         dv = new DataView(
           unpacked.buffer,
           unpacked.byteOffset,
-          unpacked.byteLength);
+          unpacked.byteLength
+        );
         assert.deepEqual(dv.getInt32(0, true), l);
       });
 
@@ -433,5 +474,4 @@ suite('utils', () => {
       });
     }
   });
-
 });

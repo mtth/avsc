@@ -19,8 +19,7 @@
  */
 
 let avro = require('../../lib'),
-    utils = require('../../lib/utils');
-
+  utils = require('../../lib/utils');
 
 let RANDOM = new utils.Lcg();
 
@@ -30,16 +29,22 @@ if (!fpath) {
   process.exit(1);
 }
 
-let type = avro.Type.forSchema(fpath, {typeHook: function (attrs) {
-  if (attrs.name) {
-    attrs.name = RANDOM.nextString(8);
-  }
-  let fields, symbols;
-  if ((fields = attrs.fields)) {
-    fields.forEach((o) => { o.name = RANDOM.nextString(8); });
-  } else if ((symbols = attrs.symbols)) {
-    symbols.forEach((s, i) => { symbols[i] = RANDOM.nextString(8); });
-  }
-}});
+let type = avro.Type.forSchema(fpath, {
+  typeHook: function (attrs) {
+    if (attrs.name) {
+      attrs.name = RANDOM.nextString(8);
+    }
+    let fields, symbols;
+    if ((fields = attrs.fields)) {
+      fields.forEach((o) => {
+        o.name = RANDOM.nextString(8);
+      });
+    } else if ((symbols = attrs.symbols)) {
+      symbols.forEach((s, i) => {
+        symbols[i] = RANDOM.nextString(8);
+      });
+    }
+  },
+});
 
 console.log(type.schema());

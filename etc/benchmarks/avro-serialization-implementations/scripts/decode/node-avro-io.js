@@ -3,20 +3,22 @@
 'use strict';
 
 let io = require('node-avro-io'),
-    avsc = require('../../../../lib'),
-    {isBufferLike} = require('../../../../lib/utils');
-
+  avsc = require('../../../../lib'),
+  {isBufferLike} = require('../../../../lib/utils');
 
 let loops = 2;
 let bufs = [];
 let reader;
 
-avsc.createFileDecoder(process.argv[2])
+avsc
+  .createFileDecoder(process.argv[2])
   .on('metadata', (type) => {
     let schema = new io.Schema.Schema(JSON.parse(type.toString()));
     reader = new io.IO.DatumReader(schema, schema);
   })
-  .on('data', (record) => { bufs.push(record.$toBuffer()); })
+  .on('data', (record) => {
+    bufs.push(record.$toBuffer());
+  })
   .on('end', () => {
     let n = 0;
     let time = process.hrtime();
@@ -27,7 +29,7 @@ avsc.createFileDecoder(process.argv[2])
     if (n <= 0) {
       throw new Error('no');
     }
-    console.log(1000 * (time[0] + time[1] * 1e-9) / (bufs.length * loops));
+    console.log((1000 * (time[0] + time[1] * 1e-9)) / (bufs.length * loops));
   });
 
 function deserialize(buffer) {
@@ -37,22 +39,20 @@ function deserialize(buffer) {
 
   let decoder = new io.IO.BinaryDecoder({
     _i: 0,
-    read: function(len) {
+    read: function (len) {
       if (this._i + len > buffer.length) {
         throw 'reading after buffer exhausted';
       }
       let i = this._i;
       this._i += len;
-      return len == 1 ?
-        buffer[i] :
-        buffer.subarray(i, this._i);
+      return len == 1 ? buffer[i] : buffer.subarray(i, this._i);
     },
-    skip: function(len) {
+    skip: function (len) {
       if (this._i + len > buffer.length) {
         throw 'reading after buffer exhausted';
       }
       this._i += len;
-    }
+    },
   });
   return reader.read(decoder);
 }

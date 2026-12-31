@@ -1,8 +1,5 @@
 {
   "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-avro-io.js": {
-    "comma-dangle": {
-      "count": 1
-    },
     "eqeqeq": {
       "count": 1
     },
@@ -42,9 +39,6 @@
     }
   },
   "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-avro-io.js": {
-    "comma-dangle": {
-      "count": 1
-    },
     "object-shorthand": {
       "count": 1
     },
@@ -78,9 +72,6 @@
     }
   },
   "etc/benchmarks/js-serialization-libraries/index.js": {
-    "comma-dangle": {
-      "count": 3
-    },
     "consistent-return": {
       "count": 1
     },
@@ -97,9 +88,6 @@
     }
   },
   "etc/browser/avsc.js": {
-    "comma-dangle": {
-      "count": 1
-    },
     "object-shorthand": {
       "count": 2
     },
@@ -108,12 +96,6 @@
     }
   },
   "etc/browser/lib/md5.js": {
-    "comma-dangle": {
-      "count": 1
-    },
-    "no-multi-spaces": {
-      "count": 20
-    },
     "prefer-const": {
       "count": 7
     }
@@ -124,9 +106,6 @@
     }
   },
   "etc/integration/src/main/js/http_client.js": {
-    "comma-dangle": {
-      "count": 1
-    },
     "prefer-const": {
       "count": 5
     }
@@ -142,20 +121,17 @@
     }
   },
   "lib/containers.js": {
-    "comma-dangle": {
-      "count": 13
-    },
     "no-else-return": {
       "count": 1
+    },
+    "object-shorthand": {
+      "count": 2
     },
     "prefer-const": {
       "count": 44
     }
   },
   "lib/files.js": {
-    "comma-dangle": {
-      "count": 2
-    },
     "curly": {
       "count": 2
     },
@@ -177,9 +153,6 @@
     }
   },
   "lib/specs.js": {
-    "comma-dangle": {
-      "count": 3
-    },
     "consistent-return": {
       "count": 4
     },
@@ -206,9 +179,6 @@
     }
   },
   "lib/types.js": {
-    "comma-dangle": {
-      "count": 17
-    },
     "consistent-return": {
       "count": 4
     },
@@ -229,9 +199,6 @@
     }
   },
   "lib/utils.js": {
-    "comma-dangle": {
-      "count": 2
-    },
     "consistent-return": {
       "count": 2
     },
@@ -249,42 +216,24 @@
     }
   },
   "test/test_containers.js": {
-    "comma-dangle": {
-      "count": 31
-    },
     "object-shorthand": {
-      "count": 1
+      "count": 2
     },
     "prefer-const": {
       "count": 161
     }
   },
   "test/test_index.js": {
-    "comma-dangle": {
-      "count": 2
-    },
     "prefer-const": {
       "count": 7
     }
   },
   "test/test_specs.js": {
-    "comma-dangle": {
-      "count": 104
-    },
-    "max-len": {
-      "count": 1
-    },
-    "no-multi-spaces": {
-      "count": 1
-    },
     "prefer-const": {
-      "count": 49
+      "count": 48
     }
   },
   "test/test_types.js": {
-    "comma-dangle": {
-      "count": 281
-    },
     "consistent-return": {
       "count": 9
     },
@@ -308,9 +257,6 @@
     }
   },
   "test/test_utils.js": {
-    "comma-dangle": {
-      "count": 9
-    },
     "object-shorthand": {
       "count": 21
     },
@@ -319,25 +265,11 @@
     }
   },
   "types/index.d.ts": {
-    "@stylistic/member-delimiter-style": {
-      "count": 6
-    },
-    "@stylistic/quotes": {
-      "count": 9
-    },
     "@typescript-eslint/no-extraneous-class": {
       "count": 1
     },
     "max-len": {
-      "count": 7
-    },
-    "no-multi-spaces": {
-      "count": 6
-    }
-  },
-  "types/test/461.ts": {
-    "@stylistic/quotes": {
-      "count": 9
+      "count": 3
     }
   }
 }

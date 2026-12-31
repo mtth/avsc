@@ -3,7 +3,7 @@
 'use strict';
 
 let avsc = require('../../../../lib'),
-    pson = require('pson');
+  pson = require('pson');
 
 let dataPath = process.argv[2];
 if (!dataPath) {
@@ -15,7 +15,8 @@ let records = [];
 let pPair = new pson.ProgressivePair([]);
 let sPair;
 
-avsc.createFileDecoder(dataPath)
+avsc
+  .createFileDecoder(dataPath)
   .on('data', (record) => {
     // Learn data upfront.
     pPair.include(record);
@@ -32,9 +33,8 @@ avsc.createFileDecoder(dataPath)
     if (n < 0) {
       throw new Error('no');
     }
-    console.log(1000 * (time[0] + time[1] * 1e-9) / (records.length * loops));
+    console.log((1000 * (time[0] + time[1] * 1e-9)) / (records.length * loops));
   });
-
 
 function loop() {
   let n = 0;

@@ -1,12 +1,14 @@
 'use strict';
 
-let containers = require('../lib/containers'),
-    types = require('../lib/types'),
-    assert = require('assert'),
-    buffer = require('buffer'),
-    stream = require('stream'),
-    zlib = require('zlib');
+const {once} = require('node:events');
+const {setTimeout: delay} = require('node:timers/promises');
 
+let containers = require('../lib/containers'),
+  types = require('../lib/types'),
+  assert = require('assert'),
+  buffer = require('buffer'),
+  stream = require('stream'),
+  zlib = require('zlib');
 
 let Buffer = buffer.Buffer;
 let BLOCK_TYPE = containers.BLOCK_TYPE;
@@ -22,94 +24,84 @@ let builtins = types.builtins;
 const DECODER = new TextDecoder();
 
 suite('containers', () => {
-
   suite('streams', () => {
-
     suite('RawEncoder', () => {
-
       let RawEncoder = streams.RawEncoder;
 
-      test('flush once', (cb) => {
+      test('flush once', async () => {
         let t = Type.forSchema('int');
         let buf;
-        let encoder = new RawEncoder(t)
-          .on('data', (chunk) => {
-            assert.strictEqual(buf, undefined);
-            buf = chunk;
-          })
-          .on('end', () => {
-            assert.deepEqual(buf, Buffer.from([2, 0, 3]));
-            cb();
-          });
+        let encoder = new RawEncoder(t).on('data', (chunk) => {
+          assert.strictEqual(buf, undefined);
+          buf = chunk;
+        });
+        const ended = once(encoder, 'end');
         encoder.write(1);
         encoder.write(0);
         encoder.end(-2);
+        await ended;
+        assert.deepEqual(buf, Buffer.from([2, 0, 3]));
       });
 
-      test('write multiple', (cb) => {
+      test('write multiple', async () => {
         let t = Type.forSchema('int');
         let bufs = [];
-        let encoder = new RawEncoder(t, {batchSize: 1})
-          .on('data', (chunk) => {
-            bufs.push(chunk);
-          })
-          .on('end', () => {
-            assert.deepEqual(bufs, [
-              Buffer.from([1]),
-              Buffer.from([2])
-            ]);
-            cb();
-          });
+        let encoder = new RawEncoder(t, {batchSize: 1}).on('data', (chunk) => {
+          bufs.push(chunk);
+        });
+        const ended = once(encoder, 'end');
         encoder.write(-1);
         encoder.end(1);
+        await ended;
+        assert.deepEqual(bufs, [Buffer.from([1]), Buffer.from([2])]);
       });
 
-      test('resize', (cb) => {
+      test('resize', async () => {
         let t = Type.forSchema({type: 'fixed', name: 'A', size: 2});
         let data = Buffer.from([48, 18]);
         let buf;
-        let encoder = new RawEncoder(t, {batchSize: 1})
-          .on('data', (chunk) => {
-            assert.strictEqual(buf, undefined);
-            buf = chunk;
-          })
-          .on('end', () => {
-            assert.deepEqual(buf, data);
-            cb();
-          });
+        let encoder = new RawEncoder(t, {batchSize: 1}).on('data', (chunk) => {
+          assert.strictEqual(buf, undefined);
+          buf = chunk;
+        });
+        const ended = once(encoder, 'end');
         encoder.write(data);
         encoder.end();
+        await ended;
+        assert.deepEqual(buf, data);
       });
 
-      test('flush when full', (cb) => {
+      test('flush when full', async () => {
         let t = Type.forSchema({type: 'fixed', name: 'A', size: 2});
         let data = Buffer.from([48, 18]);
         let chunks = [];
-        let encoder = new RawEncoder(t, {batchSize: 2})
-          .on('data', (chunk) => { chunks.push(chunk); })
-          .on('end', () => {
-            assert.deepEqual(chunks, [data, data]);
-            cb();
-          });
+        let encoder = new RawEncoder(t, {batchSize: 2}).on('data', (chunk) => {
+          chunks.push(chunk);
+        });
+        const ended = once(encoder, 'end');
         encoder.write(data);
         encoder.write(data);
         encoder.end();
+        await ended;
+        assert.deepEqual(chunks, [data, data]);
       });
 
-      test('empty', (cb) => {
+      test('empty', async () => {
         let t = Type.forSchema('int');
         let chunks = [];
-        let encoder = new RawEncoder(t, {batchSize: 2})
-          .on('data', (chunk) => { chunks.push(chunk); })
-          .on('end', () => {
-            assert.deepEqual(chunks, []);
-            cb();
-          });
+        let encoder = new RawEncoder(t, {batchSize: 2}).on('data', (chunk) => {
+          chunks.push(chunk);
+        });
+        const ended = once(encoder, 'end');
         encoder.end();
+        await ended;
+        assert.deepEqual(chunks, []);
       });
 
       test('missing writer type', () => {
-        assert.throws(() => { new RawEncoder(); });
+        assert.throws(() => {
+          new RawEncoder();
+        });
       });
 
       test('writer type from schema', () => {
@@ -117,13 +109,13 @@ suite('containers', () => {
         assert(encoder._type instanceof builtins.IntType);
       });
 
-      test('invalid object', (cb) => {
+      test('invalid object', async () => {
         let t = Type.forSchema('int');
-        let encoder = new RawEncoder(t)
-          .on('error', () => { cb(); });
+        let encoder = new RawEncoder(t);
+        const error = once(encoder, 'error');
         encoder.write('hi');
+        await error;
       });
-
     });
 
     suite('collection limits', () => {
@@ -131,96 +123,120 @@ suite('containers', () => {
       const defaultLimit = Tap.withCapacity(0).remainingItems;
       const schema = {type: 'array', items: 'int'};
 
-      setup(() => { Type.__setMaxCollectionItems(2); });
-      teardown(() => { Type.__setMaxCollectionItems(defaultLimit); });
+      beforeEach(() => {
+        Type.__setMaxCollectionItems(2);
+      });
+      afterEach(() => {
+        Type.__setMaxCollectionItems(defaultLimit);
+      });
 
-      test('raw decoder retries and subsequent values', (cb) => {
+      test('raw decoder retries and subsequent values', async () => {
         const values = [];
-        const decoder = new streams.RawDecoder(schema)
-          .on('data', (val) => { values.push(val); })
-          .on('end', () => {
-            assert.deepEqual(values, [[1, 2], [3, 4]]);
-            cb();
-          });
+        const decoder = new streams.RawDecoder(schema).on('data', (val) => {
+          values.push(val);
+        });
+        const ended = once(decoder, 'end');
         decoder.write(Buffer.from([4, 2]));
         decoder.end(Buffer.from([4, 0, 4, 6, 8, 0]));
+        await ended;
+        assert.deepEqual(values, [
+          [1, 2],
+          [3, 4],
+        ]);
       });
 
-      test('raw decoder limit error', (cb) => {
-        const decoder = new streams.RawDecoder(schema)
-          .on('error', (err) => {
-            assert(/collection item limit exceeded/.test(err.message));
-            cb();
-          });
+      test('raw decoder limit error', async () => {
+        const decoder = new streams.RawDecoder(schema);
+        const error = once(decoder, 'error');
         decoder.resume();
         decoder.end(Buffer.from([6]));
+        const [err] = await error;
+        assert(/collection item limit exceeded/.test(err.message));
       });
 
-      test('container header limit error', (cb) => {
+      test('container header limit error', async () => {
         Type.__setMaxCollectionItems(0);
-        const decoder = new streams.BlockDecoder()
-          .on('error', (err) => {
-            assert(/collection item limit exceeded/.test(err.message));
-            cb();
-          });
-        decoder.end(new Header(MAGIC_BYTES, {
-          'avro.schema': Buffer.from('"int"'),
-        }, SYNC).toBuffer());
+        const decoder = new streams.BlockDecoder();
+        const error = once(decoder, 'error');
+        decoder.end(
+          new Header(
+            MAGIC_BYTES,
+            {
+              'avro.schema': Buffer.from('"int"'),
+            },
+            SYNC
+          ).toBuffer()
+        );
+        const [err] = await error;
+        assert(/collection item limit exceeded/.test(err.message));
       });
 
-      test('raw noDecode retries and resets the limit', (cb) => {
+      test('raw noDecode retries and resets the limit', async () => {
         const buf = Buffer.from([3, 4, 2, 4, 0]);
         const values = [];
-        const decoder = new streams.RawDecoder(schema, {noDecode: true})
-          .on('data', (val) => { values.push(val); })
-          .on('end', () => {
-            assert.deepEqual(values, [buf, buf]);
-            cb();
-          });
+        const decoder = new streams.RawDecoder(schema, {noDecode: true}).on(
+          'data',
+          (val) => {
+            values.push(val);
+          }
+        );
+        const ended = once(decoder, 'end');
         decoder.write(buf.slice(0, 3));
         decoder.end(Buffer.concat([buf.slice(3), buf]));
+        await ended;
+        assert.deepEqual(values, [buf, buf]);
       });
 
-      test('raw noDecode limit error', (cb) => {
-        const decoder = new streams.RawDecoder(schema, {noDecode: true})
-          .on('error', (err) => {
-            assert(/collection item limit exceeded/.test(err.message));
-            cb();
-          });
+      test('raw noDecode limit error', async () => {
+        const decoder = new streams.RawDecoder(schema, {noDecode: true});
+        const error = once(decoder, 'error');
         decoder.resume();
         decoder.end(Buffer.from([6]));
+        const [err] = await error;
+        assert(/collection item limit exceeded/.test(err.message));
       });
 
-      test('block noDecode preserves map bytes', (cb) => {
+      test('block noDecode preserves map bytes', async () => {
         const t = Type.forSchema({type: 'map', values: 'int'});
         const encoder = new streams.BlockEncoder(t);
         const values = [];
-        encoder.pipe(new streams.BlockDecoder({noDecode: true}))
-          .on('data', (val) => { values.push(val); })
-          .on('end', () => {
-            assert.deepEqual(values, [t.toBuffer({a: 1})]);
-            cb();
+        const decoder = encoder
+          .pipe(new streams.BlockDecoder({noDecode: true}))
+          .on('data', (val) => {
+            values.push(val);
           });
+        const ended = once(decoder, 'end');
         encoder.end({a: 1});
+        await ended;
+        assert.deepEqual(values, [t.toBuffer({a: 1})]);
       });
 
-      test('block noDecode reports invalid sizes', (cb) => {
-        const decoder = new streams.BlockDecoder({noDecode: true})
-          .on('error', (err) => {
-            assert(/invalid collection block size/.test(err.message));
-            cb();
-          });
+      test('block noDecode reports invalid sizes', async () => {
+        const decoder = new streams.BlockDecoder({noDecode: true});
+        const error = once(decoder, 'error');
         decoder.resume();
-        decoder.write(new Header(MAGIC_BYTES, {
-          'avro.schema': Buffer.from(JSON.stringify(schema)),
-        }, SYNC).toBuffer());
+        decoder.write(
+          new Header(
+            MAGIC_BYTES,
+            {
+              'avro.schema': Buffer.from(JSON.stringify(schema)),
+            },
+            SYNC
+          ).toBuffer()
+        );
         decoder.end(new Block(1, Buffer.from([1, 1]), SYNC).toBuffer());
+        const [err] = await error;
+        assert(/invalid collection block size/.test(err.message));
       });
 
-      test('collection limit error fails the pending block write', (cb) => {
-        const header = new Header(MAGIC_BYTES, {
-          'avro.schema': Buffer.from(JSON.stringify(schema)),
-        }, SYNC);
+      test('collection limit error fails the pending block write', async () => {
+        const header = new Header(
+          MAGIC_BYTES,
+          {
+            'avro.schema': Buffer.from(JSON.stringify(schema)),
+          },
+          SYNC
+        );
         const t = Type.forSchema(schema);
         const chunk = Buffer.concat([
           header.toBuffer(),
@@ -228,124 +244,137 @@ suite('containers', () => {
           new Block(1, t.toBuffer([4]), SYNC).toBuffer(),
         ]);
         let writeError, endError, streamError;
-        const decoder = new streams.BlockDecoder()
-          .on('error', (err) => { streamError = err; })
-          .on('close', () => {
-            assert.match(streamError.message, /collection item limit exceeded/);
-            assert.strictEqual(writeError, streamError);
-            assert.strictEqual(endError, streamError);
-            cb();
-          });
-        decoder.write(chunk, (err) => { writeError = err; });
-        decoder.end((err) => { endError = err; });
+        const decoder = new streams.BlockDecoder().on('error', (err) => {
+          streamError = err;
+        });
+        const closed = new Promise((resolve) => {
+          decoder.once('close', resolve);
+        });
+        decoder.write(chunk, (err) => {
+          writeError = err;
+        });
+        decoder.end((err) => {
+          endError = err;
+        });
         decoder.resume();
+        await closed;
+        assert.match(streamError.message, /collection item limit exceeded/);
+        assert.strictEqual(writeError, streamError);
+        assert.strictEqual(endError, streamError);
       });
 
-      test('resolved records in the same block', (cb) => {
+      test('resolved records in the same block', async () => {
         const values = [];
         const encoder = new streams.BlockEncoder(schema);
         const decoder = new streams.BlockDecoder({
           readerSchema: {type: 'array', items: 'long'},
         });
-        encoder.pipe(decoder)
-          .on('data', (val) => { values.push(val); })
-          .on('end', () => {
-            assert.deepEqual(values, [[1, 2], [3, 4]]);
-            cb();
-          });
+        encoder.pipe(decoder).on('data', (val) => {
+          values.push(val);
+        });
+        const ended = once(decoder, 'end');
         encoder.write([1, 2]);
         encoder.end([3, 4]);
+        await ended;
+        assert.deepEqual(values, [
+          [1, 2],
+          [3, 4],
+        ]);
       });
     });
 
     suite('RawDecoder', () => {
-
       let RawDecoder = streams.RawDecoder;
 
-      test('single item', (cb) => {
+      test('single item', async () => {
         let t = Type.forSchema('int');
         let objs = [];
-        let decoder = new RawDecoder(t)
-          .on('data', (obj) => { objs.push(obj); })
-          .on('end', () => {
-            assert.deepEqual(objs, [0]);
-            cb();
-          });
+        let decoder = new RawDecoder(t).on('data', (obj) => {
+          objs.push(obj);
+        });
+        const ended = once(decoder, 'end');
         decoder.end(Buffer.from([0]));
+        await ended;
+        assert.deepEqual(objs, [0]);
       });
 
       test('no writer type', () => {
-        assert.throws(() => { new RawDecoder(); });
+        assert.throws(() => {
+          new RawDecoder();
+        });
       });
 
-      test('decoding', (cb) => {
+      test('decoding', async () => {
         let t = Type.forSchema('int');
         let objs = [];
-        let decoder = new RawDecoder(t)
-          .on('data', (obj) => { objs.push(obj); })
-          .on('end', () => {
-            assert.deepEqual(objs, [1, 2]);
-            cb();
-          });
+        let decoder = new RawDecoder(t).on('data', (obj) => {
+          objs.push(obj);
+        });
+        const ended = once(decoder, 'end');
         decoder.write(Buffer.from([2]));
         decoder.end(Buffer.from([4]));
+        await ended;
+        assert.deepEqual(objs, [1, 2]);
       });
 
-      test('no decoding', (cb) => {
+      test('no decoding', async () => {
         let t = Type.forSchema('int');
         let bufs = [Buffer.from([3]), Buffer.from([124])];
         let objs = [];
-        let decoder = new RawDecoder(t, {noDecode: true})
-          .on('data', (obj) => { objs.push(obj); })
-          .on('end', () => {
-            assert.deepEqual(objs, bufs);
-            cb();
-          });
+        let decoder = new RawDecoder(t, {noDecode: true}).on('data', (obj) => {
+          objs.push(obj);
+        });
+        const ended = once(decoder, 'end');
         decoder.write(bufs[0]);
         decoder.end(bufs[1]);
+        await ended;
+        assert.deepEqual(objs, bufs);
       });
 
-      test('write partial', (cb) => {
+      test('write partial', async () => {
         let t = Type.forSchema('bytes');
         let objs = [];
-        let decoder = new RawDecoder(t)
-          .on('data', (obj) => { objs.push(obj); })
-          .on('end', () => {
-            assert.deepEqual(objs, [Buffer.from([6])]);
-            cb();
-          });
+        let decoder = new RawDecoder(t).on('data', (obj) => {
+          objs.push(obj);
+        });
+        const ended = once(decoder, 'end');
         decoder.write(Buffer.from([2]));
         // Let the first read go through (and return null).
-        process.nextTick(() => { decoder.end(Buffer.from([6])); });
+        process.nextTick(() => {
+          decoder.end(Buffer.from([6]));
+        });
+        await ended;
+        assert.deepEqual(objs, [Buffer.from([6])]);
       });
 
-      test('read before write', (cb) => {
+      test('read before write', async () => {
         let t = Type.forSchema('int');
         let objs = [];
-        let decoder = new RawDecoder(t)
-          .on('data', (obj) => { objs.push(obj); })
-          .on('end', () => {
-            assert.deepEqual(objs, [1]);
-            cb();
-          });
-        setTimeout(() => {
-          decoder.end(Buffer.from([2]));
-        }, 50);
+        let decoder = new RawDecoder(t).on('data', (obj) => {
+          objs.push(obj);
+        });
+        const ended = once(decoder, 'end');
+        await delay(50);
+        decoder.end(Buffer.from([2]));
+        await ended;
+        assert.deepEqual(objs, [1]);
       });
-
     });
 
     suite('BlockEncoder', () => {
-
       let BlockEncoder = streams.BlockEncoder;
 
       test('invalid type', () => {
-        assert.throws(() => { new BlockEncoder(); });
+        assert.throws(() => {
+          new BlockEncoder();
+        });
       });
 
       test('invalid codec', () => {
         let t = Type.forSchema('int');
-        assert.throws(() => { new BlockEncoder(t, {codec: 'foo'}); });
+        assert.throws(() => {
+          new BlockEncoder(t, {codec: 'foo'});
+        });
       });
 
       test('invalid metadata', () => {
@@ -355,145 +384,162 @@ suite('containers', () => {
         }, /invalid metadata/);
       });
 
-      test('invalid object', (cb) => {
+      test('invalid object', async () => {
         let t = Type.forSchema('int');
-        let encoder = new BlockEncoder(t)
-          .on('error', () => { cb(); });
+        let encoder = new BlockEncoder(t);
+        const error = once(encoder, 'error');
         encoder.write('hi');
+        await error;
       });
 
-      test('empty eager header', (cb) => {
+      test('empty eager header', async () => {
         let t = Type.forSchema('int');
         let chunks = [];
-        let encoder = new BlockEncoder(t, {writeHeader: true})
-          .on('data', (chunk) => { chunks.push(chunk); })
-          .on('end', () => {
-            assert.equal(chunks.length, 1);
-            cb();
-          });
+        let encoder = new BlockEncoder(t, {writeHeader: true}).on(
+          'data',
+          (chunk) => {
+            chunks.push(chunk);
+          }
+        );
+        const ended = once(encoder, 'end');
         encoder.end();
+        await ended;
+        assert.equal(chunks.length, 1);
       });
 
-      test('empty lazy header', (cb) => {
+      test('empty lazy header', async () => {
         let t = Type.forSchema('int');
         let pushed = false;
-        let encoder = new BlockEncoder(t, {omitHeader: false})
-          .on('data', () => { pushed = true; })
-          .on('end', () => {
-            assert(!pushed);
-            cb();
-          });
+        let encoder = new BlockEncoder(t, {omitHeader: false}).on(
+          'data',
+          () => {
+            pushed = true;
+          }
+        );
+        const ended = once(encoder, 'end');
         encoder.end();
+        await ended;
+        assert(!pushed);
       });
 
-      test('empty pipe', (cb) => {
+      test('empty pipe', async () => {
         let t = Type.forSchema('int');
         let rs = new stream.Readable();
-        rs._read = function () { this.push(null); };
-        let ws = new stream.Writable().on('finish', () => { cb(); });
+        rs._read = function () {
+          this.push(null);
+        };
+        let ws = new stream.Writable();
+        const finished = once(ws, 'finish');
         rs.pipe(new BlockEncoder(t)).pipe(ws);
+        await finished;
       });
 
-      test('flush on finish', (cb) => {
+      test('flush on finish', async () => {
         let t = Type.forSchema('int');
         let chunks = [];
         let encoder = new BlockEncoder(t, {
           omitHeader: true,
-          syncMarker: SYNC
-        }).on('data', (chunk) => { chunks.push(chunk); })
-          .on('end', () => {
-            assert.deepEqual(chunks, [
-              Buffer.from([6]),
-              Buffer.from([6]),
-              Buffer.from([24, 0, 8]),
-              SYNC
-            ]);
-            cb();
-          });
+          syncMarker: SYNC,
+        }).on('data', (chunk) => {
+          chunks.push(chunk);
+        });
+        const ended = once(encoder, 'end');
         encoder.write(12);
         encoder.write(0);
         encoder.end(4);
+        await ended;
+        assert.deepEqual(chunks, [
+          Buffer.from([6]),
+          Buffer.from([6]),
+          Buffer.from([24, 0, 8]),
+          SYNC,
+        ]);
       });
 
-      test('flush on finish slow codec', (cb) => {
+      test('flush on finish slow codec', async () => {
         let t = Type.forSchema('int');
         let pushed = false;
         let encoder = new BlockEncoder(t, {
           blockSize: 1,
           codec: 'slow',
           codecs: {slow: slowCodec},
-          writeHeader: false
-        }).on('data', () => { pushed = true; })
-          .on('end', () => {
-            assert(pushed);
-            cb();
-          });
+          writeHeader: false,
+        }).on('data', () => {
+          pushed = true;
+        });
+        const ended = once(encoder, 'end');
         encoder.write(12);
         encoder.end();
+        await ended;
+        assert(pushed);
 
         function slowCodec(buf, cb) {
-          setTimeout(() => { cb(null, buf); }, 50);
+          setTimeout(() => {
+            cb(null, buf);
+          }, 50);
         }
       });
 
-      test('flush when full', (cb) => {
+      test('flush when full', async () => {
         let chunks = [];
         let encoder = new BlockEncoder(Type.forSchema('int'), {
           writeHeader: false,
           syncMarker: SYNC,
-          blockSize: 2
-        }).on('data', (chunk) => { chunks.push(chunk); })
-          .on('end', () => {
-            assert.deepEqual(
-              chunks,
-              [
-                Buffer.from([2]),
-                Buffer.from([2]),
-                Buffer.from([2]),
-                SYNC,
-
-                Buffer.from([2]),
-                Buffer.from([4]),
-                Buffer.from([128, 1]),
-                SYNC
-              ]
-            );
-            cb();
-          });
+          blockSize: 2,
+        }).on('data', (chunk) => {
+          chunks.push(chunk);
+        });
+        const ended = once(encoder, 'end');
         encoder.write(1);
         encoder.end(64);
+        await ended;
+        assert.deepEqual(chunks, [
+          Buffer.from([2]),
+          Buffer.from([2]),
+          Buffer.from([2]),
+          SYNC,
+
+          Buffer.from([2]),
+          Buffer.from([4]),
+          Buffer.from([128, 1]),
+          SYNC,
+        ]);
       });
 
-      test('resize', (cb) => {
+      test('resize', async () => {
         let t = Type.forSchema({type: 'fixed', size: 8, name: 'Eight'});
         let buf = Buffer.from('abcdefgh');
         let chunks = [];
         let encoder = new BlockEncoder(t, {
           omitHeader: true,
           syncMarker: SYNC,
-          blockSize: 4
-        }).on('data', (chunk) => { chunks.push(chunk); })
-          .on('end', () => {
-            let b1 = Buffer.from([4]);
-            let b2 = Buffer.from([32]);
-            assert.deepEqual(chunks, [b1, b2, Buffer.concat([buf, buf]), SYNC]);
-            cb();
-          });
+          blockSize: 4,
+        }).on('data', (chunk) => {
+          chunks.push(chunk);
+        });
+        const ended = once(encoder, 'end');
         encoder.write(buf);
         encoder.end(buf);
+        await ended;
+        let b1 = Buffer.from([4]);
+        let b2 = Buffer.from([32]);
+        assert.deepEqual(chunks, [b1, b2, Buffer.concat([buf, buf]), SYNC]);
       });
 
-      test('compression error', (cb) => {
+      test('compression error', async () => {
         let t = Type.forSchema('int');
         let codecs = {
-          invalid: function (data, cb) { cb(new Error('ouch')); }
+          invalid: function (data, cb) {
+            cb(new Error('ouch'));
+          },
         };
-        let encoder = new BlockEncoder(t, {codec: 'invalid', codecs})
-          .on('error', () => { cb(); });
+        let encoder = new BlockEncoder(t, {codec: 'invalid', codecs});
+        const error = once(encoder, 'error');
         encoder.end(12);
+        await error;
       });
 
-      test('write non-canonical schema', (cb) => {
+      test('write non-canonical schema', async () => {
         let obj = {type: 'fixed', size: 2, name: 'Id', doc: 'An id.'};
         let id = Buffer.from([1, 2]);
         let ids = [];
@@ -503,244 +549,269 @@ suite('containers', () => {
             let schema = JSON.parse(DECODER.decode(header.meta['avro.schema']));
             assert.deepEqual(schema, obj); // Check that doc field not stripped.
           })
-          .on('data', (id) => { ids.push(id); })
-          .on('end', () => {
-            assert.deepEqual(ids, [id]);
-            cb();
+          .on('data', (id) => {
+            ids.push(id);
           });
+        const ended = once(decoder, 'end');
         encoder.pipe(decoder);
         encoder.end(id);
+        await ended;
+        assert.deepEqual(ids, [id]);
       });
-
     });
 
     suite('BlockDecoder', () => {
-
       let BlockDecoder = streams.BlockDecoder;
 
       const emptySchema = {type: 'record', name: 'Empty', fields: []};
-      const headerBuf = new Header(MAGIC_BYTES, {
-        'avro.schema': Buffer.from(JSON.stringify(emptySchema)),
-      }, SYNC).toBuffer();
+      const headerBuf = new Header(
+        MAGIC_BYTES,
+        {
+          'avro.schema': Buffer.from(JSON.stringify(emptySchema)),
+        },
+        SYNC
+      ).toBuffer();
 
       function emptyBlock(count) {
         return new Block(count, new Uint8Array(0), SYNC).toBuffer();
       }
 
       [-1, 10000001, 2147483648, 4294967297].forEach((count) => {
-        test('invalid block count ' + count, (cb) => {
+        test('invalid block count ' + count, async () => {
           const decoder = new BlockDecoder({
-            codecs: {'null': () => { assert.fail('unexpected block'); }},
-          }).on('error', (err) => {
-            assert(/invalid block count/.test(err.message));
-            cb();
+            codecs: {
+              null: () => {
+                assert.fail('unexpected block');
+              },
+            },
           });
+          const error = once(decoder, 'error');
           decoder.end(Buffer.concat([headerBuf, emptyBlock(count)]));
+          const [err] = await error;
+          assert(/invalid block count/.test(err.message));
         });
       });
 
-      test('destroy settles a write during decompression', (cb) => {
+      test('destroy settles a write during decompression', async () => {
         const pending = [];
         const errors = [];
         const decoder = new BlockDecoder({
-          codecs: {'null': (data, done) => { pending.push(done); }},
-        }).on('close', () => {
-          assert.strictEqual(pending.length, 2);
-          pending[0](null, Buffer.alloc(0));
-          pending[1](new Error('late codec error'));
-          assert.strictEqual(errors.length, 1);
-          assert.match(errors[0].message, /destroyed/);
-          assert.strictEqual(decoder.writableLength, 0);
-          cb();
+          codecs: {
+            null: (data, done) => {
+              pending.push(done);
+            },
+          },
         });
+        const closed = once(decoder, 'close');
         const chunk = Buffer.concat([headerBuf, emptyBlock(1), emptyBlock(1)]);
-        decoder.write(chunk, (err) => { errors.push(err); });
+        decoder.write(chunk, (err) => {
+          errors.push(err);
+        });
         decoder.destroy();
+        await closed;
+        assert.strictEqual(pending.length, 2);
+        pending[0](null, Buffer.alloc(0));
+        pending[1](new Error('late codec error'));
+        assert.strictEqual(errors.length, 1);
+        assert.match(errors[0].message, /destroyed/);
+        assert.strictEqual(decoder.writableLength, 0);
       });
 
-      test('negative block length fails at EOF', (cb) => {
-        const decoder = new BlockDecoder().on('error', (err) => {
-          assert.match(err.message, /invalid block length/);
-          cb();
-        });
+      test('negative block length fails at EOF', async () => {
+        const decoder = new BlockDecoder();
+        const error = once(decoder, 'error');
         decoder.write(headerBuf);
         decoder.write(Buffer.from([2])); // One record.
         decoder.end(Buffer.from([1]), (err) => {
           assert(err); // Length -1 cannot be completed by another chunk.
         });
+        const [err] = await error;
+        assert.match(err.message, /invalid block length/);
       });
 
-      test('malformed block length reports a stream error', (cb) => {
-        const decoder = new BlockDecoder().on('error', (err) => {
-          assert(/invalid long encoding/.test(err.message));
-          cb();
-        });
+      test('malformed block length reports a stream error', async () => {
+        const decoder = new BlockDecoder();
+        const error = once(decoder, 'error');
         const length = new Uint8Array(10);
         length.fill(0x80);
         decoder.write(headerBuf);
         decoder.write(Buffer.concat([Buffer.from([2]), length.slice(0, 9)]));
         decoder.end(length.slice(9));
+        const [err] = await error;
+        assert(/invalid long encoding/.test(err.message));
       });
 
-      test('split count and queued empty blocks', (cb) => {
+      test('split count and queued empty blocks', async () => {
         let n = 0;
-        const decoder = new BlockDecoder()
-          .on('data', (val) => {
-            assert.deepEqual(val, {});
-            assert(++n <= 66);
-          })
-          .on('end', () => {
-            assert.strictEqual(n, 66);
-            cb();
-          });
+        const decoder = new BlockDecoder().on('data', (val) => {
+          assert.deepEqual(val, {});
+          assert(++n <= 66);
+        });
+        const ended = once(decoder, 'end');
         const block = emptyBlock(64);
         decoder.write(Buffer.concat([headerBuf, block.slice(0, 1)]));
-        decoder.end(Buffer.concat([
-          block.slice(1), emptyBlock(0), emptyBlock(2), emptyBlock(0),
-        ]));
+        decoder.end(
+          Buffer.concat([
+            block.slice(1),
+            emptyBlock(0),
+            emptyBlock(2),
+            emptyBlock(0),
+          ])
+        );
+        await ended;
+        assert.strictEqual(n, 66);
       });
 
       suite('block count limits', () => {
         const defaultLimit = new BlockDecoder()._maxBlockCount;
 
-        teardown(() => { streams.__setMaxBlockCount(defaultLimit); });
+        afterEach(() => {
+          streams.__setMaxBlockCount(defaultLimit);
+        });
 
         test('invalid limits', () => {
           [-1, 0, 1.5, NaN, Infinity, 4503599627370496, '1'].forEach((n) => {
-            assert.throws(() => { streams.__setMaxBlockCount(n); });
+            assert.throws(() => {
+              streams.__setMaxBlockCount(n);
+            });
           });
           assert.strictEqual(new BlockDecoder()._maxBlockCount, defaultLimit);
         });
 
-        test('reject counts above the configured limit', (cb) => {
+        test('reject counts above the configured limit', async () => {
           streams.__setMaxBlockCount(2);
-          const decoder = new BlockDecoder().on('error', (err) => {
-            assert(/invalid block count/.test(err.message));
-            cb();
-          });
+          const decoder = new BlockDecoder();
+          const error = once(decoder, 'error');
           streams.__setMaxBlockCount(3);
           decoder.end(Buffer.concat([headerBuf, emptyBlock(3)]));
+          const [err] = await error;
+          assert(/invalid block count/.test(err.message));
         });
 
-        test('reject negative counts at the maximum limit', (cb) => {
+        test('reject negative counts at the maximum limit', async () => {
           streams.__setMaxBlockCount(4503599627370495);
           const block = emptyBlock(4503599627370496);
           block[0] |= 1; // Set the sign bit before rounding can discard it.
-          const decoder = new BlockDecoder().on('error', (err) => {
-            assert(/invalid block count/.test(err.message));
-            cb();
-          });
+          const decoder = new BlockDecoder();
+          const error = once(decoder, 'error');
           decoder.end(Buffer.concat([headerBuf, block]));
+          const [err] = await error;
+          assert(/invalid block count/.test(err.message));
         });
 
-        test('split zero-byte records at the configured limit', (cb) => {
+        test('split zero-byte records at the configured limit', async () => {
           streams.__setMaxBlockCount(2);
           const counts = [];
           let n = 0;
           const encoder = new streams.BlockEncoder(emptySchema);
-          encoder.pipe(new BlockDecoder())
-            .on('block', (info) => { counts.push(info.valueCount); })
-            .on('data', () => { assert(++n <= 3); })
-            .on('end', () => {
-              assert.deepEqual(counts, [2, 1]);
-              assert.strictEqual(n, 3);
-              cb();
+          const decoder = encoder
+            .pipe(new BlockDecoder())
+            .on('block', (info) => {
+              counts.push(info.valueCount);
+            })
+            .on('data', () => {
+              assert(++n <= 3);
             });
+          const ended = once(decoder, 'end');
           streams.__setMaxBlockCount(1);
           encoder.write({});
           encoder.write({});
           encoder.end({});
+          await ended;
+          assert.deepEqual(counts, [2, 1]);
+          assert.strictEqual(n, 3);
         });
       });
 
-      test('malformed header fails the write without retrying', (cb) => {
+      test('malformed header fails the write without retrying', async () => {
         const decoder = new BlockDecoder();
         let writeError;
-        decoder.once('error', (err) => {
-          assert.match(err.message, /invalid long encoding/);
-          assert.strictEqual(err, writeError);
-          cb();
-        });
-        decoder.write(Buffer.concat([MAGIC_BYTES, Buffer.alloc(10, 0x80)]),
-          (err) => { writeError = err; });
+        const error = once(decoder, 'error');
+        decoder.write(
+          Buffer.concat([MAGIC_BYTES, Buffer.alloc(10, 0x80)]),
+          (err) => {
+            writeError = err;
+          }
+        );
         decoder.end(headerBuf);
+        const [err] = await error;
+        assert.match(err.message, /invalid long encoding/);
+        assert.strictEqual(err, writeError);
       });
 
-      test('invalid magic bytes', (cb) => {
-        let decoder = new BlockDecoder()
-          .on('data', () => {})
-          .on('error', () => { cb(); });
+      test('invalid magic bytes', async () => {
+        let decoder = new BlockDecoder().on('data', () => {});
+        const error = once(decoder, 'error');
         decoder.write(Buffer.from([0, 3, 2]));
         decoder.write(Buffer.from([1]));
+        await error;
       });
 
-      test('invalid sync marker', (cb) => {
-        let decoder = new BlockDecoder()
-          .on('data', () => {})
-          .on('error', () => { cb(); });
+      test('invalid sync marker', async () => {
+        let decoder = new BlockDecoder().on('data', () => {});
+        const error = once(decoder, 'error');
         let header = new Header(
           MAGIC_BYTES,
           {
             'avro.schema': Buffer.from('"int"'),
-            'avro.codec': Buffer.from('null')
+            'avro.codec': Buffer.from('null'),
           },
           SYNC
         );
         decoder.write(header.toBuffer());
         decoder.write(Buffer.from([0, 0])); // Empty block.
         decoder.end(Buffer.from('alongerstringthansixteenbytes'));
+        await error;
       });
 
-      test('missing codec', (cb) => {
-        let decoder = new BlockDecoder()
-          .on('data', () => {})
-          .on('end', () => { cb(); });
+      test('missing codec', async () => {
+        let decoder = new BlockDecoder().on('data', () => {});
+        const ended = once(decoder, 'end');
         let header = new Header(
           MAGIC_BYTES,
           {'avro.schema': Buffer.from('"int"')},
           SYNC
         );
         decoder.end(header.toBuffer());
+        await ended;
       });
 
-      test('unknown codec', (cb) => {
-        let decoder = new BlockDecoder()
-          .on('data', () => {})
-          .on('error', () => { cb(); });
+      test('unknown codec', async () => {
+        let decoder = new BlockDecoder().on('data', () => {});
+        const error = once(decoder, 'error');
         let header = new Header(
           MAGIC_BYTES,
           {
             'avro.schema': Buffer.from('"int"'),
-            'avro.codec': Buffer.from('"foo"')
+            'avro.codec': Buffer.from('"foo"'),
           },
           SYNC
         );
         decoder.end(header.toBuffer());
+        await error;
       });
 
-      test('invalid schema', (cb) => {
-        let decoder = new BlockDecoder()
-          .on('data', () => {})
-          .on('error', () => { cb(); });
+      test('invalid schema', async () => {
+        let decoder = new BlockDecoder().on('data', () => {});
+        const error = once(decoder, 'error');
         let header = new Header(
           MAGIC_BYTES,
           {
             'avro.schema': Buffer.from('"int2"'),
-            'avro.codec': Buffer.from('null')
+            'avro.codec': Buffer.from('null'),
           },
           SYNC
         );
         decoder.end(header.toBuffer());
+        await error;
       });
 
-      test('short header', (cb) => {
+      test('short header', async () => {
         let vals = [];
-        let decoder = new BlockDecoder()
-          .on('data', (val) => { vals.push(val); })
-          .on('end', () => {
-            assert.deepEqual(vals, [2]);
-            cb();
-          });
+        let decoder = new BlockDecoder().on('data', (val) => {
+          vals.push(val);
+        });
+        const ended = once(decoder, 'end');
         let buf = new Header(
           MAGIC_BYTES,
           {'avro.schema': Buffer.from('"int"')},
@@ -751,78 +822,84 @@ suite('containers', () => {
         decoder.write(Buffer.from([2, 2, 4]));
         decoder.write(SYNC);
         decoder.end();
+        await ended;
+        assert.deepEqual(vals, [2]);
       });
 
-      test('corrupt data', (cb) => {
+      test('corrupt data', async () => {
         let type = Type.forSchema('string');
-        let decoder = new BlockDecoder()
-          .on('data', () => {})
-          .on('error', () => { cb(); });
+        let decoder = new BlockDecoder().on('data', () => {});
+        const error = once(decoder, 'error');
         let header = new Header(
           MAGIC_BYTES,
           {
             'avro.schema': Buffer.from('"string"'),
-            'avro.codec': Buffer.from('null')
+            'avro.codec': Buffer.from('null'),
           },
           SYNC
         );
         decoder.write(header.toBuffer());
-        decoder.end(new Block(
-          5,
-          Buffer.concat([
-            type.toBuffer('hi'),
-            Buffer.from([77]) // Corrupt (negative length).
-          ]),
-          SYNC
-        ).toBuffer());
+        decoder.end(
+          new Block(
+            5,
+            Buffer.concat([
+              type.toBuffer('hi'),
+              Buffer.from([77]), // Corrupt (negative length).
+            ]),
+            SYNC
+          ).toBuffer()
+        );
+        await error;
       });
-
     });
-
   });
 
   suite('encode & decode', () => {
-
-    test('uncompressed int', (cb) => {
+    test('uncompressed int', async () => {
       let t = Type.forSchema('int');
       let objs = [];
       let encoderInfos = [];
       let decoderInfos = [];
-      let encoder = new streams.BlockEncoder(t)
-        .on('block', (info) => { encoderInfos.push(info); });
+      let encoder = new streams.BlockEncoder(t).on('block', (info) => {
+        encoderInfos.push(info);
+      });
       let decoder = new streams.BlockDecoder()
-        .on('block', (info) => { decoderInfos.push(info); })
-        .on('data', (obj) => { objs.push(obj); })
-        .on('end', () => {
-          assert.deepEqual(objs, [12, 23, 48]);
-          let infos = [
-            {valueCount: 3, rawDataLength: 3, compressedDataLength: 3}
-          ];
-          assert.deepEqual(encoderInfos, infos);
-          assert.deepEqual(decoderInfos, infos);
-          cb();
+        .on('block', (info) => {
+          decoderInfos.push(info);
+        })
+        .on('data', (obj) => {
+          objs.push(obj);
         });
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.write(12);
       encoder.write(23);
       encoder.end(48);
+      await ended;
+      assert.deepEqual(objs, [12, 23, 48]);
+      let infos = [{valueCount: 3, rawDataLength: 3, compressedDataLength: 3}];
+      assert.deepEqual(encoderInfos, infos);
+      assert.deepEqual(decoderInfos, infos);
     });
 
-    test('uncompressed int non decoded', (cb) => {
+    test('uncompressed int non decoded', async () => {
       let t = Type.forSchema('int');
       let objs = [];
       let encoder = new streams.BlockEncoder(t);
-      let decoder = new streams.BlockDecoder({noDecode: true})
-        .on('data', (obj) => { objs.push(obj); })
-        .on('end', () => {
-          assert.deepEqual(objs, [Buffer.from([96])]);
-          cb();
-        });
+      let decoder = new streams.BlockDecoder({noDecode: true}).on(
+        'data',
+        (obj) => {
+          objs.push(obj);
+        }
+      );
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.end(48);
+      await ended;
+      assert.deepEqual(objs, [Buffer.from([96])]);
     });
 
-    test('uncompressed int after delay', (cb) => {
+    test('uncompressed int after delay', async () => {
       let t = Type.forSchema('int');
       let objs = [];
       let encoder = new streams.BlockEncoder(t);
@@ -832,90 +909,89 @@ suite('containers', () => {
       encoder.write(23);
       encoder.end(48);
 
-      setTimeout(() => {
-        decoder
-          .on('data', (obj) => { objs.push(obj); })
-          .on('end', () => {
-            assert.deepEqual(objs, [12, 23, 48]);
-            cb();
-          });
-      }, 100);
+      await delay(100);
+      decoder.on('data', (obj) => {
+        objs.push(obj);
+      });
+      await once(decoder, 'end');
+      assert.deepEqual(objs, [12, 23, 48]);
     });
 
-    test('uncompressed empty record', (cb) => {
+    test('uncompressed empty record', async () => {
       let t = Type.forSchema({type: 'record', name: 'A', fields: []});
       let objs = [];
       let encoder = new streams.BlockEncoder(t);
-      let decoder = new streams.BlockDecoder()
-        .on('data', (obj) => { objs.push(obj); })
-        .on('end', () => {
-          assert.deepEqual(objs, [{}, {}]);
-          cb();
-        });
+      let decoder = new streams.BlockDecoder().on('data', (obj) => {
+        objs.push(obj);
+      });
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.write({});
       encoder.end({});
+      await ended;
+      assert.deepEqual(objs, [{}, {}]);
     });
 
-    test('deflated records', (cb) => {
+    test('deflated records', async () => {
       let t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
           {name: 'name', type: 'string'},
-          {name: 'age', type: 'int'}
-        ]
+          {name: 'age', type: 'int'},
+        ],
       });
       let Person = t.getRecordConstructor();
-      let p1 = [
-        new Person('Ann', 23),
-        new Person('Bob', 25)
-      ];
+      let p1 = [new Person('Ann', 23), new Person('Bob', 25)];
       let p2 = [];
       let encoder = new streams.BlockEncoder(t, {
         codec: 'deflate',
-        codecs: {'deflate': zlib.deflateRaw},
+        codecs: {deflate: zlib.deflateRaw},
       });
       let decoder = new streams.BlockDecoder({
-        codecs: {'deflate': zlib.inflateRaw},
-      }).on('data', (obj) => { p2.push(obj); })
-        .on('end', () => {
-          assert.deepEqual(p2, p1);
-          cb();
-        });
+        codecs: {deflate: zlib.inflateRaw},
+      }).on('data', (obj) => {
+        p2.push(obj);
+      });
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       for (let i = 0, l = p1.length; i < l; i++) {
         encoder.write(p1[i]);
       }
       encoder.end();
+      await ended;
+      assert.deepEqual(p2, p1);
     });
 
-    test('decompression error', (cb) => {
+    test('decompression error', async () => {
       let t = Type.forSchema('int');
       let codecs = {
-        'null': function (data, cb) { cb(new Error('ouch')); }
+        null: function (data, cb) {
+          cb(new Error('ouch'));
+        },
       };
       let encoder = new streams.BlockEncoder(t, {codec: 'null'});
-      let decoder = new streams.BlockDecoder({codecs})
-        .on('error', () => { cb(); });
+      let decoder = new streams.BlockDecoder({codecs});
+      const error = once(decoder, 'error');
       encoder.pipe(decoder);
       encoder.end(1);
+      await error;
     });
 
-    test('decompression late read', (cb) => {
+    test('decompression late read', async () => {
       let chunks = [];
       let encoder = new streams.BlockEncoder(Type.forSchema('int'));
       let decoder = new streams.BlockDecoder();
       encoder.pipe(decoder);
       encoder.end(1);
-      decoder.on('data', (chunk) => { chunks.push(chunk); })
-        .on('end', () => {
-          assert.deepEqual(chunks, [1]);
-          cb();
-        });
+      decoder.on('data', (chunk) => {
+        chunks.push(chunk);
+      });
+      await once(decoder, 'end');
+      assert.deepEqual(chunks, [1]);
     });
 
-    test('parse hook', (cb) => {
+    test('parse hook', async () => {
       let t1 = Type.forSchema({type: 'map', values: 'int'});
       let t2 = Type.forSchema({
         type: 'array',
@@ -924,26 +1000,17 @@ suite('containers', () => {
           type: 'record',
           fields: [
             {name: 'name', type: 'string'},
-            {name: 'age', type: 'int'}
-          ]
-        }
+            {name: 'age', type: 'int'},
+          ],
+        },
       });
       let Person = t2.getItemsType().getRecordConstructor();
       let persons = [];
       let encoder = new streams.BlockEncoder(t1);
-      let decoder = new streams.BlockDecoder({parseHook})
-        .on('data', (val) => { persons.push(val); })
-        .on('end', () => {
-          assert.deepEqual(
-            persons,
-            [
-              [],
-              [new Person('Ann', 23), new Person('Bob', 25)],
-              [new Person('Celia', 48)]
-            ]
-          );
-          cb();
-        });
+      let decoder = new streams.BlockDecoder({parseHook}).on('data', (val) => {
+        persons.push(val);
+      });
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.write({});
       encoder.write({Ann: 23, Bob: 25});
@@ -954,15 +1021,19 @@ suite('containers', () => {
         assert.deepEqual(schema, t1.getSchema());
         return t2;
       }
+      await ended;
+      assert.deepEqual(persons, [
+        [],
+        [new Person('Ann', 23), new Person('Bob', 25)],
+        [new Person('Celia', 48)],
+      ]);
     });
 
-    test('reader type', (cb) => {
+    test('reader type', async () => {
       let t1 = Type.forSchema({
         name: 'Person',
         type: 'record',
-        fields: [
-          {name: 'name', type: 'string'},
-        ]
+        fields: [{name: 'name', type: 'string'}],
       });
       let t2 = Type.forSchema({
         name: 'Person',
@@ -970,41 +1041,39 @@ suite('containers', () => {
         fields: [
           {name: 'name', type: 'string'},
           {name: 'fullName', aliases: ['name'], type: ['null', 'string']},
-          {name: 'age', type: ['null', 'int'], 'default': null}
-        ]
+          {name: 'age', type: ['null', 'int'], default: null},
+        ],
       });
       let persons = [];
       let encoder = new streams.BlockEncoder(t1);
-      let decoder = new streams.BlockDecoder({readerSchema: t2})
-        .on('data', (val) => { persons.push(val); })
-        .on('end', () => {
-          assert.deepEqual(
-            persons,
-            [
-              {name: 'Ann', fullName: 'Ann', age: null},
-              {name: 'Jane', fullName: 'Jane', age: null}
-            ]
-          );
-          cb();
-        });
+      let decoder = new streams.BlockDecoder({readerSchema: t2}).on(
+        'data',
+        (val) => {
+          persons.push(val);
+        }
+      );
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.write({name: 'Ann'});
       encoder.write({name: 'Jane'});
       encoder.end();
+      await ended;
+      assert.deepEqual(persons, [
+        {name: 'Ann', fullName: 'Ann', age: null},
+        {name: 'Jane', fullName: 'Jane', age: null},
+      ]);
     });
 
-    test('ignore serialization error', (cb) => {
+    test('ignore serialization error', async () => {
       let data = [];
       let numErrs = 0;
-      let encoder = new streams.BlockEncoder('int')
-        .on('error', () => { numErrs++; });
-      let decoder = new streams.BlockDecoder()
-        .on('data', (val) => { data.push(val); })
-        .on('end', () => {
-          assert.equal(numErrs, 2);
-          assert.deepEqual(data, [1, 2, 3]);
-          cb();
-        });
+      let encoder = new streams.BlockEncoder('int').on('error', () => {
+        numErrs++;
+      });
+      let decoder = new streams.BlockDecoder().on('data', (val) => {
+        data.push(val);
+      });
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.write(1);
       encoder.write('foo');
@@ -1012,30 +1081,35 @@ suite('containers', () => {
       encoder.write(3);
       encoder.write(4.5);
       encoder.end();
+      await ended;
+      assert.equal(numErrs, 2);
+      assert.deepEqual(data, [1, 2, 3]);
     });
 
-    test('custom type error handler', (cb) => {
+    test('custom type error handler', async () => {
       let okVals = [];
       let badVals = [];
       let encoder = new streams.BlockEncoder('int')
         .removeAllListeners('typeError')
-        .on('typeError', (err, val) => { badVals.push(val); });
-      let decoder = new streams.BlockDecoder()
-        .on('data', (val) => { okVals.push(val); })
-        .on('end', () => {
-          assert.deepEqual(okVals, [1, 2]);
-          assert.deepEqual(badVals, ['foo', 5.4]);
-          cb();
+        .on('typeError', (err, val) => {
+          badVals.push(val);
         });
+      let decoder = new streams.BlockDecoder().on('data', (val) => {
+        okVals.push(val);
+      });
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.write('foo');
       encoder.write(1);
       encoder.write(2);
       encoder.write(5.4);
       encoder.end();
+      await ended;
+      assert.deepEqual(okVals, [1, 2]);
+      assert.deepEqual(badVals, ['foo', 5.4]);
     });
 
-    test('metadata', (cb) => {
+    test('metadata', async () => {
       let t = Type.forSchema('string');
       let buf = t.toBuffer('hello');
       let sawBuf = false;
@@ -1046,45 +1120,58 @@ suite('containers', () => {
           assert.deepEqual(header.meta.foo, buf);
           sawBuf = true;
         })
-        .on('data', (obj) => { objs.push(obj); })
-        .on('end', () => {
-          assert.deepEqual(objs, ['hi']);
-          assert(sawBuf);
-          cb();
+        .on('data', (obj) => {
+          objs.push(obj);
         });
+      const ended = once(decoder, 'end');
       encoder.pipe(decoder);
       encoder.end('hi');
+      await ended;
+      assert.deepEqual(objs, ['hi']);
+      assert(sawBuf);
     });
 
-    test('empty block', (cb) => {
+    test('empty block', async () => {
       let t = Type.forSchema('int');
       let vals = [];
-      let decoder = new streams.BlockDecoder()
-        .on('data', (val) => { vals.push(val); })
-        .on('end', () => {
-          assert.deepEqual(vals, [1, 2]);
-          cb();
-        });
-      decoder.write(HEADER_TYPE.toBuffer({
-        magic: MAGIC_BYTES,
-        meta: {
-          'avro.schema': Buffer.from('"int"'),
-          'avro.codec': Buffer.from('null')
-        },
-        sync: SYNC
-      }));
-      decoder.write(BLOCK_TYPE.toBuffer({
-        count: 1, data: t.toBuffer(1), sync: SYNC
-      }));
-      decoder.write(BLOCK_TYPE.toBuffer({
-        count: 0, data: Buffer.from([]), sync: SYNC
-      }));
-      decoder.write(BLOCK_TYPE.toBuffer({
-        count: 1, data: t.toBuffer(2), sync: SYNC
-      }));
+      let decoder = new streams.BlockDecoder().on('data', (val) => {
+        vals.push(val);
+      });
+      const ended = once(decoder, 'end');
+      decoder.write(
+        HEADER_TYPE.toBuffer({
+          magic: MAGIC_BYTES,
+          meta: {
+            'avro.schema': Buffer.from('"int"'),
+            'avro.codec': Buffer.from('null'),
+          },
+          sync: SYNC,
+        })
+      );
+      decoder.write(
+        BLOCK_TYPE.toBuffer({
+          count: 1,
+          data: t.toBuffer(1),
+          sync: SYNC,
+        })
+      );
+      decoder.write(
+        BLOCK_TYPE.toBuffer({
+          count: 0,
+          data: Buffer.from([]),
+          sync: SYNC,
+        })
+      );
+      decoder.write(
+        BLOCK_TYPE.toBuffer({
+          count: 1,
+          data: t.toBuffer(2),
+          sync: SYNC,
+        })
+      );
       decoder.end();
+      await ended;
+      assert.deepEqual(vals, [1, 2]);
     });
-
   });
-
 });
