@@ -145,9 +145,6 @@
     "comma-dangle": {
       "count": 13
     },
-    "consistent-return": {
-      "count": 3
-    },
     "no-else-return": {
       "count": 1
     },

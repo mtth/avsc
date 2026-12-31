@@ -515,6 +515,18 @@ suite('containers', () => {
         });
       });
 
+      test('negative block length fails at EOF', (cb) => {
+        const decoder = new BlockDecoder().on('error', (err) => {
+          assert.match(err.message, /invalid block length/);
+          cb();
+        });
+        decoder.write(headerBuf);
+        decoder.write(Buffer.from([2])); // One record.
+        decoder.end(Buffer.from([1]), (err) => {
+          assert(err); // Length -1 cannot be completed by another chunk.
+        });
+      });
+
       test('malformed block length reports a stream error', (cb) => {
         const decoder = new BlockDecoder().on('error', (err) => {
           assert(/invalid long encoding/.test(err.message));
@@ -596,6 +608,19 @@ suite('containers', () => {
           encoder.write({});
           encoder.end({});
         });
+      });
+
+      test('malformed header fails the write without retrying', (cb) => {
+        const decoder = new BlockDecoder();
+        let writeError;
+        decoder.once('error', (err) => {
+          assert.match(err.message, /invalid long encoding/);
+          assert.strictEqual(err, writeError);
+          cb();
+        });
+        decoder.write(Buffer.concat([MAGIC_BYTES, Buffer.alloc(10, 0x80)]),
+          (err) => { writeError = err; });
+        decoder.end(headerBuf);
       });
 
       test('invalid magic bytes', (cb) => {
