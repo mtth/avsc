@@ -747,6 +747,60 @@ suite('containers', () => {
         await error;
       });
 
+      [
+        ['empty input', null],
+        ['short magic bytes', Buffer.from('Obj')],
+        ['magic bytes only', Buffer.from([79, 98, 106, 1])],
+        ['truncated header', headerBuf.subarray(0, headerBuf.length - 1)],
+      ].forEach(([name, chunk]) => {
+        test(`invalid header on EOF (${name})`, async () => {
+          const decoder = new BlockDecoder();
+          let endError;
+          let gotEnd = false;
+          const error = once(decoder, 'error');
+          decoder.on('end', () => {
+            gotEnd = true;
+          });
+          if (chunk) {
+            decoder.end(chunk, (err) => {
+              endError = err;
+            });
+          } else {
+            decoder.end((err) => {
+              endError = err;
+            });
+          }
+          const [err] = await error;
+          assert.match(err.message, /invalid header/);
+          assert.strictEqual(endError, err);
+          assert.strictEqual(gotEnd, false);
+        });
+      });
+
+      test('valid header with no blocks ends cleanly', async () => {
+        const vals = [];
+        const decoder = new BlockDecoder().on('data', (val) => {
+          vals.push(val);
+        });
+        const ended = once(decoder, 'end');
+        decoder.end(headerBuf);
+        await ended;
+        assert.deepEqual(vals, []);
+      });
+
+      test('destroy before header completes does not emit invalid header', async () => {
+        const decoder = new BlockDecoder();
+        const errors = [];
+        decoder.on('error', (err) => {
+          errors.push(err);
+        });
+        const closed = once(decoder, 'close');
+        decoder.write(headerBuf.subarray(0, 3));
+        decoder.destroy();
+        await closed;
+        assert.deepEqual(errors, []);
+      });
+
       test('invalid sync marker', async () => {
         let decoder = new BlockDecoder().on('data', () => {});
         const error = once(decoder, 'error');

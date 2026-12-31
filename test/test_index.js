@@ -28,6 +28,17 @@ suite('index', () => {
     assert.equal(n, 10);
   });
 
+  test('createFileDecoder rejects truncated header', async () => {
+    const fpath = tmp.fileSync().name;
+    require('fs').writeFileSync(fpath, Buffer.from([79, 98, 106, 1]));
+    const decoder = index.createFileDecoder(fpath);
+    await assert.rejects(async () => {
+      for await (const obj of decoder) {
+        assert.fail(`unexpected record: ${obj}`);
+      }
+    }, /invalid header/);
+  });
+
   test('createFileEncoder', async () => {
     let type = types.Type.forSchema({
       type: 'record',
