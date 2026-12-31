@@ -57,6 +57,12 @@ const avro = require('avsc');
   const val = type.fromBuffer(buf); // = {kind: 'CAT', name: 'Albert'}
   ```
 
+  By default, decoders allow up to 10 million array elements and map entries
+  per value, including skipped items. When skipping a block by byte size,
+  only the declared count contributes to the limit.
+  Call `avro.Type.__setMaxCollectionItems(n)` at startup to change this limit
+  for all decoders.
+
 + Infer a value's schema and encode similar values:
 
   ```javascript
@@ -82,6 +88,13 @@ const avro = require('avsc');
     .on('metadata', function (type) { /* `type` is the writer's type. */ })
     .on('data', function (val) { /* Do something with the decoded value. */ });
   ```
+
+  By default, container blocks can hold up to 10 million records, including
+  records that take zero bytes. `BlockEncoder` starts a new block at the limit.
+  `BlockDecoder` rejects negative counts and counts above the limit.
+  Call `avro.streams.__setMaxBlockCount(n)` at startup to change the limit for
+  new encoders and decoders. The limit must be an integer from 1 through
+  `2^52 - 1` and is independent of the collection item limit.
 
 
 ## Development

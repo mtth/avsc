@@ -147,7 +147,41 @@ suite('utils', () => {
 
     let Tap = utils.Tap;
 
+    test('invalid fixed lengths leave the tap invalid', () => {
+      for (const len of [-1, NaN, Infinity, 1.5, '2', undefined, 3]) {
+        const tap = Tap.withCapacity(2);
+        assert.strictEqual(tap.readFixed(len), undefined);
+        assert(!tap.isValid());
+        tap.setData(new Uint8Array([1, 2]));
+        assert.deepEqual(tap.readFixed(2), new Uint8Array([1, 2]));
+      }
+    });
+
     suite('int & long', () => {
+
+      test('check the last byte on reads and skips', () => {
+        function check(method, size, max) {
+          const buf = new Uint8Array(size);
+          buf.fill(0x80);
+          let tap = new Tap(buf.slice(0, -1));
+          tap[method]();
+          assert(!tap.isValid());
+          [max + 1, 0x80].forEach((last) => {
+            buf[size - 1] = last;
+            assert.throws(() => { new Tap(buf)[method](); }, /encoding/);
+          });
+          buf[size - 1] = max;
+          tap = new Tap(buf);
+          tap[method]();
+          assert.strictEqual(tap.pos, size);
+        }
+        ['readInt', 'skipInt'].forEach((method) => {
+          check(method, 5, 15);
+        });
+        ['readLong', 'skipLong', 'unpackLongBytes'].forEach((method) => {
+          check(method, 10, 1);
+        });
+      });
 
       testWriterReader({
         elems: [0, -1, 109213, -1211, -1312411211, 900719925474090],
@@ -337,6 +371,8 @@ suite('utils', () => {
       });
 
       test('roundtrip bytes', () => {
+        roundtrip(Buffer.from('0000000000000080', 'hex'));
+        roundtrip(Buffer.from('ffffffffffffff7f', 'hex'));
         roundtrip(Buffer.from([0, 0, 0, 0, 0, 0, 0, 0]));
         roundtrip(Buffer.from('9007199254740995', 'hex'));
 

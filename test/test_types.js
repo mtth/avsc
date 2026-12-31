@@ -53,12 +53,19 @@ suite('types', () => {
 
     let data = [
       {
-        valid: [1, -3, 12314, 0, 1e9],
+        valid: [1, -3, 12314, 0, 1e9, -2147483648, 2147483647],
         invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213]
       }
     ];
 
     testType(builtins.IntType, data);
+
+    test('reject oversized integers when reading and comparing', () => {
+      const type = Type.forSchema('int');
+      const buf = new Uint8Array([128, 128, 128, 128, 16]);
+      assert.throws(() => type.fromBuffer(buf), /invalid int encoding/);
+      assert.throws(() => type.compareBuffers(buf, buf), /invalid int encoding/);
+    });
 
     test('toBuffer int', () => {
 
@@ -150,6 +157,33 @@ suite('types', () => {
       let f = t2.fromBuffer(buf, t2.createResolver(t1));
       assert(Math.abs(f - n) / n < 1e-7);
       assert(t2.isValid(f));
+    });
+
+    test('resolve a large negative long to an exact double', () => {
+      const reader = Type.forSchema('double');
+      const resolver = reader.createResolver(Type.forSchema('long'));
+      const buf = Buffer.from('8380808080808020', 'hex');
+      assert.strictEqual(reader.fromBuffer(buf, resolver), -(2 ** 53 + 2));
+    });
+
+    test('large signed longs retain the zigzag sign bit', () => {
+      const tap = Tap.withCapacity(10);
+      const buf = Buffer.from('8180808080808010', 'hex');
+      assert.strictEqual(new Tap(buf).readLong(), -4503599627370497);
+      tap.writeLong(-4503599627370497);
+      assert.deepEqual(tap.toBuffer(), buf);
+      [-9007199254740990, 9007199254740990].forEach((n) => {
+        tap.pos = 0;
+        tap.writeLong(n);
+        assert.strictEqual(new Tap(tap.toBuffer()).readLong(), n);
+      });
+    });
+
+    test('retry incomplete longs before checking precision', () => {
+      const type = Type.forSchema('long');
+      const buf = new Uint8Array(9);
+      buf.fill(0xff);
+      assert.strictEqual(type.decode(buf).offset, -1);
     });
 
     test('precision loss', () => {
@@ -328,6 +362,19 @@ suite('types', () => {
     ];
 
     testType(builtins.BytesType, data);
+
+    test('bytes and fixed after failed reads', () => {
+      const bytes = Type.forSchema('bytes');
+      const fixed = Type.forSchema({type: 'fixed', name: 'Pair', size: 2});
+      const invalid = new Uint8Array(10);
+      invalid.fill(0x80);
+      assert.throws(() => { bytes.fromBuffer(invalid); }, /long encoding/);
+      const buf = Buffer.from([4, 1, 2]);
+      assert.strictEqual(bytes.decode(buf.slice(0, 2)).offset, -1);
+      assert.deepEqual(bytes.fromBuffer(buf), Buffer.from([1, 2]));
+      const pair = Buffer.from([3, 4]);
+      assert.deepEqual(fixed.fromBuffer(pair), pair);
+    });
 
     test('resolve string > bytes', () => {
       let bytesT = Type.forSchema('bytes');
@@ -1304,6 +1351,239 @@ suite('types', () => {
       assert.strictEqual(t.getName(true), 'map');
     });
 
+  });
+
+  suite('collection limits', () => {
+    const limit = /collection item limit exceeded/;
+    const defaultLimit = new Tap(new Uint8Array(0)).remainingItems;
+
+    teardown(() => { Type.__setMaxCollectionItems(defaultLimit); });
+
+    test('the limit is captured when decoding starts', () => {
+      const t = Type.forSchema({type: 'array', items: 'null'});
+      const buf = t.toBuffer([null]);
+      const tap = new Tap(buf);
+      Type.__setMaxCollectionItems(0);
+      assert.deepEqual(t._read(tap), [null]);
+      tap.resetCollectionLimit();
+      assert.strictEqual(tap.remainingItems, 0);
+      assert.throws(() => { t.fromBuffer(buf); }, limit);
+    });
+
+    test('invalid limits', () => {
+      [-1, 1.5, NaN, Infinity, 9007199254740992, '1'].forEach((n) => {
+        assert.throws(() => { Type.__setMaxCollectionItems(n); });
+      });
+    });
+
+    test('zero-byte items across blocks', () => {
+      Type.__setMaxCollectionItems(3);
+      const t = Type.forSchema({type: 'array', items: 'null'});
+      // Two items with a block size of zero, then one more item.
+      const buf = Buffer.from([3, 0, 2, 0]);
+      assert.deepEqual(t.fromBuffer(buf), [null, null, null]);
+      Type.__setMaxCollectionItems(2);
+      assert.throws(() => { t.fromBuffer(buf); }, limit);
+      const records = Type.forSchema({
+        type: 'array', items: {type: 'record', name: 'Empty', fields: []},
+      });
+      assert.equal(records.fromBuffer(Buffer.from([4, 0])).length, 2);
+      assert.throws(() => { records.fromBuffer(buf); }, limit);
+    });
+
+    test('nested collections with a resolver', () => {
+      const t = Type.forSchema({
+        type: 'map', values: {type: 'array', items: 'int'},
+      });
+      const reader = Type.forSchema({
+        type: 'map', values: {type: 'array', items: 'long'},
+      });
+      const resolver = reader.createResolver(t);
+      const val = {a: [1], b: [2]};
+      const buf = t.toBuffer(val);
+      Type.__setMaxCollectionItems(4);
+      assert.deepEqual(reader.fromBuffer(buf, resolver), val);
+      Type.__setMaxCollectionItems(3);
+      assert.throws(() => { reader.fromBuffer(buf, resolver); }, limit);
+    });
+
+    test('map block limit', () => {
+      const t = Type.forSchema({type: 'map', values: 'null'});
+      Type.__setMaxCollectionItems(0);
+      assert.deepEqual(t.fromBuffer(t.toBuffer({})), {});
+      const buf = t.toBuffer({a: null});
+      assert.throws(() => { t.fromBuffer(buf); }, limit);
+    });
+
+    test('array comparisons count each side across blocks', () => {
+      const t = Type.forSchema({type: 'array', items: 'null'});
+      const split = Buffer.from([1, 0, 2, 0]);
+      const single = t.toBuffer([null, null]);
+      Type.__setMaxCollectionItems(2);
+      assert.equal(t.compareBuffers(split, single), 0);
+      assert.equal(t.compareBuffers(single, split), 0);
+      Type.__setMaxCollectionItems(1);
+      const one = t.toBuffer([null]);
+      [single, split].forEach((buf) => {
+        assert.throws(() => t.compareBuffers(buf, one), limit);
+        assert.throws(() => t.compareBuffers(one, buf), limit);
+      });
+    });
+
+    test('array comparisons reject incomplete block headers', () => {
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      for (const prefix of [[], [2, 2]]) {
+        const full = Buffer.from([...prefix, 0]);
+        for (const suffix of [[], [128], [1], [1, 128]]) {
+          const partial = Buffer.from([...prefix, ...suffix]);
+          assert.throws(() => t.compareBuffers(partial, full), /truncated buffer/);
+          assert.throws(() => t.compareBuffers(full, partial), /truncated buffer/);
+        }
+      }
+    });
+
+    test('array comparisons reject negative item lengths', () => {
+      const invalid = Buffer.from([4, 1, 0, 0, 0]); // First item has length -1.
+      const valid = Buffer.from([4, 0, 0, 0]); // Two empty items.
+      for (const items of ['bytes', 'string']) {
+        const t = Type.forSchema({type: 'array', items});
+        assert.throws(() => t.compareBuffers(invalid, valid), /truncated buffer/);
+        assert.throws(() => t.compareBuffers(valid, invalid), /truncated buffer/);
+        assert.throws(() => t.compareBuffers(invalid, invalid), /truncated buffer/);
+      }
+    });
+
+    test('array comparisons stop at the first incomplete item', () => {
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      const partial = Buffer.from([6]);
+      const full = t.toBuffer([0, 1, 2]);
+      for (const pair of [[partial, full], [full, partial], [partial, partial]]) {
+        assert.throws(() => t.compareBuffers(...pair), /truncated buffer/);
+      }
+    });
+
+    test('partial count and block size', () => {
+      Type.__setMaxCollectionItems(1);
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      assert.equal(t.decode(Buffer.from([132])).offset, -1);
+      assert.equal(t.decode(Buffer.from([3])).offset, -1);
+      assert.throws(() => { t.decode(Buffer.from([4])); }, limit);
+    });
+
+    test('sized blocks skip items without visiting them', () => {
+      const tap = new Tap(Buffer.from([1, 2, 8, 1, 2, 6, 0]));
+      const items = {_skip: () => { assert.fail('unexpected item skip'); }};
+      builtins.ArrayType.prototype._skip.call({itemsType: items}, tap);
+      assert.equal(tap.pos, tap.length);
+      assert.equal(tap.remainingItems, defaultLimit - 2);
+    });
+
+    test('zero-byte items across skipped blocks', () => {
+      const t = Type.forSchema({type: 'array', items: 'null'});
+      const buf = Buffer.from([2, 3, 0, 0]);
+      Type.__setMaxCollectionItems(3);
+      const tap = new Tap(buf);
+      t._skip(tap);
+      assert.equal(tap.pos, buf.length);
+      assert.equal(tap.remainingItems, 0);
+      Type.__setMaxCollectionItems(2);
+      assert.throws(() => { t._skip(new Tap(buf)); }, limit);
+    });
+
+    test('nested skips count only blocks visited', () => {
+      const t = Type.forSchema({
+        type: 'array', items: {type: 'array', items: 'null'},
+      });
+      Type.__setMaxCollectionItems(1);
+      const tap = new Tap(Buffer.from([1, 4, 4, 0, 0]));
+      t._skip(tap);
+      assert.equal(tap.remainingItems, 0);
+      assert.equal(tap.pos, tap.length);
+      const buf = t.toBuffer([[null]]);
+      assert.throws(() => { t._skip(new Tap(buf)); }, limit);
+    });
+
+    test('truncated skips stop at the first incomplete item', () => {
+      const array = Type.forSchema({type: 'array', items: 'int'});
+      const map = Type.forSchema({type: 'map', values: 'int'});
+      check(array, [64, 2]);
+      check(map, [64]);
+      check(map, [64, 0]);
+
+      function check(type, bytes) {
+        const tap = new Tap(Buffer.from(bytes));
+        type._skip(tap);
+        assert.equal(tap.pos, bytes.length + 1);
+      }
+    });
+
+    [
+      {type: 'array', items: 'int'},
+      {type: 'map', values: 'int'},
+    ].forEach((schema) => {
+      const field = {name: 'keep', type: {type: 'array', items: 'int'}};
+      const writer = Type.forSchema({
+        type: 'record', name: 'R',
+        fields: [{name: 'omit', type: schema}, field],
+      });
+      const reader = Type.forSchema({type: 'record', name: 'R', fields: [field]});
+      const resolver = reader.createResolver(writer);
+
+      test('resolve skipped ' + schema.type + ' blocks', () => {
+        const bytes = schema.type === 'array' ? [1, 2, 6, 2, 8, 0] :
+          [1, 6, 2, 97, 6, 2, 2, 98, 8, 0];
+        const buf = Buffer.from(bytes.concat([2, 10, 0]));
+        Type.__setMaxCollectionItems(3);
+        assert.deepEqual(reader.fromBuffer(buf, resolver).keep, [5]);
+        for (let i = 0; i < buf.length; i++) {
+          assert.equal(reader.decode(buf.slice(0, i), 0, resolver).offset, -1);
+        }
+        Type.__setMaxCollectionItems(2);
+        assert.throws(() => { reader.fromBuffer(buf, resolver); }, limit);
+      });
+
+      test('invalid ' + schema.type + ' sizes on reads and skips', () => {
+        const type = Type.forSchema(schema);
+        const invalid = /invalid collection block size/;
+        [[132], [1, 129]].forEach((bytes) => {
+          const partial = Buffer.from(bytes);
+          assert.equal(type.decode(partial).offset, -1);
+          assert.equal(reader.decode(partial, 0, resolver).offset, -1);
+        });
+        [-1, Math.pow(2, 53)].forEach((len) => {
+          const tap = new Tap(new Uint8Array(16));
+          tap.writeLong(-1);
+          tap.writeLong(len);
+          const buf = tap.arr.slice(0, tap.pos);
+          assert.throws(() => type.fromBuffer(buf), invalid);
+          assert.throws(() => reader.fromBuffer(buf, resolver), invalid);
+          if (schema.type === 'array') {
+            assert.throws(() => type.compareBuffers(buf, buf), invalid);
+          }
+        });
+      });
+    });
+
+    test('truncated arrays stop on the first incomplete item', () => {
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      const buf = Buffer.from([64, 2]);
+      assert.throws(() => { t.fromBuffer(buf); }, /truncated buffer/);
+      assert.equal(t.decode(buf).offset, -1);
+      const tap = new Tap(buf);
+      assert.equal(t._read(tap).length, 2);
+      assert.equal(tap.pos, buf.length + 1);
+    });
+
+    test('truncated map keys and values', () => {
+      const t = Type.forSchema({type: 'map', values: 'int'});
+      const bufs = [Buffer.from([64]), Buffer.from([64, 0])];
+      bufs.forEach((buf) => {
+        assert.throws(() => { t.fromBuffer(buf); }, /truncated buffer/);
+        const tap = new Tap(buf);
+        t._read(tap);
+        assert.equal(tap.pos, buf.length + 1);
+      });
+    });
   });
 
   suite('ArrayType', () => {

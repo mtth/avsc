@@ -126,6 +126,138 @@ suite('containers', () => {
 
     });
 
+    suite('collection limits', () => {
+      const {Tap} = require('../lib/utils');
+      const defaultLimit = Tap.withCapacity(0).remainingItems;
+      const schema = {type: 'array', items: 'int'};
+
+      setup(() => { Type.__setMaxCollectionItems(2); });
+      teardown(() => { Type.__setMaxCollectionItems(defaultLimit); });
+
+      test('raw decoder retries and subsequent values', (cb) => {
+        const values = [];
+        const decoder = new streams.RawDecoder(schema)
+          .on('data', (val) => { values.push(val); })
+          .on('end', () => {
+            assert.deepEqual(values, [[1, 2], [3, 4]]);
+            cb();
+          });
+        decoder.write(Buffer.from([4, 2]));
+        decoder.end(Buffer.from([4, 0, 4, 6, 8, 0]));
+      });
+
+      test('raw decoder limit error', (cb) => {
+        const decoder = new streams.RawDecoder(schema)
+          .on('error', (err) => {
+            assert(/collection item limit exceeded/.test(err.message));
+            cb();
+          });
+        decoder.resume();
+        decoder.end(Buffer.from([6]));
+      });
+
+      test('container header limit error', (cb) => {
+        Type.__setMaxCollectionItems(0);
+        const decoder = new streams.BlockDecoder()
+          .on('error', (err) => {
+            assert(/collection item limit exceeded/.test(err.message));
+            cb();
+          });
+        decoder.end(new Header(MAGIC_BYTES, {
+          'avro.schema': Buffer.from('"int"'),
+        }, SYNC).toBuffer());
+      });
+
+      test('raw noDecode retries and resets the limit', (cb) => {
+        const buf = Buffer.from([3, 4, 2, 4, 0]);
+        const values = [];
+        const decoder = new streams.RawDecoder(schema, {noDecode: true})
+          .on('data', (val) => { values.push(val); })
+          .on('end', () => {
+            assert.deepEqual(values, [buf, buf]);
+            cb();
+          });
+        decoder.write(buf.slice(0, 3));
+        decoder.end(Buffer.concat([buf.slice(3), buf]));
+      });
+
+      test('raw noDecode limit error', (cb) => {
+        const decoder = new streams.RawDecoder(schema, {noDecode: true})
+          .on('error', (err) => {
+            assert(/collection item limit exceeded/.test(err.message));
+            cb();
+          });
+        decoder.resume();
+        decoder.end(Buffer.from([6]));
+      });
+
+      test('block noDecode preserves map bytes', (cb) => {
+        const t = Type.forSchema({type: 'map', values: 'int'});
+        const encoder = new streams.BlockEncoder(t);
+        const values = [];
+        encoder.pipe(new streams.BlockDecoder({noDecode: true}))
+          .on('data', (val) => { values.push(val); })
+          .on('end', () => {
+            assert.deepEqual(values, [t.toBuffer({a: 1})]);
+            cb();
+          });
+        encoder.end({a: 1});
+      });
+
+      test('block noDecode reports invalid sizes', (cb) => {
+        const decoder = new streams.BlockDecoder({noDecode: true})
+          .on('error', (err) => {
+            assert(/invalid collection block size/.test(err.message));
+            cb();
+          });
+        decoder.resume();
+        decoder.write(new Header(MAGIC_BYTES, {
+          'avro.schema': Buffer.from(JSON.stringify(schema)),
+        }, SYNC).toBuffer());
+        decoder.end(new Block(1, Buffer.from([1, 1]), SYNC).toBuffer());
+      });
+
+      test('collection limit error fails the pending block write', (cb) => {
+        const header = new Header(MAGIC_BYTES, {
+          'avro.schema': Buffer.from(JSON.stringify(schema)),
+        }, SYNC);
+        const t = Type.forSchema(schema);
+        const chunk = Buffer.concat([
+          header.toBuffer(),
+          new Block(1, t.toBuffer([1, 2, 3]), SYNC).toBuffer(),
+          new Block(1, t.toBuffer([4]), SYNC).toBuffer(),
+        ]);
+        let writeError, endError, streamError;
+        const decoder = new streams.BlockDecoder()
+          .on('error', (err) => { streamError = err; })
+          .on('close', () => {
+            assert.match(streamError.message, /collection item limit exceeded/);
+            assert.strictEqual(writeError, streamError);
+            assert.strictEqual(endError, streamError);
+            cb();
+          });
+        decoder.write(chunk, (err) => { writeError = err; });
+        decoder.end((err) => { endError = err; });
+        decoder.resume();
+      });
+
+      test('resolved records in the same block', (cb) => {
+        const values = [];
+        const encoder = new streams.BlockEncoder(schema);
+        const decoder = new streams.BlockDecoder({
+          readerSchema: {type: 'array', items: 'long'},
+        });
+        encoder.pipe(decoder)
+          .on('data', (val) => { values.push(val); })
+          .on('end', () => {
+            assert.deepEqual(values, [[1, 2], [3, 4]]);
+            cb();
+          });
+        encoder.write([1, 2]);
+        encoder.end([3, 4]);
+      });
+    });
+
     suite('RawDecoder', () => {
 
       let RawDecoder = streams.RawDecoder;
@@ -385,6 +517,154 @@ suite('containers', () => {
     suite('BlockDecoder', () => {
 
       let BlockDecoder = streams.BlockDecoder;
+
+      const emptySchema = {type: 'record', name: 'Empty', fields: []};
+      const headerBuf = new Header(MAGIC_BYTES, {
+        'avro.schema': Buffer.from(JSON.stringify(emptySchema)),
+      }, SYNC).toBuffer();
+
+      function emptyBlock(count) {
+        return new Block(count, new Uint8Array(0), SYNC).toBuffer();
+      }
+
+      [-1, 10000001, 2147483648, 4294967297].forEach((count) => {
+        test('invalid block count ' + count, (cb) => {
+          const decoder = new BlockDecoder({
+            codecs: {'null': () => { assert.fail('unexpected block'); }},
+          }).on('error', (err) => {
+            assert(/invalid block count/.test(err.message));
+            cb();
+          });
+          decoder.end(Buffer.concat([headerBuf, emptyBlock(count)]));
+        });
+      });
+
+      test('destroy settles a write during decompression', (cb) => {
+        const pending = [];
+        const errors = [];
+        const decoder = new BlockDecoder({
+          codecs: {'null': (data, done) => { pending.push(done); }},
+        }).on('close', () => {
+          assert.strictEqual(pending.length, 2);
+          pending[0](null, Buffer.alloc(0));
+          pending[1](new Error('late codec error'));
+          assert.strictEqual(errors.length, 1);
+          assert.match(errors[0].message, /destroyed/);
+          assert.strictEqual(decoder.writableLength, 0);
+          cb();
+        });
+        const chunk = Buffer.concat([headerBuf, emptyBlock(1), emptyBlock(1)]);
+        decoder.write(chunk, (err) => { errors.push(err); });
+        decoder.destroy();
+      });
+
+      test('negative block length fails at EOF', (cb) => {
+        const decoder = new BlockDecoder().on('error', (err) => {
+          assert.match(err.message, /invalid block length/);
+          cb();
+        });
+        decoder.write(headerBuf);
+        decoder.write(Buffer.from([2])); // One record.
+        decoder.end(Buffer.from([1]), (err) => {
+          assert(err); // Length -1 cannot be completed by another chunk.
+        });
+      });
+
+      test('malformed block length reports a stream error', (cb) => {
+        const decoder = new BlockDecoder().on('error', (err) => {
+          assert(/invalid long encoding/.test(err.message));
+          cb();
+        });
+        const length = new Uint8Array(10);
+        length.fill(0x80);
+        decoder.write(headerBuf);
+        decoder.write(Buffer.concat([Buffer.from([2]), length.slice(0, 9)]));
+        decoder.end(length.slice(9));
+      });
+
+      test('split count and queued empty blocks', (cb) => {
+        let n = 0;
+        const decoder = new BlockDecoder()
+          .on('data', (val) => {
+            assert.deepEqual(val, {});
+            assert(++n <= 66);
+          })
+          .on('end', () => {
+            assert.strictEqual(n, 66);
+            cb();
+          });
+        const block = emptyBlock(64);
+        decoder.write(Buffer.concat([headerBuf, block.slice(0, 1)]));
+        decoder.end(Buffer.concat([
+          block.slice(1), emptyBlock(0), emptyBlock(2), emptyBlock(0),
+        ]));
+      });
+
+      suite('block count limits', () => {
+        const defaultLimit = new BlockDecoder()._maxBlockCount;
+
+        teardown(() => { streams.__setMaxBlockCount(defaultLimit); });
+
+        test('invalid limits', () => {
+          [-1, 0, 1.5, NaN, Infinity, 4503599627370496, '1'].forEach((n) => {
+            assert.throws(() => { streams.__setMaxBlockCount(n); });
+          });
+          assert.strictEqual(new BlockDecoder()._maxBlockCount, defaultLimit);
+        });
+
+        test('reject counts above the configured limit', (cb) => {
+          streams.__setMaxBlockCount(2);
+          const decoder = new BlockDecoder().on('error', (err) => {
+            assert(/invalid block count/.test(err.message));
+            cb();
+          });
+          streams.__setMaxBlockCount(3);
+          decoder.end(Buffer.concat([headerBuf, emptyBlock(3)]));
+        });
+
+        test('reject negative counts at the maximum limit', (cb) => {
+          streams.__setMaxBlockCount(4503599627370495);
+          const block = emptyBlock(4503599627370496);
+          block[0] |= 1; // Set the sign bit before rounding can discard it.
+          const decoder = new BlockDecoder().on('error', (err) => {
+            assert(/invalid block count/.test(err.message));
+            cb();
+          });
+          decoder.end(Buffer.concat([headerBuf, block]));
+        });
+
+        test('split zero-byte records at the configured limit', (cb) => {
+          streams.__setMaxBlockCount(2);
+          const counts = [];
+          let n = 0;
+          const encoder = new streams.BlockEncoder(emptySchema);
+          encoder.pipe(new BlockDecoder())
+            .on('block', (info) => { counts.push(info.valueCount); })
+            .on('data', () => { assert(++n <= 3); })
+            .on('end', () => {
+              assert.deepEqual(counts, [2, 1]);
+              assert.strictEqual(n, 3);
+              cb();
+            });
+          streams.__setMaxBlockCount(1);
+          encoder.write({});
+          encoder.write({});
+          encoder.end({});
+        });
+      });
+
+      test('malformed header fails the write without retrying', (cb) => {
+        const decoder = new BlockDecoder();
+        let writeError;
+        decoder.once('error', (err) => {
+          assert.match(err.message, /invalid long encoding/);
+          assert.strictEqual(err, writeError);
+          cb();
+        });
+        decoder.write(Buffer.concat([MAGIC_BYTES, Buffer.alloc(10, 0x80)]),
+          (err) => { writeError = err; });
+        decoder.end(headerBuf);
+      });
 
       test('invalid magic bytes', (cb) => {
         let decoder = new BlockDecoder()

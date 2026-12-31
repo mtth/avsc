@@ -4,10 +4,10 @@ if (process.browser) {
   return;
 }
 
-let index = require('../lib'),
+const index = require('../lib'),
     specs = require('../lib/specs'),
     types = require('../lib/types'),
-    {isBufferLike} = require('../lib/utils'),
+    {isBufferLike, Tap} = require('../lib/utils'),
     assert = require('assert'),
     path = require('path'),
     tmp = require('tmp');
@@ -71,8 +71,14 @@ suite('index', () => {
     assert.equal(typeof header.meta['avro.schema'], 'object');
     header = index.extractFileHeader(fpath, {decode: false});
     assert(isBufferLike(header.meta['avro.schema']));
-    header = index.extractFileHeader(fpath, {size: 2});
-    assert.equal(typeof header.meta['avro.schema'], 'object');
+    const defaultLimit = Tap.withCapacity(0).remainingItems;
+    types.Type.__setMaxCollectionItems(Object.keys(header.meta).length);
+    try {
+      header = index.extractFileHeader(fpath, {size: 2});
+      assert.equal(typeof header.meta['avro.schema'], 'object');
+    } finally {
+      types.Type.__setMaxCollectionItems(defaultLimit);
+    }
     header = index.extractFileHeader(path.join(DPATH, 'person-10.avro.raw'));
     assert(header === null);
     header = index.extractFileHeader(
