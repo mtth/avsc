@@ -149,6 +149,18 @@ suite('utils', () => {
   suite('Tap', () => {
     let Tap = utils.Tap;
 
+    test('setData reuses Uint8Arrays and wraps Buffer slices', () => {
+      const bytes = new Uint8Array([1, 2]);
+      const tap = Tap.fromBuffer(bytes);
+      assert.strictEqual(tap.arr, bytes);
+
+      const buf = Buffer.from([0, 1, 2, 3]).subarray(1, 3);
+      tap.setData(buf);
+      assert.strictEqual(tap.arr.constructor, Uint8Array);
+      buf[0] = 4;
+      assert.deepStrictEqual(tap.arr, new Uint8Array([4, 2]));
+    });
+
     test('invalid fixed lengths leave the tap invalid', () => {
       for (const len of [-1, NaN, Infinity, 1.5, '2', undefined, 3]) {
         const tap = Tap.withCapacity(2);
