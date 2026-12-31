@@ -35,5 +35,5 @@ jobs:
       - run: pnpm run lint
       - run: pnpm test
       - run: pnpm run check-types
-      - name: Verify the packed library has no production dependencies
+      - name: Verify both packages install without production dependencies
         run: bash .github/scripts/check-package.sh

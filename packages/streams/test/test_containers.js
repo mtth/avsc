@@ -3,8 +3,8 @@
 const {once} = require('node:events');
 const {setTimeout: delay} = require('node:timers/promises');
 
-let containers = require('../lib/containers'),
-  types = require('../lib/types'),
+let containers = require('@avro/streams'),
+  avro = require('@avro/types'),
   assert = require('assert'),
   buffer = require('buffer'),
   stream = require('stream'),
@@ -17,9 +17,9 @@ let HEADER_TYPE = containers.HEADER_TYPE;
 let Header = HEADER_TYPE.recordConstructor;
 let MAGIC_BYTES = containers.MAGIC_BYTES;
 let SYNC = Buffer.from('atokensyncheader');
-let Type = types.Type;
+let Type = avro.Type;
 let streams = containers.streams;
-let builtins = types.builtins;
+let builtins = avro.types;
 
 const DECODER = new TextDecoder();
 
@@ -119,7 +119,7 @@ suite('containers', () => {
     });
 
     suite('collection limits', () => {
-      const {Tap} = require('../lib/utils');
+      const {Tap} = require('../../types/lib/utils');
       const defaultLimit = Tap.withCapacity(0).remainingItems;
       const schema = {type: 'array', items: 'int'};
 

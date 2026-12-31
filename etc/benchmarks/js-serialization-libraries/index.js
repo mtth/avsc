@@ -6,7 +6,7 @@
  */
 
 let avro = require('../../../lib'),
-  {isBufferLike} = require('../../../../lib/utils'),
+  {isBufferLike} = require('../../../packages/types/lib/utils'),
   Benchmark = require('benchmark'),
   commander = require('commander'),
   compactr = require('compactr'),

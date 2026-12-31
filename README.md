@@ -22,21 +22,20 @@ specification](https://avro.apache.org/docs/1.12.0/specification/).
 $ npm install avsc
 ```
 
-For schema and serialization support in browsers or Node.js, use the portable
-entry point. It requires no Node.js polyfills or Node.js type declarations.
+The portable `@avro/types` workspace provides `Type` and `types` for browsers and
+Node.js without Node.js polyfills or type declarations. It replaces the
+temporary `avsc/types` entry point and is not yet published.
 
 ```js
-import {Type} from 'avsc/types';
+import {Type} from '@avro/types';
 
 const type = Type.forSchema('string');
 const bytes = type.toBuffer('hello');
 ```
 
-In 6.x, replace browser imports of `avsc` or `avsc/etc/browser/avsc-types` with
-`avsc/types`. It exports `Type` and `types`. The root entry point includes
-streams and file operations and requires Node.js. The Blob encoder and decoder
-have been removed. Internal paths such as `avsc/lib/types` are no longer
-exported. Use `avsc/types` for the public type constructors.
+The `avsc` package includes streams and file operations and requires Node.js.
+The Blob encoder and decoder have been removed. Internal paths such as
+`avsc/lib/types` are no longer exported.
 
 
 ## Documentation
@@ -125,12 +124,19 @@ pnpm test
 pnpm run check-types
 ```
 
-Run `pnpm run build` before using a fresh checkout directly. TypeScript modules
-in `src/` use ES module syntax and compile to CommonJS in `dist/` alongside
-their generated declarations. The public API still uses `types/index.d.ts`.
-Tests, benchmarks and packing run the build automatically.
+The pnpm workspace separates types (`packages/types`), Node.js streams
+(`packages/streams`) and IDL (`packages/idl`). Streams and IDL are internal
+and share utilities with types. The root `avsc` package includes the runtime
+files directly so it installs without dependencies.
 
-Run `pnpm run cover` to run the Vitest suite with V8 coverage.
+Run `pnpm run build` before using a fresh checkout directly. This compiles
+`packages/types/src/` to CommonJS and declarations in `packages/types/dist/`.
+Tests, benchmarks and packing run the build automatically. Run
+`bash .github/scripts/check-package.sh` to test the two tarballs in isolation.
+
+Unit tests live in each package. Run `pnpm --filter @avro/types test` to test
+one package or `pnpm test` for all packages and the root integration tests.
+Shared fixtures live in `test/dat/`. Run `pnpm run cover` for V8 coverage.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks

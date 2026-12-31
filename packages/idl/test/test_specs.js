@@ -2,11 +2,11 @@
 
 const {promisify} = require('node:util');
 
-let specs = require('../lib/specs'),
+let specs = require('@avro/idl'),
   assert = require('assert'),
   path = require('path');
 
-let DPATH = path.join(__dirname, 'dat');
+let DPATH = path.join(__dirname, '../../../test/dat');
 
 suite('specs', () => {
   suite('assembleProtocol', () => {

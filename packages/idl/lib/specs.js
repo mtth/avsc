@@ -7,7 +7,7 @@
 /** IDL parsing logic. */
 
 let files = require('./files'),
-  utils = require('./utils');
+  utils = require('../../types/lib/utils');
 
 // Default type references defined by Avro.
 let TYPE_REFS = {

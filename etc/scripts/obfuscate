@@ -19,7 +19,7 @@
  */
 
 let avro = require('../../lib'),
-  utils = require('../../lib/utils');
+  utils = require('../../packages/types/lib/utils');
 
 let RANDOM = new utils.Lcg();
 

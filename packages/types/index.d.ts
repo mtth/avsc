@@ -126,8 +126,9 @@ interface SchemaOptions {
   noDeref: boolean;
 }
 
-declare class Resolver {
-  private readonly _readerType: Type;
+// Resolvers must be structurally compatible across avsc and @avro/types.
+interface Resolver {
+  readonly _readerType: Type;
 }
 
 // TODO more specific types than `any`
