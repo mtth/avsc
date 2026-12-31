@@ -9,11 +9,6 @@ export default defineConfig(
   {
     files: ['lib/**/*.js', 'test/**/*.js', 'etc/**/*.js', 'etc/scripts/*'],
     languageOptions: {sourceType: 'commonjs', globals: globals.node},
-    ignores: ['etc/browser/**'],
-  },
-  {
-    files: ['etc/browser/**/*.js'],
-    languageOptions: {sourceType: 'commonjs', globals: globals.browser},
   },
   {files: ['test/**/*.js'], languageOptions: {globals: globals.vitest}},
   {

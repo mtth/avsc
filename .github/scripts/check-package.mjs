@@ -23,7 +23,11 @@ for (const key of [
 const lock = require(join(consumer, 'package-lock.json'));
 assert.deepEqual(Object.keys(lock.packages).sort(), ['', 'node_modules/avsc']);
 
-// Include browser entry points and code paths the round trip never exercises.
+// Check both implementations before allowing the private hash import.
+assert.deepEqual(manifest.imports['#hash'], {
+  node: './lib/platform.js',
+  default: './lib/md5.js',
+});
 for (const file of readdirSync(root, {recursive: true})) {
   assert(!file.split('/').includes('node_modules'), file);
   if (!/\.[cm]?js$/.test(file)) {
@@ -34,7 +38,8 @@ for (const file of readdirSync(root, {recursive: true})) {
   for (const {fileName} of importedFiles) {
     const local = /^\.\.?\//.test(fileName) &&
       join(dirname(file), fileName).split('/')[0] !== '..';
-    assert(isBuiltin(fileName) || local, `${file} imports ${fileName}`);
+    assert(fileName === '#hash' || isBuiltin(fileName) || local,
+           `${file} imports ${fileName}`);
   }
 }
 

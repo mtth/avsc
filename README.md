@@ -22,6 +22,22 @@ specification](https://avro.apache.org/docs/1.12.0/specification/).
 $ npm install avsc
 ```
 
+For schema and serialization support in browsers or Node.js, use the portable
+entry point. It requires no Node.js polyfills or Node.js type declarations.
+
+```js
+import {Type} from 'avsc/types';
+
+const type = Type.forSchema('string');
+const bytes = type.toBuffer('hello');
+```
+
+In 6.x, replace browser imports of `avsc` or `avsc/etc/browser/avsc-types` with
+`avsc/types`. It exports `Type` and `types`. The root entry point includes
+streams and file operations and requires Node.js. The Blob encoder and decoder
+have been removed. Internal paths such as `avsc/lib/types` are no longer
+exported. Use `avsc/types` for the public type constructors.
+
 
 ## Documentation
 
@@ -113,7 +129,6 @@ Run `pnpm run cover` to run the Vitest suite with V8 coverage.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks
-[browser-support]: https://github.com/mtth/avsc/wiki#browser-support
 [custom-long]: https://github.com/mtth/avsc/wiki/Advanced-usage#custom-long-types
 [decoder-api]: https://github.com/mtth/avsc/wiki/API#class-blockdecoderopts
 [home]: https://github.com/mtth/avsc/wiki
