@@ -6,7 +6,7 @@
 
 import * as stream from 'stream';
 
-import {Schema, Type} from '../packages/types/dist/index';
+import {Schema, SchemaInput, Type} from '../packages/types/dist/index';
 export * from '../packages/types/dist/index';
 
 type Callback<V, Err = any> = (err: Err | null, value?: V) => void;
@@ -19,7 +19,7 @@ interface CodecOptions {
 
 interface DecoderOptions {
   noDecode: boolean;
-  readerSchema: Schema<Type>;
+  readerSchema: SchemaInput;
   codecs: CodecOptions;
   parseHook: (schema: Schema) => Type;
 }
@@ -58,7 +58,7 @@ export function createFileDecoder(
 ): streams.BlockDecoder;
 export function createFileEncoder(
   filePath: string,
-  schema: Schema<Type>,
+  schema: SchemaInput,
   opts?: Partial<EncoderOptions>
 ): streams.BlockEncoder;
 export function extractFileHeader(filePath: string, options?: any): any;
@@ -85,15 +85,15 @@ export namespace streams {
   }
 
   class BlockEncoder extends stream.Duplex {
-    constructor(schema: Schema<Type>, opts?: Partial<EncoderOptions>);
+    constructor(schema: SchemaInput, opts?: Partial<EncoderOptions>);
     static defaultCodecs(): CodecOptions;
   }
 
   class RawDecoder extends stream.Duplex {
-    constructor(schema: Schema<Type>, opts?: {decode?: boolean});
+    constructor(schema: SchemaInput, opts?: {decode?: boolean});
   }
 
   class RawEncoder extends stream.Duplex {
-    constructor(schema: Schema<Type>, opts?: {batchSize?: number});
+    constructor(schema: SchemaInput, opts?: {batchSize?: number});
   }
 }

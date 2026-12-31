@@ -1,12 +1,12 @@
 import type {
-  BuiltinType,
   CombineTypesOptions,
   CustomLongType,
   InferTypeOptions,
   LogicalType as Logical,
   LongMethods,
   ParseTypeOptions,
-  Schema,
+  SchemaInput,
+  SomeType,
   Type,
 } from './interfaces';
 import {LogicalType as BaseLogicalType, LongType, RealType} from './types';
@@ -16,7 +16,7 @@ export {ValidationError, type ValidationIssue} from './values';
 
 /** Compile a schema with caller-supplied output and input types. */
 export function parseType<O = unknown, I = O>(
-  schema: Schema<Type>,
+  schema: SchemaInput,
   options?: ParseTypeOptions
 ): Type<O, I> {
   return RealType.forSchema(schema, options) as Type<O, I>;
@@ -39,14 +39,14 @@ export function combineTypes<O = unknown, I = O>(
 
 type Matching<
   N extends string,
-  T extends BuiltinType = BuiltinType,
+  T extends SomeType = SomeType,
 > = T extends unknown
   ? Extract<T['typeName'], `${N}${string}`> extends never
     ? never
     : T
   : never;
 
-export function isType(value: unknown): value is BuiltinType;
+export function isType(value: unknown): value is SomeType;
 export function isType<N extends string>(
   value: unknown,
   ...prefixes: N[]
@@ -67,7 +67,7 @@ export function setMaxCollectionItems(limit: number): void {
 }
 
 const LogicalBase = BaseLogicalType as unknown as new <O, I, U, J>(
-  schema: Schema<Type>,
+  schema: SchemaInput,
   opts?: ParseTypeOptions
 ) => Logical<O, I, U, J>;
 

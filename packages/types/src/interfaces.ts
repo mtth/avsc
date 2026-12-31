@@ -1,39 +1,39 @@
 export type PrimitiveTypeName =
   'int' | 'long' | 'float' | 'double' | 'string' | 'boolean' | 'bytes' | 'null';
 
-export interface BaseSchema {
+export interface SchemaAttributes {
   readonly logicalType?: string;
   readonly doc?: string;
   readonly [attribute: string]: unknown;
 }
 
-export interface NamedSchema extends BaseSchema {
+export interface NamedSchemaAttributes extends SchemaAttributes {
   readonly name?: string;
   readonly namespace?: string;
   readonly aliases?: ReadonlyArray<string>;
 }
 
-export interface PrimitiveSchema extends BaseSchema {
+export interface PrimitiveSchema extends SchemaAttributes {
   readonly type: PrimitiveTypeName;
 }
 
-export interface ArraySchema<T = never> extends BaseSchema {
+export interface ArraySchema<T = never> extends SchemaAttributes {
   readonly type: 'array';
   readonly items: Schema<T>;
 }
 
-export interface MapSchema<T = never> extends BaseSchema {
+export interface MapSchema<T = never> extends SchemaAttributes {
   readonly type: 'map';
   readonly values: Schema<T>;
 }
 
-export interface EnumSchema extends NamedSchema {
+export interface EnumSchema extends NamedSchemaAttributes {
   readonly type: 'enum';
   readonly symbols: ReadonlyArray<string>;
   readonly default?: string;
 }
 
-export interface FixedSchema extends NamedSchema {
+export interface FixedSchema extends NamedSchemaAttributes {
   readonly type: 'fixed';
   readonly size: number;
 }
@@ -47,7 +47,7 @@ export interface FieldSchema<T = never> {
   readonly order?: 'ascending' | 'descending' | 'ignore';
 }
 
-export interface RecordSchema<T = never> extends NamedSchema {
+export interface RecordSchema<T = never> extends NamedSchemaAttributes {
   readonly type: 'record' | 'error';
   readonly fields: ReadonlyArray<FieldSchema<T>>;
 }
@@ -63,6 +63,9 @@ export type Schema<T = never> =
   | ReadonlyArray<Schema<T>>
   | T;
 
+/** A schema that can contain already instantiated types. */
+export type SchemaInput = Schema<Type>;
+
 export interface Scope {
   readonly namespace?: string;
   readonly path: ReadonlyArray<string>;
@@ -77,11 +80,11 @@ export interface ParseTypeOptions {
   readonly logicalTypes?: Readonly<
     Record<
       string,
-      new (schema: Schema<Type>, opts: ParseTypeOptions) => LogicalType
+      new (schema: SchemaInput, opts: ParseTypeOptions) => LogicalType
     >
   >;
   readonly typeHook?: (
-    schema: Schema<Type>,
+    schema: SchemaInput,
     opts: ParseTypeOptions,
     scope: Scope
   ) => Type | undefined;
@@ -131,37 +134,37 @@ export interface Resolver<O = unknown, I = O, W = unknown> {
   readonly _writerType: Type<W, unknown>;
 }
 
-export interface Type<Output = unknown, Input = Output> {
+export interface Type<O = unknown, I = O> {
   readonly name: string | undefined;
   readonly doc: string | undefined;
   readonly aliases: ReadonlyArray<string> | undefined;
   readonly typeName: string;
   readonly branchName: string | undefined;
-  binaryEncode(value: Input): Uint8Array;
+  binaryEncode(value: I): Uint8Array;
   binaryDecode(
     buf: Uint8Array,
-    resolver?: Resolver<Output, Input>,
+    resolver?: Resolver<O, I>,
     noCheck?: boolean
-  ): Output;
-  binaryEncodeAt(value: Input, buf: Uint8Array, pos?: number): number;
+  ): O;
+  binaryEncodeAt(value: I, buf: Uint8Array, pos?: number): number;
   binaryDecodeAt(
     buf: Uint8Array,
     pos?: number,
-    resolver?: Resolver<Output, Input>
-  ): {value: Output; offset: number} | {value: undefined; offset: -1};
+    resolver?: Resolver<O, I>
+  ): {value: O; offset: number} | {value: undefined; offset: -1};
   binaryCompare(a: Uint8Array, b: Uint8Array): number;
-  jsonEncode(value: Input, opts?: JsonEncodeOptions): unknown;
-  jsonDecode(data: unknown, resolver?: Resolver<Output, Input>): Output;
+  jsonEncode(value: I, opts?: JsonEncodeOptions): unknown;
+  jsonDecode(data: unknown, resolver?: Resolver<O, I>): O;
   createResolver<W, J>(
     writer: Type<W, J>,
     opts?: {ignoreNamespaces?: boolean}
-  ): Resolver<Output, Input, W>;
-  isValid(value: unknown, opts?: ValidationOptions): value is Input;
-  checkValid(value: unknown, opts?: ValidationOptions): asserts value is Input;
-  clone(value: Input): Output;
-  compare(a: Input, b: Input): number;
-  wrap(value: Input): unknown;
-  random(): Output;
+  ): Resolver<O, I, W>;
+  isValid(value: unknown, opts?: ValidationOptions): value is I;
+  checkValid(value: unknown, opts?: ValidationOptions): asserts value is I;
+  clone(value: I): O;
+  compare(a: I, b: I): number;
+  wrap(value: I): unknown;
+  random(): O;
   equals(other: Type, opts?: {strict?: boolean}): boolean;
   fingerprint(algorithm?: string): Uint8Array;
   schema(opts?: SchemaOptions): Schema;
@@ -258,7 +261,7 @@ export interface LongMethods<V> {
   compare(a: V, b: V): number;
 }
 
-export type BuiltinType =
+export type SomeType =
   | NullType
   | BooleanType
   | StringType
