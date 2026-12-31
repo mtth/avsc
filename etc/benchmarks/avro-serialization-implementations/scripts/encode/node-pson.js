@@ -2,7 +2,7 @@
 
 'use strict';
 
-let avsc = require('../../../../lib'),
+let avsc = require('../../../../..'),
   pson = require('pson');
 
 let dataPath = process.argv[2];

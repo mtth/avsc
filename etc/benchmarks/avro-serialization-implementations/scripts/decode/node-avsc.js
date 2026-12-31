@@ -2,7 +2,7 @@
 
 'use strict';
 
-let avsc = require('../../../../../lib');
+let avsc = require('../../../../..');
 
 let dataPath = process.argv[2];
 if (!dataPath) {

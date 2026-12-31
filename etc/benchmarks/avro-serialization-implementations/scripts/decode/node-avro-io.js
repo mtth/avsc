@@ -3,8 +3,8 @@
 'use strict';
 
 let io = require('node-avro-io'),
-  avsc = require('../../../../../lib'),
-  {isBufferLike} = require('../../../../../packages/types/lib/utils');
+  avsc = require('../../../../..'),
+  {isBufferLike} = require('../../../../../packages/avro-types/lib/utils');
 
 let loops = 2;
 let bufs = [];

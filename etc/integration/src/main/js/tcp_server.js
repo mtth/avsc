@@ -1,6 +1,6 @@
 'use strict';
 
-let avro = require('../../../../../lib'),
+let avro = require('../../../../..'),
   net = require('net');
 
 let protocol = avro

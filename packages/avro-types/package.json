@@ -28,7 +28,7 @@
     "build": "tsc -p src",
     "check-types": "tsc -p src --noEmit",
     "prepack": "pnpm run build",
-    "test": "pnpm -w run test packages/types/test"
+    "test": "pnpm -w run test packages/avro-types/test"
   },
   "devDependencies": {
     "@mtth/tsconfig": "0.10.5",

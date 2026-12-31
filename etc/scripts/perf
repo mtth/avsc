@@ -7,7 +7,7 @@ const {createHash} = require('node:crypto');
 const {readdirSync, readFileSync} = require('node:fs');
 const {basename, resolve} = require('node:path');
 const {parseArgs} = require('node:util');
-const avro = require('../../lib');
+const avro = require('../..');
 
 const {values: options, positionals} = parseArgs({
   allowPositionals: true,

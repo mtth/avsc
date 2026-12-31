@@ -7,10 +7,10 @@
  * functions to read Avro files from the local filesystem).
  */
 
-const containers = require('../packages/streams/lib/containers'),
-  specs = require('../packages/idl/lib/specs'),
-  {Type, types} = require('../packages/types/lib'),
-  utils = require('../packages/types/lib/utils'),
+const containers = require('../../avro-streams/lib/containers'),
+  specs = require('../../avro-idl/lib/specs'),
+  {Type, types} = require('../../avro-types/lib'),
+  utils = require('../../avro-types/lib/utils'),
   fs = require('fs');
 
 const DECODER = new TextDecoder();

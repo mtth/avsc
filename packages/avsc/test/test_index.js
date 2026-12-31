@@ -6,12 +6,12 @@ const {setTimeout: delay} = require('node:timers/promises');
 const index = require('../lib'),
   specs = require('@avro/idl'),
   types = require('@avro/types'),
-  {isBufferLike, Tap} = require('../packages/types/lib/utils'),
+  {isBufferLike, Tap} = require('../../avro-types/lib/utils'),
   assert = require('assert'),
   path = require('path'),
   tmp = require('tmp');
 
-let DPATH = path.join(__dirname, 'dat');
+let DPATH = path.join(__dirname, 'fixtures');
 
 suite('index', () => {
   test('createFileDecoder', async () => {
