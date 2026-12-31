@@ -191,6 +191,9 @@ importers:
       '@mtth/prettier-typescript':
         specifier: 0.10.5
         version: 0.10.5
+      '@mtth/tsconfig':
+        specifier: 0.10.5
+        version: 0.10.5
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
@@ -337,6 +340,9 @@ packages:
 
   '@mtth/prettier-typescript@0.10.5':
     resolution: {integrity: sha512-QsggQmH8jPuI5Z/AG+5HyFm1YjDWEyaHAWIFz+sUalIY23O5rwIYBjE2NIIPy4Bon9LqgFyhOATBWQglCWB4wg==}
+
+  '@mtth/tsconfig@0.10.5':
+    resolution: {integrity: sha512-YRV0PPiQ84yG2k81e2KM2MPFTU4i39o4sWbIkceGn7gRgY5ugp0eV3qcOCmyTzG56u17/0ZCkFkSLavH8Nr6Pw==}
 
   '@oxc-project/types@0.164.0':
     resolution: {integrity: sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==}
@@ -1244,6 +1250,8 @@ snapshots:
       - tsrs
 
   '@mtth/prettier-typescript@0.10.5': {}
+
+  '@mtth/tsconfig@0.10.5': {}
 
   '@oxc-project/types@0.164.0': {}
 

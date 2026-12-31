@@ -6,7 +6,7 @@ export default defineConfig({
     include: ['test/test_*.js'],
     coverage: {
       provider: 'v8',
-      include: ['lib/**/*.js'],
+      include: ['lib/**/*.js', 'dist/**/*.js'],
       reporter: ['text'],
     },
   },

@@ -28,6 +28,8 @@
     "type"
   ],
   "files": [
+    "dist/*.js",
+    "dist/*.d.ts",
     "lib",
     "types/*.d.ts"
   ],
@@ -54,17 +56,20 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "check-types": "tsc --types node --strict --noEmit types/test/*.ts",
-    "clean": "rm -rf coverage node_modules",
-    "cover": "vitest run --coverage",
-    "fix": "prettier --write \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
-    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\"",
-    "perf": "node --random-seed=42 ./etc/scripts/perf",
-    "test": "vitest run"
+    "build": "tsc -p src",
+    "check-types": "tsc -p src --noEmit && tsc --types node --strict --noEmit types/test/*.ts",
+    "clean": "rm -rf coverage node_modules dist",
+    "cover": "pnpm run build && vitest run --coverage",
+    "fix": "prettier --write \"{lib,src,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
+    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,src,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\"",
+    "perf": "pnpm run build && node --random-seed=42 ./etc/scripts/perf",
+    "prepack": "pnpm run build",
+    "test": "pnpm run build && vitest run"
   },
   "devDependencies": {
     "@mtth/eslint-plugin": "0.10.5",
     "@mtth/prettier-typescript": "0.10.5",
+    "@mtth/tsconfig": "0.10.5",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",

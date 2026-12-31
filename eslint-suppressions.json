@@ -176,17 +176,11 @@
     }
   },
   "lib/utils.js": {
-    "consistent-return": {
+    "curly": {
       "count": 2
     },
-    "curly": {
-      "count": 4
-    },
-    "no-empty": {
-      "count": 1
-    },
     "prefer-const": {
-      "count": 65
+      "count": 22
     },
     "unused-imports/no-unused-vars": {
       "count": 1
