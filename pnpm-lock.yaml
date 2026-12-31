@@ -206,6 +206,9 @@ importers:
       prettier:
         specifier: 3.10.3
         version: 3.10.3
+      rolldown:
+        specifier: 1.6.0
+        version: 1.6.0
       tmp:
         specifier: ^0.2.7
         version: 0.2.7

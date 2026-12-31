@@ -36,11 +36,29 @@ main() { # /
 		assert.equal(type.fromBuffer(type.toBuffer(pet)).name, pet.name);
 	TS
 
+	cat >portable.ts <<-'TS'
+		import {Type, types} from 'avsc/types';
+
+		const type = Type.forSchema('string');
+		const digest = Array.from(Type.forSchema('int').fingerprint(),
+		  byte => byte.toString(16).padStart(2, '0')).join('');
+		if (!(type instanceof types.StringType) ||
+		    type.fromBuffer(type.toBuffer('hello')) !== 'hello' ||
+		    digest !== 'ef524ea1b91e73173d938ade36c1db32' ||
+		    !type.equals(Type.forSchema('string'))) {
+		  throw new Error('invalid portable types');
+		}
+	TS
+	node "$root/.github/scripts/check-portable.mjs"
+
 	for module in commonjs module; do
 		printf '{"type":"%s"}\n' "$module" >package.json
 		"$root/node_modules/.bin/tsc" --strict --module nodenext --types node \
 				--typeRoots ./types consumer.ts
 		node consumer.js
+		"$root/node_modules/.bin/tsc" --strict --module nodenext --lib es2022 \
+				--typeRoots ./empty portable.ts
+		node portable.js
 	done
 }
 

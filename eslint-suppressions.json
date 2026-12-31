@@ -82,29 +82,6 @@
       "count": 96
     }
   },
-  "etc/browser/avsc-types.js": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "etc/browser/avsc.js": {
-    "object-shorthand": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 11
-    }
-  },
-  "etc/browser/lib/md5.js": {
-    "prefer-const": {
-      "count": 7
-    }
-  },
-  "etc/browser/lib/platform.js": {
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "etc/integration/src/main/js/http_client.js": {
     "prefer-const": {
       "count": 5
@@ -265,11 +242,8 @@
     }
   },
   "types/index.d.ts": {
-    "@typescript-eslint/no-extraneous-class": {
-      "count": 1
-    },
     "max-len": {
-      "count": 3
+      "count": 2
     }
   }
 }

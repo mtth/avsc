@@ -28,16 +28,26 @@
     "type"
   ],
   "files": [
-    "etc/browser",
     "lib",
-    "types/index.d.ts"
+    "types/*.d.ts"
   ],
   "main": "./lib",
   "types": "./types",
-  "browser": {
-    "./lib": "./etc/browser/avsc.js",
-    "./lib/files": "./etc/browser/lib/files.js",
-    "./lib/platform": "./etc/browser/lib/platform.js"
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./types/types.d.ts",
+      "default": "./lib/public-types.js"
+    }
+  },
+  "imports": {
+    "#hash": {
+      "node": "./lib/platform.js",
+      "default": "./lib/md5.js"
+    }
   },
   "packageManager": "pnpm@12.31.0",
   "engines": {
@@ -60,6 +70,7 @@
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "prettier": "3.10.3",
+    "rolldown": "1.6.0",
     "tmp": "^0.2.7",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
