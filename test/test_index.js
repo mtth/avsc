@@ -1,8 +1,7 @@
 'use strict';
 
-if (process.browser) {
-  return;
-}
+const {once} = require('node:events');
+const {setTimeout: delay} = require('node:timers/promises');
 
 const index = require('../lib'),
   specs = require('../lib/specs'),
@@ -15,26 +14,21 @@ const index = require('../lib'),
 let DPATH = path.join(__dirname, 'dat');
 
 suite('index', () => {
-  test('createFileDecoder', (cb) => {
+  test('createFileDecoder', async () => {
     let n = 0;
     let schema = specs.read(path.join(DPATH, 'Person.avsc'));
     let type = index.Type.forSchema(schema);
-    index
-      .createFileDecoder(path.join(DPATH, 'person-10.avro'))
-      .on('metadata', (writerType) => {
-        assert.equal(writerType.toString(), type.toString());
-      })
-      .on('data', (obj) => {
-        n++;
-        assert(type.isValid(obj));
-      })
-      .on('end', () => {
-        assert.equal(n, 10);
-        cb();
-      });
+    const decoder = index.createFileDecoder(path.join(DPATH, 'person-10.avro'));
+    const [writerType] = await once(decoder, 'metadata');
+    assert.equal(writerType.toString(), type.toString());
+    for await (const obj of decoder) {
+      n++;
+      assert(type.isValid(obj));
+    }
+    assert.equal(n, 10);
   });
 
-  test('createFileEncoder', (cb) => {
+  test('createFileEncoder', async () => {
     let type = types.Type.forSchema({
       type: 'record',
       name: 'Person',
@@ -45,24 +39,18 @@ suite('index', () => {
     });
     let path = tmp.fileSync().name;
     let encoder = index.createFileEncoder(path, type);
+    const finished = once(encoder, 'finish');
     encoder.write({name: 'Ann', age: 32});
     encoder.end({name: 'Bob', age: 33});
+    await finished;
+    // The encoder finishes before the file stream flushes.
+    await delay(50);
     let n = 0;
-    encoder.on('finish', () => {
-      setTimeout(() => {
-        // Hack to wait until the file is flushed.
-        index
-          .createFileDecoder(path)
-          .on('data', (obj) => {
-            n++;
-            assert(type.isValid(obj));
-          })
-          .on('end', () => {
-            assert.equal(n, 2);
-            cb();
-          });
-      }, 50);
-    });
+    for await (const obj of index.createFileDecoder(path)) {
+      n++;
+      assert(type.isValid(obj));
+    }
+    assert.equal(n, 2);
   });
 
   test('extractFileHeader', () => {

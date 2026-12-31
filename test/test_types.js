@@ -1447,7 +1447,7 @@ suite('types', () => {
     const limit = /collection item limit exceeded/;
     const defaultLimit = new Tap(new Uint8Array(0)).remainingItems;
 
-    teardown(() => {
+    afterEach(() => {
       Type.__setMaxCollectionItems(defaultLimit);
     });
 

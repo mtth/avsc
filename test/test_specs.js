@@ -1,8 +1,6 @@
 'use strict';
 
-if (process.browser) {
-  return;
-}
+const {promisify} = require('node:util');
 
 let specs = require('../lib/specs'),
   assert = require('assert'),
@@ -12,257 +10,233 @@ let DPATH = path.join(__dirname, 'dat');
 
 suite('specs', () => {
   suite('assembleProtocol', () => {
-    let assembleProtocol = specs.assembleProtocol;
+    const assembleProtocol = promisify(specs.assembleProtocol);
 
-    test('missing file', (done) => {
-      assembleProtocol('./dat/foo', (err) => {
-        assert(err);
-        done();
-      });
+    test('missing file', async () => {
+      await assert.rejects(assembleProtocol('./dat/foo'));
     });
 
-    test('single file', (done) => {
+    test('single file', async () => {
       let fpath = path.join(DPATH, 'Hello.avdl');
-      assembleProtocol(fpath, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          namespace: 'org.apache.avro.test',
-          protocol: 'Simple',
-          doc: 'An example protocol in Avro IDL.\n\nInspired by the Avro specification IDL page:\nhttps://avro.apache.org/docs/current/idl.html#example',
-          types: [
-            {
-              aliases: ['org.foo.KindOf'],
-              doc: 'An enum.',
-              type: 'enum',
-              name: 'Kind',
-              symbols: ['FOO', 'BAR', 'BAZ'],
-            },
-            {
-              doc: 'An enum with a default value.',
-              type: 'enum',
-              name: 'Letters',
-              symbols: ['A', 'B', 'C'],
-              default: 'A',
-            },
-            {type: 'fixed', doc: 'A fixed.', name: 'MD5', size: 16},
-            {
-              type: 'record',
-              name: 'TestRecord',
-              doc: 'A record.',
-              fields: [
-                {
-                  type: {type: 'string', foo: 'first and last'},
-                  order: 'ignore',
-                  name: 'name',
-                },
-                {type: 'Kind', order: 'descending', name: 'kind'},
-                {type: 'MD5', name: 'hash'},
-                {
-                  doc: 'A field.',
-                  type: ['MD5', 'null'],
-                  aliases: ['hash'],
-                  name: 'nullableHash',
-                },
-                {
-                  type: {
-                    type: 'array',
-                    items: {type: 'long', logicalType: 'date'},
-                  },
-                  name: 'arrayOfDates',
-                },
-                {
-                  type: {type: 'map', values: 'boolean'},
-                  name: 'someMap',
-                  default: {true: true},
-                },
-                {
-                  doc: '',
-                  type: 'string',
-                  name: 'fieldWithEmptyDoc',
-                },
-              ],
-            },
-            {
-              type: 'error',
-              name: 'TestError',
-              doc: 'An error.',
-              fields: [{type: 'string', name: 'message'}],
-            },
-            {type: 'error', name: 'EmptyError', fields: []},
-          ],
-          messages: {
-            hello: {
-              doc: 'Greeting.',
-              response: 'string',
-              request: [{type: 'string', name: 'greeting', default: 'hi'}],
-            },
-            echo: {
-              response: 'TestRecord',
-              request: [{type: 'TestRecord', name: 'record'}],
-            },
-            add: {
-              doc: 'Adding.',
-              response: 'int',
-              request: [
-                {type: 'int', name: 'arg1'},
-                {type: 'int', name: 'arg2'},
-              ],
-            },
-            echoBytes: {
-              doc: 'Echoing.',
-              response: 'bytes',
-              request: [{type: 'bytes', name: 'data'}],
-            },
-            error: {response: 'null', request: [], errors: ['TestError']},
-            errors: {
-              response: 'string',
-              request: [],
-              errors: ['TestError', 'EmptyError'],
-            },
-            ping: {response: 'null', request: [], 'one-way': true},
-            pong: {response: 'null', request: [], 'one-way': true},
+      const schema = await assembleProtocol(fpath);
+      assert.deepEqual(schema, {
+        namespace: 'org.apache.avro.test',
+        protocol: 'Simple',
+        doc: 'An example protocol in Avro IDL.\n\nInspired by the Avro specification IDL page:\nhttps://avro.apache.org/docs/current/idl.html#example',
+        types: [
+          {
+            aliases: ['org.foo.KindOf'],
+            doc: 'An enum.',
+            type: 'enum',
+            name: 'Kind',
+            symbols: ['FOO', 'BAR', 'BAZ'],
           },
-        });
-        done();
+          {
+            doc: 'An enum with a default value.',
+            type: 'enum',
+            name: 'Letters',
+            symbols: ['A', 'B', 'C'],
+            default: 'A',
+          },
+          {type: 'fixed', doc: 'A fixed.', name: 'MD5', size: 16},
+          {
+            type: 'record',
+            name: 'TestRecord',
+            doc: 'A record.',
+            fields: [
+              {
+                type: {type: 'string', foo: 'first and last'},
+                order: 'ignore',
+                name: 'name',
+              },
+              {type: 'Kind', order: 'descending', name: 'kind'},
+              {type: 'MD5', name: 'hash'},
+              {
+                doc: 'A field.',
+                type: ['MD5', 'null'],
+                aliases: ['hash'],
+                name: 'nullableHash',
+              },
+              {
+                type: {
+                  type: 'array',
+                  items: {type: 'long', logicalType: 'date'},
+                },
+                name: 'arrayOfDates',
+              },
+              {
+                type: {type: 'map', values: 'boolean'},
+                name: 'someMap',
+                default: {true: true},
+              },
+              {
+                doc: '',
+                type: 'string',
+                name: 'fieldWithEmptyDoc',
+              },
+            ],
+          },
+          {
+            type: 'error',
+            name: 'TestError',
+            doc: 'An error.',
+            fields: [{type: 'string', name: 'message'}],
+          },
+          {type: 'error', name: 'EmptyError', fields: []},
+        ],
+        messages: {
+          hello: {
+            doc: 'Greeting.',
+            response: 'string',
+            request: [{type: 'string', name: 'greeting', default: 'hi'}],
+          },
+          echo: {
+            response: 'TestRecord',
+            request: [{type: 'TestRecord', name: 'record'}],
+          },
+          add: {
+            doc: 'Adding.',
+            response: 'int',
+            request: [
+              {type: 'int', name: 'arg1'},
+              {type: 'int', name: 'arg2'},
+            ],
+          },
+          echoBytes: {
+            doc: 'Echoing.',
+            response: 'bytes',
+            request: [{type: 'bytes', name: 'data'}],
+          },
+          error: {response: 'null', request: [], errors: ['TestError']},
+          errors: {
+            response: 'string',
+            request: [],
+            errors: ['TestError', 'EmptyError'],
+          },
+          ping: {response: 'null', request: [], 'one-way': true},
+          pong: {response: 'null', request: [], 'one-way': true},
+        },
       });
     });
 
-    test('custom file', (done) => {
+    test('custom file', async () => {
       let fpath = path.join(DPATH, 'Custom.avdl');
-      assembleProtocol(fpath, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          doc: 'A protocol using advanced features.',
-          namespace: 'org.apache.avro.test',
-          messages: {
-            ok: {
-              response: {type: 'enum', symbols: ['SUCCESS', 'FAILURE']},
-              request: [],
-            },
-            hash: {
-              response: 'int',
-              request: [
-                {
-                  name: 'fixed',
-                  type: {type: 'fixed', size: 2},
-                  default: 'aa',
-                },
-                {type: 'long', name: 'length'},
-              ],
-            },
-            import: {
-              response: 'null',
-              request: [],
-              'one-way': true,
-            },
+      const schema = await assembleProtocol(fpath);
+      assert.deepEqual(schema, {
+        doc: 'A protocol using advanced features.',
+        namespace: 'org.apache.avro.test',
+        messages: {
+          ok: {
+            response: {type: 'enum', symbols: ['SUCCESS', 'FAILURE']},
+            request: [],
           },
-          types: [
-            {
-              type: 'record',
-              name: 'Person',
-              fields: [
-                {
-                  type: {
-                    type: 'enum',
-                    name: 'Name',
-                    symbols: ['ANN', 'BOB'],
-                  },
-                  name: 'name',
-                  default: 'ANN',
+          hash: {
+            response: 'int',
+            request: [
+              {
+                name: 'fixed',
+                type: {type: 'fixed', size: 2},
+                default: 'aa',
+              },
+              {type: 'long', name: 'length'},
+            ],
+          },
+          import: {
+            response: 'null',
+            request: [],
+            'one-way': true,
+          },
+        },
+        types: [
+          {
+            type: 'record',
+            name: 'Person',
+            fields: [
+              {
+                type: {
+                  type: 'enum',
+                  name: 'Name',
+                  symbols: ['ANN', 'BOB'],
                 },
-              ],
-            },
-          ],
-        });
-        done();
+                name: 'name',
+                default: 'ANN',
+              },
+            ],
+          },
+        ],
       });
     });
 
-    test('custom import hook', (done) => {
+    test('custom import hook', async () => {
       let opts = {
         importHook: createImportHook({'foo.avdl': 'protocol Foo {}'}),
       };
-      assembleProtocol('foo.avdl', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {protocol: 'Foo'});
-        done();
-      });
+      const schema = await assembleProtocol('foo.avdl', opts);
+      assert.deepEqual(schema, {protocol: 'Foo'});
     });
 
-    test('empty file', (done) => {
+    test('empty file', async () => {
       let opts = {
         importHook: createImportHook({'foo.avdl': ''}),
       };
-      assembleProtocol('foo.avdl', opts, (err) => {
-        assert(/eof/.test(err.message));
-        done();
-      });
+      await assert.rejects(assembleProtocol('foo.avdl', opts), /eof/);
     });
 
-    test('duplicate message', (done) => {
+    test('duplicate message', async () => {
       let hook = createImportHook({
         '1.avdl': 'protocol First { double one(); int one(); }',
       });
-      assembleProtocol('1.avdl', {importHook: hook}, (err) => {
-        assert(/duplicate message/.test(err.message));
-        done();
-      });
+      await assert.rejects(
+        assembleProtocol('1.avdl', {importHook: hook}),
+        /duplicate message/
+      );
     });
 
-    test('import idl', (done) => {
+    test('import idl', async () => {
       let opts = {
         importHook: createImportHook({
           '1.avdl': 'import idl "2.avdl"; protocol First {}',
           '2.avdl': 'protocol Second { fixed One(1); int one(); }',
         }),
       };
-      assembleProtocol('1.avdl', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'First',
-          messages: {one: {request: [], response: 'int'}},
-          types: [{name: 'One', type: 'fixed', size: 1}],
-        });
-        done();
+      const schema = await assembleProtocol('1.avdl', opts);
+      assert.deepEqual(schema, {
+        protocol: 'First',
+        messages: {one: {request: [], response: 'int'}},
+        types: [{name: 'One', type: 'fixed', size: 1}],
       });
     });
 
-    test('import idl from namespaced protocol name', (done) => {
+    test('import idl from namespaced protocol name', async () => {
       let opts = {
         importHook: createImportHook({
           '1.avdl': 'import idl "2.avdl"; protocol first.First {}',
           '2.avdl': 'protocol Second { fixed One(1); }',
         }),
       };
-      assembleProtocol('1.avdl', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'first.First',
-          types: [{name: 'One', type: 'fixed', size: 1, namespace: ''}],
-        });
-        done();
+      const schema = await assembleProtocol('1.avdl', opts);
+      assert.deepEqual(schema, {
+        protocol: 'first.First',
+        types: [{name: 'One', type: 'fixed', size: 1, namespace: ''}],
       });
     });
 
-    test('import idl inside protocol', (done) => {
+    test('import idl inside protocol', async () => {
       let opts = {
         importHook: createImportHook({
           '1.avdl': 'protocol First {int two(); import idl "2.avdl";}',
           '2.avdl': 'protocol Second { fixed Foo(1); }',
         }),
       };
-      assembleProtocol('1.avdl', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'First',
-          messages: {two: {request: [], response: 'int'}},
-          types: [{name: 'Foo', type: 'fixed', size: 1}],
-        });
-        done();
+      const schema = await assembleProtocol('1.avdl', opts);
+      assert.deepEqual(schema, {
+        protocol: 'First',
+        messages: {two: {request: [], response: 'int'}},
+        types: [{name: 'Foo', type: 'fixed', size: 1}],
       });
     });
 
-    test('import idl strip redundant namespaces', (done) => {
+    test('import idl strip redundant namespaces', async () => {
       let opts = {
         importHook: createImportHook({
           '1.avdl':
@@ -272,21 +246,18 @@ suite('specs', () => {
           '3.avdl': 'protocol test.Third { fixed Three(3); }',
         }),
       };
-      assembleProtocol('1.avdl', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'test.First',
-          types: [
-            {name: 'Three', type: 'fixed', size: 3},
-            {name: 'Two', type: 'fixed', size: 2, namespace: 'other'},
-            {name: 'One', type: 'fixed', size: 1},
-          ],
-        });
-        done();
+      const schema = await assembleProtocol('1.avdl', opts);
+      assert.deepEqual(schema, {
+        protocol: 'test.First',
+        types: [
+          {name: 'Three', type: 'fixed', size: 3},
+          {name: 'Two', type: 'fixed', size: 2, namespace: 'other'},
+          {name: 'One', type: 'fixed', size: 1},
+        ],
       });
     });
 
-    test('import idl from nested paths', (done) => {
+    test('import idl from nested paths', async () => {
       let opts = {
         importHook: createImportHook({
           'a/1.avdl': 'import idl "2.avdl"; protocol A1 { fixed One(1); }',
@@ -294,32 +265,29 @@ suite('specs', () => {
           'b/3.avdl': 'protocol B3 { fixed Three(3); }',
         }),
       };
-      assembleProtocol('a/1.avdl', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A1',
-          types: [
-            {name: 'Three', type: 'fixed', size: 3},
-            {name: 'Two', type: 'fixed', size: 2},
-            {name: 'One', type: 'fixed', size: 1},
-          ],
-        });
-        done();
+      const schema = await assembleProtocol('a/1.avdl', opts);
+      assert.deepEqual(schema, {
+        protocol: 'A1',
+        types: [
+          {name: 'Three', type: 'fixed', size: 3},
+          {name: 'Two', type: 'fixed', size: 2},
+          {name: 'One', type: 'fixed', size: 1},
+        ],
       });
     });
 
-    test('duplicate message from import', (done) => {
+    test('duplicate message from import', async () => {
       let hook = createImportHook({
         '1.avdl': 'import idl "2.avdl";\nprotocol First { double one(); }',
         '2.avdl': 'protocol Second { int one(); }',
       });
-      assembleProtocol('1.avdl', {importHook: hook}, (err) => {
-        assert(/duplicate message/.test(err.message));
-        done();
-      });
+      await assert.rejects(
+        assembleProtocol('1.avdl', {importHook: hook}),
+        /duplicate message/
+      );
     });
 
-    test('repeated import', (done) => {
+    test('repeated import', async () => {
       let opts = {
         importHook: createImportHook({
           '1.avdl': 'import idl "2.avdl";import idl "3.avdl";protocol A {}',
@@ -327,19 +295,17 @@ suite('specs', () => {
           '3.avdl': 'protocol C { enum Letter { A } }',
         }),
       };
-      assembleProtocol('1.avdl', opts, (err, schema) => {
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [
-            {name: 'Letter', type: 'enum', symbols: ['A']},
-            {name: 'Number', type: 'enum', symbols: ['ONE']},
-          ],
-        });
-        done();
+      const schema = await assembleProtocol('1.avdl', opts);
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [
+          {name: 'Letter', type: 'enum', symbols: ['A']},
+          {name: 'Number', type: 'enum', symbols: ['ONE']},
+        ],
       });
     });
 
-    test('import protocol', (done) => {
+    test('import protocol', async () => {
       let opts = {
         importHook: createImportHook({
           1: 'import protocol "2";import protocol "3.avpr"; protocol A {}',
@@ -351,18 +317,15 @@ suite('specs', () => {
           '3.avpr': '{"protocol": "C"}',
         }),
       };
-      assembleProtocol('1', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          messages: {ping: {request: [], response: 'boolean'}},
-          types: [{name: 'Letter', type: 'enum', symbols: ['A']}],
-        });
-        done();
+      const schema = await assembleProtocol('1', opts);
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        messages: {ping: {request: [], response: 'boolean'}},
+        types: [{name: 'Letter', type: 'enum', symbols: ['A']}],
       });
     });
 
-    test('import protocol with namespace', (done) => {
+    test('import protocol with namespace', async () => {
       let hook = createImportHook({
         A: 'import protocol "B";import protocol "C";protocol A {}',
         B: JSON.stringify({
@@ -376,20 +339,17 @@ suite('specs', () => {
           types: [{name: 'Letter', type: 'enum', symbols: ['A']}],
         }),
       });
-      assembleProtocol('A', {importHook: hook}, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [
-            {namespace: 'b', name: 'Letter', type: 'enum', symbols: ['A']},
-            {namespace: 'c', name: 'Letter', type: 'enum', symbols: ['A']},
-          ],
-        });
-        done();
+      const schema = await assembleProtocol('A', {importHook: hook});
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [
+          {namespace: 'b', name: 'Letter', type: 'enum', symbols: ['A']},
+          {namespace: 'c', name: 'Letter', type: 'enum', symbols: ['A']},
+        ],
       });
     });
 
-    test('import protocol with namespaced name', (done) => {
+    test('import protocol with namespaced name', async () => {
       let hook = createImportHook({
         A: 'import protocol "B";protocol A {}',
         B: JSON.stringify({
@@ -397,19 +357,14 @@ suite('specs', () => {
           types: [{name: 'Letter', type: 'enum', symbols: ['A']}],
         }),
       });
-      assembleProtocol('A', {importHook: hook}, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [
-            {namespace: 'b', name: 'Letter', type: 'enum', symbols: ['A']},
-          ],
-        });
-        done();
+      const schema = await assembleProtocol('A', {importHook: hook});
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [{namespace: 'b', name: 'Letter', type: 'enum', symbols: ['A']}],
       });
     });
 
-    test('import protocol with duplicate message', (done) => {
+    test('import protocol with duplicate message', async () => {
       let hook = createImportHook({
         A: 'import protocol "B";import protocol "C";protocol A {}',
         B: JSON.stringify({
@@ -421,28 +376,25 @@ suite('specs', () => {
           messages: {ping: {request: [], response: 'boolean'}},
         }),
       });
-      assembleProtocol('A', {importHook: hook}, (err) => {
-        assert(/duplicate message/.test(err.message));
-        done();
-      });
+      await assert.rejects(
+        assembleProtocol('A', {importHook: hook}),
+        /duplicate message/
+      );
     });
 
-    test('import schema', (done) => {
+    test('import schema', async () => {
       let hook = createImportHook({
         1: 'import schema "2"; protocol A {}',
         2: JSON.stringify({name: 'Number', type: 'enum', symbols: ['1']}),
       });
-      assembleProtocol('1', {importHook: hook}, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [{name: 'Number', type: 'enum', symbols: ['1']}],
-        });
-        done();
+      const schema = await assembleProtocol('1', {importHook: hook});
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [{name: 'Number', type: 'enum', symbols: ['1']}],
       });
     });
 
-    test('import hook error', (done) => {
+    test('import hook error', async () => {
       let hook = function ({path: fpath}, cb) {
         if (path.basename(fpath) === 'A.avdl') {
           cb(null, {
@@ -453,13 +405,13 @@ suite('specs', () => {
           cb(new Error('foo'));
         }
       };
-      assembleProtocol('A.avdl', {importHook: hook}, (err) => {
-        assert(/foo/.test(err.message));
-        done();
-      });
+      await assert.rejects(
+        assembleProtocol('A.avdl', {importHook: hook}),
+        /foo/
+      );
     });
 
-    test('import hook idl error', (done) => {
+    test('import hook idl error', async () => {
       let hook = function ({path: fpath}, cb) {
         if (path.basename(fpath) === 'A.avdl') {
           cb(null, {
@@ -470,155 +422,132 @@ suite('specs', () => {
           cb(new Error('bar'));
         }
       };
-      assembleProtocol('A.avdl', {importHook: hook}, (err) => {
-        assert(/bar/.test(err.message));
-        done();
-      });
+      await assert.rejects(
+        assembleProtocol('A.avdl', {importHook: hook}),
+        /bar/
+      );
     });
 
-    test('import invalid kind', (done) => {
+    test('import invalid kind', async () => {
       let hook = createImportHook({'A.avdl': 'import foo "2";protocol A {}'});
-      assembleProtocol('A.avdl', {importHook: hook}, (err) => {
-        assert(/invalid import/.test(err.message));
-        done();
-      });
+      await assert.rejects(
+        assembleProtocol('A.avdl', {importHook: hook}),
+        /invalid import/
+      );
     });
 
-    test('import invalid JSON', (done) => {
+    test('import invalid JSON', async () => {
       let hook = createImportHook({
         1: 'import schema "2"; protocol A {}',
         2: '{',
       });
-      assembleProtocol('1', {importHook: hook}, (err) => {
-        assert(err);
-        assert.equal(err.path, '2');
-        done();
+      await assert.rejects(assembleProtocol('1', {importHook: hook}), {
+        path: '2',
       });
     });
 
-    test('annotated union', (done) => {
+    test('annotated union', async () => {
       let hook = createImportHook({
         1: 'protocol A { /** 1 */ @bar(true) union { null, int } foo(); }',
       });
-      assembleProtocol('1', {importHook: hook}, (err) => {
-        assert(/union annotations/.test(err.message));
-        done();
-      });
+      await assert.rejects(
+        assembleProtocol('1', {importHook: hook}),
+        /union annotations/
+      );
     });
 
-    test('commented import', (done) => {
+    test('commented import', async () => {
       let hook = createImportHook({
         1: '/* import idl "2"; */ // import idl "3"\nprotocol A {}',
         2: 'foo', // Invalid IDL.
         3: 'bar', // Same.
       });
-      assembleProtocol('1', {importHook: hook}, (err) => {
-        assert.strictEqual(err, null);
-        done();
-      });
+      await assembleProtocol('1', {importHook: hook});
     });
 
-    test('qualified name', (done) => {
+    test('qualified name', async () => {
       let hook = createImportHook({
         1: 'protocol A { fixed one.One(1); }',
       });
-      assembleProtocol('1', {importHook: hook}, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [{name: 'one.One', type: 'fixed', size: 1}],
-        });
-        done();
+      const schema = await assembleProtocol('1', {importHook: hook});
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [{name: 'one.One', type: 'fixed', size: 1}],
       });
     });
 
-    test('inline fixed', (done) => {
+    test('inline fixed', async () => {
       let hook = createImportHook({
         1: 'protocol A { record Two { fixed One(1) one; } }',
       });
-      assembleProtocol('1', {importHook: hook}, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [
-            {
-              name: 'Two',
-              type: 'record',
-              fields: [
-                {name: 'one', type: {name: 'One', type: 'fixed', size: 1}},
-              ],
-            },
-          ],
-        });
-        done();
+      const schema = await assembleProtocol('1', {importHook: hook});
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [
+          {
+            name: 'Two',
+            type: 'record',
+            fields: [
+              {name: 'one', type: {name: 'One', type: 'fixed', size: 1}},
+            ],
+          },
+        ],
       });
     });
 
-    test('one way void', (done) => {
+    test('one way void', async () => {
       let hook = createImportHook({
         1: 'protocol A { void ping(); @foo(true) void pong(); }',
       });
       let opts = {importHook: hook, oneWayVoid: true};
-      assembleProtocol('1', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          messages: {
-            ping: {response: 'null', request: [], 'one-way': true},
-            pong: {
-              response: {foo: true, type: 'null'},
-              request: [],
-              'one-way': true,
-            },
+      const schema = await assembleProtocol('1', opts);
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        messages: {
+          ping: {response: 'null', request: [], 'one-way': true},
+          pong: {
+            response: {foo: true, type: 'null'},
+            request: [],
+            'one-way': true,
           },
-        });
-        done();
+        },
       });
     });
 
-    test('javadoc precedence', (done) => {
+    test('javadoc precedence', async () => {
       let hook = createImportHook({
         1: 'protocol A {/**1*/ @doc(2) fixed One(1);}',
       });
       let opts = {importHook: hook, reassignJavadoc: true};
-      assembleProtocol('1', opts, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [{name: 'One', type: 'fixed', size: 1, doc: 2}],
-        });
-        done();
+      const schema = await assembleProtocol('1', opts);
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [{name: 'One', type: 'fixed', size: 1, doc: 2}],
       });
     });
 
-    test('reset namespace', (done) => {
+    test('reset namespace', async () => {
       let hook = createImportHook({
         1: 'protocol A { import idl "2"; }',
         2: '@namespace("b") protocol B { @namespace("") fixed One(1); }',
       });
-      assembleProtocol('1', {importHook: hook}, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [{name: 'One', type: 'fixed', size: 1}],
-        });
-        done();
+      const schema = await assembleProtocol('1', {importHook: hook});
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [{name: 'One', type: 'fixed', size: 1}],
       });
     });
 
-    test('reset nested namespace', (done) => {
+    test('reset nested namespace', async () => {
       let hook = createImportHook({
         1: 'protocol A { import idl "2"; }',
         2: 'import idl "3"; @namespace("b") protocol B {}',
         3: 'protocol C { fixed Two(1); }',
       });
-      assembleProtocol('1', {importHook: hook}, (err, schema) => {
-        assert.strictEqual(err, null);
-        assert.deepEqual(schema, {
-          protocol: 'A',
-          types: [{name: 'Two', type: 'fixed', size: 1}],
-        });
-        done();
+      const schema = await assembleProtocol('1', {importHook: hook});
+      assert.deepEqual(schema, {
+        protocol: 'A',
+        types: [{name: 'Two', type: 'fixed', size: 1}],
       });
     });
 

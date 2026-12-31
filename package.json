@@ -46,24 +46,24 @@
   "scripts": {
     "check-types": "tsc --types node --strict --noEmit types/test/*.ts",
     "clean": "rm -rf coverage node_modules",
-    "cover": "nyc mocha --ui tdd",
-    "fix": "prettier --write \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" eslint.config.mjs && eslint . --fix --prune-suppressions",
-    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" eslint.config.mjs",
+    "cover": "vitest run --coverage",
+    "fix": "prettier --write \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
+    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\"",
     "perf": "node --expose-gc ./etc/scripts/perf etc/schemas/*",
-    "test": "mocha --ui tdd --reporter dot"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@mtth/eslint-plugin": "0.10.5",
     "@mtth/prettier-typescript": "0.10.5",
     "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
     "benchmark": "~2.1.4",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
-    "mocha": "^12.0.3",
-    "nyc": "^18.0.0",
     "prettier": "3.10.3",
     "tmp": "^0.2.7",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "author": {
     "name": "Matthieu Monsch",
