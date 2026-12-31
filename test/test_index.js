@@ -4,9 +4,9 @@ const {once} = require('node:events');
 const {setTimeout: delay} = require('node:timers/promises');
 
 const index = require('../lib'),
-  specs = require('../lib/specs'),
-  types = require('../lib/types'),
-  {isBufferLike, Tap} = require('../lib/utils'),
+  specs = require('@avro/idl'),
+  types = require('@avro/types'),
+  {isBufferLike, Tap} = require('../packages/types/lib/utils'),
   assert = require('assert'),
   path = require('path'),
   tmp = require('tmp');

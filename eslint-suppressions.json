@@ -97,18 +97,15 @@
       "count": 4
     }
   },
-  "lib/containers.js": {
-    "no-else-return": {
+  "lib/index.js": {
+    "no-useless-assignment": {
       "count": 1
     },
-    "object-shorthand": {
-      "count": 2
-    },
     "prefer-const": {
-      "count": 44
+      "count": 9
     }
   },
-  "lib/files.js": {
+  "packages/idl/lib/files.js": {
     "curly": {
       "count": 2
     },
@@ -116,20 +113,7 @@
       "count": 4
     }
   },
-  "lib/index.js": {
-    "no-useless-assignment": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 14
-    }
-  },
-  "lib/platform.js": {
-    "prefer-const": {
-      "count": 3
-    }
-  },
-  "lib/specs.js": {
+  "packages/idl/lib/specs.js": {
     "consistent-return": {
       "count": 4
     },
@@ -155,7 +139,23 @@
       "count": 5
     }
   },
-  "lib/types.js": {
+  "packages/streams/lib/containers.js": {
+    "no-else-return": {
+      "count": 1
+    },
+    "object-shorthand": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 44
+    }
+  },
+  "packages/types/lib/platform.js": {
+    "prefer-const": {
+      "count": 3
+    }
+  },
+  "packages/types/lib/types.js": {
     "consistent-return": {
       "count": 4
     },
@@ -175,7 +175,7 @@
       "count": 4
     }
   },
-  "lib/utils.js": {
+  "packages/types/lib/utils.js": {
     "curly": {
       "count": 2
     },

@@ -28,10 +28,14 @@
     "type"
   ],
   "files": [
-    "dist/*.js",
-    "dist/*.d.ts",
     "lib",
-    "types/*.d.ts"
+    "packages/idl/lib/*.js",
+    "packages/streams/lib/*.js",
+    "packages/types/lib/*.js",
+    "packages/types/dist/*.js",
+    "packages/types/dist/*.d.ts",
+    "packages/types/index.d.ts",
+    "types/index.d.ts"
   ],
   "main": "./lib",
   "types": "./types",
@@ -39,16 +43,12 @@
     ".": {
       "types": "./types/index.d.ts",
       "default": "./lib/index.js"
-    },
-    "./types": {
-      "types": "./types/types.d.ts",
-      "default": "./lib/public-types.js"
     }
   },
   "imports": {
     "#hash": {
-      "node": "./lib/platform.js",
-      "default": "./lib/md5.js"
+      "node": "./packages/types/lib/platform.js",
+      "default": "./packages/types/lib/md5.js"
     }
   },
   "packageManager": "pnpm@12.31.0",
@@ -56,20 +56,22 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "tsc -p src",
-    "check-types": "tsc -p src --noEmit && tsc --types node --strict --noEmit types/test/*.ts",
-    "clean": "rm -rf coverage node_modules dist",
+    "build": "pnpm --filter @avro/types run build",
+    "check-types": "pnpm --filter @avro/types run check-types && tsc --types node --strict --noEmit types/test/*.ts",
+    "clean": "rm -rf coverage node_modules packages/*/node_modules packages/types/dist",
     "cover": "pnpm run build && vitest run --coverage",
-    "fix": "prettier --write \"{lib,src,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
-    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,src,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" \"*.config.mjs\"",
+    "fix": "prettier --write \"{lib,test,types,etc,packages}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
+    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,test,types,etc,packages}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"etc/scripts/*\" \"*.config.mjs\"",
     "perf": "pnpm run build && node --random-seed=42 ./etc/scripts/perf",
     "prepack": "pnpm run build",
     "test": "pnpm run build && vitest run"
   },
   "devDependencies": {
+    "@avro/idl": "workspace:*",
+    "@avro/streams": "workspace:*",
+    "@avro/types": "workspace:*",
     "@mtth/eslint-plugin": "0.10.5",
     "@mtth/prettier-typescript": "0.10.5",
-    "@mtth/tsconfig": "0.10.5",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",

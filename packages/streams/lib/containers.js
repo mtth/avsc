@@ -9,8 +9,8 @@
  * container files without depending on the filesystem.
  */
 
-let types = require('./types'),
-  utils = require('./utils'),
+let types = require('../../types/lib'),
+  utils = require('../../types/lib/utils'),
   stream = require('stream');
 
 const DECODER = new TextDecoder();

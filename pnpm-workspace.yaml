@@ -1,2 +1,5 @@
+packages:
+  - packages/*
+
 minimumReleaseAgeExclude:
   - '@mtth/eslint-plugin@0.10.5'

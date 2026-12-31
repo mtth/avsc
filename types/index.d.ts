@@ -6,8 +6,8 @@
 
 import * as stream from 'stream';
 
-import {Schema, Type} from './types';
-export * from './types';
+import {Schema, Type} from '../packages/types/index';
+export * from '../packages/types/index';
 
 type Callback<V, Err = any> = (err: Err | null, value?: V) => void;
 

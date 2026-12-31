@@ -1,7 +1,7 @@
 'use strict';
 
-let types = require('../lib/types'),
-  utils = require('../lib/utils'),
+let types = require('../packages/types/lib/types'),
+  utils = require('../packages/types/lib/utils'),
   assert = require('assert'),
   buffer = require('buffer');
 

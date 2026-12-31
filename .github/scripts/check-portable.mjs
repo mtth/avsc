@@ -8,10 +8,7 @@ import {runInNewContext} from 'node:vm';
 import {rolldown} from 'rolldown';
 
 const require = createRequire(join(cwd(), 'package.json'));
-const avro = require('avsc');
-const portable = require('avsc/types');
-assert.equal(portable.Type, avro.Type);
-assert.equal(portable.types, avro.types);
+const portable = require('@avro/types');
 assert.equal(portable.Type.forSchema('int').fingerprint('sha256').length, 32);
 
 const bundle = await rolldown({

@@ -2,7 +2,7 @@
 
 const {promisify} = require('node:util');
 
-let specs = require('../lib/specs'),
+let specs = require('@avro/idl'),
   assert = require('assert'),
   path = require('path');
 

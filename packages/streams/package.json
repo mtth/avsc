@@ -1,0 +1,10 @@
+{
+  "name": "@avro/streams",
+  "version": "6.0.0-rc.1",
+  "private": true,
+  "license": "MIT",
+  "main": "./lib/containers.js",
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

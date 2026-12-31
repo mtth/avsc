@@ -8,7 +8,9 @@ import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
 const consumer = argv[2];
-const root = join(consumer, 'node_modules/avsc');
+const name = argv[3];
+const path = join('node_modules', name);
+const root = join(consumer, path);
 const manifest = require(join(root, 'package.json'));
 for (const key of [
   'dependencies',
@@ -21,12 +23,15 @@ for (const key of [
   assert(deps !== true && !Object.keys(deps ?? {}).length, key);
 }
 const lock = require(join(consumer, 'package-lock.json'));
-assert.deepEqual(Object.keys(lock.packages).sort(), ['', 'node_modules/avsc']);
+assert.deepEqual(Object.keys(lock.packages).sort(), ['', path]);
 
 // Check both implementations before allowing the private hash import.
+const lib = name === 'avsc' ? './packages/types/lib' : './lib';
+assert.equal(manifest.name, name);
+assert.deepEqual(Object.keys(manifest.exports), ['.']);
 assert.deepEqual(manifest.imports['#hash'], {
-  node: './lib/platform.js',
-  default: './lib/md5.js',
+  node: lib + '/platform.js',
+  default: lib + '/md5.js',
 });
 for (const file of readdirSync(root, {recursive: true})) {
   assert(!file.split('/').includes('node_modules'), file);
@@ -36,17 +41,23 @@ for (const file of readdirSync(root, {recursive: true})) {
   const source = readFileSync(join(root, file), 'utf8');
   const {importedFiles} = ts.preProcessFile(source, true, true);
   for (const {fileName} of importedFiles) {
-    const local = /^\.\.?\//.test(fileName) &&
+    const local =
+      /^\.\.?\//.test(fileName) &&
       join(dirname(file), fileName).split('/')[0] !== '..';
-    assert(fileName === '#hash' || isBuiltin(fileName) || local,
-           `${file} imports ${fileName}`);
+    assert(
+      fileName === '#hash' || isBuiltin(fileName) || local,
+      `${file} imports ${fileName}`
+    );
   }
 }
 
-// Give tsc only the Node declarations and their dependency. Keep both out of
-// the runtime module search path and avoid symlinks back into the checkout.
-const node = require.resolve('@types/node/package.json');
-const undici = createRequire(node).resolve('undici-types/package.json');
-cpSync(dirname(node), join(consumer, 'types/node'), {recursive: true});
-cpSync(dirname(undici), join(consumer, 'types/node_modules/undici-types'),
-       {recursive: true});
+if (name === 'avsc') {
+  // Give tsc only the Node declarations and their dependency. Keep both out of
+  // the runtime module search path and avoid symlinks back into the checkout.
+  const node = require.resolve('@types/node/package.json');
+  const undici = createRequire(node).resolve('undici-types/package.json');
+  cpSync(dirname(node), join(consumer, 'types/node'), {recursive: true});
+  cpSync(dirname(undici), join(consumer, 'types/node_modules/undici-types'), {
+    recursive: true,
+  });
+}

@@ -185,13 +185,19 @@ importers:
 
   .:
     devDependencies:
+      '@avro/idl':
+        specifier: workspace:*
+        version: link:packages/idl
+      '@avro/streams':
+        specifier: workspace:*
+        version: link:packages/streams
+      '@avro/types':
+        specifier: workspace:*
+        version: link:packages/types
       '@mtth/eslint-plugin':
         specifier: 0.10.5
         version: 0.10.5(@typescript-eslint/eslint-plugin@8.79.0(@typescript-eslint/parser@8.79.0(eslint@10.17.0)(typescript@6.0.3))(eslint@10.17.0)(typescript@6.0.3))(eslint@10.17.0)(typescript@6.0.3)
       '@mtth/prettier-typescript':
-        specifier: 0.10.5
-        version: 0.10.5
-      '@mtth/tsconfig':
         specifier: 0.10.5
         version: 0.10.5
       '@types/node':
@@ -221,6 +227,22 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(vite@8.4.6(@types/node@22.20.8))
+
+  packages/idl: {}
+
+  packages/streams: {}
+
+  packages/types:
+    devDependencies:
+      '@mtth/tsconfig':
+        specifier: 0.10.5
+        version: 0.10.5
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
 packages:
 
