@@ -6,5 +6,8 @@
   "main": "./lib/specs.js",
   "engines": {
     "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "pnpm -w run test packages/idl/test"
   }
 }

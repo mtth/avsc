@@ -186,7 +186,7 @@
       "count": 1
     }
   },
-  "test/test_containers.js": {
+  "packages/streams/test/test_containers.js": {
     "object-shorthand": {
       "count": 2
     },
@@ -199,12 +199,12 @@
       "count": 7
     }
   },
-  "test/test_specs.js": {
+  "packages/idl/test/test_specs.js": {
     "prefer-const": {
       "count": 48
     }
   },
-  "test/test_types.js": {
+  "packages/types/test/test_types.js": {
     "consistent-return": {
       "count": 9
     },
@@ -227,7 +227,7 @@
       "count": 2
     }
   },
-  "test/test_utils.js": {
+  "packages/types/test/test_utils.js": {
     "object-shorthand": {
       "count": 21
     },

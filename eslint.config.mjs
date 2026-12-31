@@ -9,14 +9,17 @@ export default defineConfig(
   {
     files: [
       'lib/**/*.js',
-      'packages/*/lib/**/*.js',
+      'packages/*/{lib,test}/**/*.js',
       'test/**/*.js',
       'etc/**/*.js',
       'etc/scripts/*',
     ],
     languageOptions: {sourceType: 'commonjs', globals: globals.node},
   },
-  {files: ['test/**/*.js'], languageOptions: {globals: globals.vitest}},
+  {
+    files: ['test/**/*.js', 'packages/*/test/**/*.js'],
+    languageOptions: {globals: globals.vitest},
+  },
   {
     files: ['**/*.js', 'etc/scripts/*'],
     rules: {'no-new-func': 'error', 'no-loop-func': 'error'},

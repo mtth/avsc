@@ -134,7 +134,9 @@ Run `pnpm run build` before using a fresh checkout directly. This compiles
 Tests, benchmarks and packing run the build automatically. Run
 `bash .github/scripts/check-package.sh` to test the two tarballs in isolation.
 
-Run `pnpm run cover` to run the Vitest suite with V8 coverage.
+Unit tests live in each package. Run `pnpm --filter @avro/types test` to test
+one package or `pnpm test` for all packages and the root integration tests.
+Shared fixtures live in `test/dat/`. Run `pnpm run cover` for V8 coverage.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks

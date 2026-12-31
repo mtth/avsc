@@ -119,7 +119,7 @@ suite('containers', () => {
     });
 
     suite('collection limits', () => {
-      const {Tap} = require('../packages/types/lib/utils');
+      const {Tap} = require('../../types/lib/utils');
       const defaultLimit = Tap.withCapacity(0).remainingItems;
       const schema = {type: 'array', items: 'int'};
 
