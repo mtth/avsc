@@ -730,6 +730,27 @@ suite('specs', () => {
       );
     });
 
+    test('field javadoc after the type', () => {
+      assert.deepEqual(
+        readSchema('record { string /** First. */ first; int /** Second. */ second; }'),
+        {type: 'record', fields: [
+          {type: 'string', name: 'first', doc: 'First.'},
+          {type: 'int', name: 'second', doc: 'Second.'}
+        ]}
+      );
+    });
+
+    test('optional field javadoc and explicit annotation precedence', () => {
+      assert.deepEqual(
+        readSchema('record { int? /** Optional. */ first = null; ' +
+          'string /** Inline. */ @doc("Explicit.") second; }'),
+        {type: 'record', fields: [
+          {type: ['null', 'int'], name: 'first', doc: 'Optional.', default: null},
+          {type: 'string', name: 'second', doc: 'Explicit.'}
+        ]}
+      );
+    });
+
     test('optional field no default value', () => {
       const usingQuestionMark = readSchema('record { int? optionalInt; }');
       const usingUnion = readSchema('record { union{null,int} optionalInt; }');
@@ -772,6 +793,15 @@ suite('specs', () => {
       assert.deepEqual(readProtocol('protocol { /** Foo. */ int; }'), {
         types: [{doc: 'Foo.', type: 'int'}],
       });
+    });
+
+    test('request parameter javadoc after the type', () => {
+      const protocol = readProtocol('protocol P { void f(' +
+        'string /** First. */ first, int /** Second. */ second); }');
+      assert.deepEqual(protocol.messages.f.request, [
+        {type: 'string', name: 'first', doc: 'First.'},
+        {type: 'int', name: 'second', doc: 'Second.'}
+      ]);
     });
 
     test('invalid message suffix', () => {
