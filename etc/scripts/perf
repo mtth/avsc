@@ -17,6 +17,8 @@ const {values: options, positionals} = parseArgs({
   },
 });
 const target = options.target ? require(resolve(options.target)) : avro;
+// Older versions require Buffer methods when decoding strings and bytes.
+const needsBuffer = Buffer.isBuffer(target.Type.forSchema('int').toBuffer(0));
 const paths = positionals.length
   ? positionals
   : readdirSync('etc/schemas')
@@ -50,14 +52,15 @@ for (const path of paths) {
   // Generate wire data with the checkout, even when measuring another version.
   const source = avro.Type.forSchema(schema, opts);
   const type = target.Type.forSchema(schema, opts);
-  const buffers = Array.from({length: 1000}, () =>
-    Buffer.from(source.toBuffer(source.random()))
-  );
+  const buffers = Array.from({length: 1000}, () => {
+    const bytes = source.toBuffer(source.random());
+    return needsBuffer ? Buffer.from(bytes) : bytes;
+  });
   const values = buffers.map((buffer) => {
     digest.update(buffer);
     const value = type.fromBuffer(buffer);
     assert(type.isValid(value));
-    assert(buffer.equals(type.toBuffer(value)));
+    assert.deepEqual(type.toBuffer(value), buffer);
     return value;
   });
 
