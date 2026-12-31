@@ -125,6 +125,11 @@ pnpm test
 pnpm run check-types
 ```
 
+Run `pnpm run build` before using a fresh checkout directly. TypeScript modules
+in `src/` use ES module syntax and compile to CommonJS in `dist/` alongside
+their generated declarations. The public API still uses `types/index.d.ts`.
+Tests, benchmarks and packing run the build automatically.
+
 Run `pnpm run cover` to run the Vitest suite with V8 coverage.
 
 
