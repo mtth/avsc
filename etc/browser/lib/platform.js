@@ -20,7 +20,7 @@ function getHash(str, algorithm) {
  * @param {Function} fn The function to deprecate.
  * @returns That same function
  */
-function deprecate (fn) {
+function deprecate(fn) {
   return fn;
 }
 

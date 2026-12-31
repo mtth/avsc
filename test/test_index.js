@@ -5,22 +5,22 @@ if (process.browser) {
 }
 
 const index = require('../lib'),
-    specs = require('../lib/specs'),
-    types = require('../lib/types'),
-    {isBufferLike, Tap} = require('../lib/utils'),
-    assert = require('assert'),
-    path = require('path'),
-    tmp = require('tmp');
+  specs = require('../lib/specs'),
+  types = require('../lib/types'),
+  {isBufferLike, Tap} = require('../lib/utils'),
+  assert = require('assert'),
+  path = require('path'),
+  tmp = require('tmp');
 
 let DPATH = path.join(__dirname, 'dat');
-
 
 suite('index', () => {
   test('createFileDecoder', (cb) => {
     let n = 0;
     let schema = specs.read(path.join(DPATH, 'Person.avsc'));
     let type = index.Type.forSchema(schema);
-    index.createFileDecoder(path.join(DPATH, 'person-10.avro'))
+    index
+      .createFileDecoder(path.join(DPATH, 'person-10.avro'))
       .on('metadata', (writerType) => {
         assert.equal(writerType.toString(), type.toString());
       })
@@ -40,8 +40,8 @@ suite('index', () => {
       name: 'Person',
       fields: [
         {name: 'name', type: 'string'},
-        {name: 'age', type: 'int'}
-      ]
+        {name: 'age', type: 'int'},
+      ],
     });
     let path = tmp.fileSync().name;
     let encoder = index.createFileEncoder(path, type);
@@ -49,8 +49,10 @@ suite('index', () => {
     encoder.end({name: 'Bob', age: 33});
     let n = 0;
     encoder.on('finish', () => {
-      setTimeout(() => { // Hack to wait until the file is flushed.
-        index.createFileDecoder(path)
+      setTimeout(() => {
+        // Hack to wait until the file is flushed.
+        index
+          .createFileDecoder(path)
           .on('data', (obj) => {
             n++;
             assert(type.isValid(obj));
@@ -86,5 +88,4 @@ suite('index', () => {
     );
     assert(header !== null);
   });
-
 });

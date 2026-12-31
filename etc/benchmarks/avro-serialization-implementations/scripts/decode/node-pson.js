@@ -3,7 +3,7 @@
 'use strict';
 
 let avsc = require('../../../../lib'),
-    pson = require('pson');
+  pson = require('pson');
 
 let dataPath = process.argv[2];
 if (!dataPath) {
@@ -15,8 +15,11 @@ let bufs = [];
 let pPair = new pson.ProgressivePair([]);
 let sPair;
 
-avsc.createFileDecoder(dataPath)
-  .on('data', (record) => { bufs.push(pPair.toBuffer(record)); })
+avsc
+  .createFileDecoder(dataPath)
+  .on('data', (record) => {
+    bufs.push(pPair.toBuffer(record));
+  })
   .on('end', () => {
     let n = 0;
     sPair = new pson.StaticPair(pPair.decoder.dict);
@@ -28,9 +31,8 @@ avsc.createFileDecoder(dataPath)
     if (n < 0) {
       throw new Error('no');
     }
-    console.log(1000 * (time[0] + time[1] * 1e-9) / (bufs.length * loops));
+    console.log((1000 * (time[0] + time[1] * 1e-9)) / (bufs.length * loops));
   });
-
 
 function loop() {
   let n = 0;

@@ -1,10 +1,10 @@
 'use strict';
 
 let avro = require('../../../../../lib'),
-    net = require('net');
+  net = require('net');
 
-
-let protocol = avro.parse('./src/main/avro/math.avpr')
+let protocol = avro
+  .parse('./src/main/avro/math.avpr')
   .on('add', (req, ee, cb) => {
     let res = req.pair.left + req.pair.right;
     console.log(req);
@@ -12,5 +12,10 @@ let protocol = avro.parse('./src/main/avro/math.avpr')
     cb(null, res);
   });
 
-net.createServer((con) => { protocol.createListener(con); })
-  .listen(65111, () => { console.log('listening'); });
+net
+  .createServer((con) => {
+    protocol.createListener(con);
+  })
+  .listen(65111, () => {
+    console.log('listening');
+  });
