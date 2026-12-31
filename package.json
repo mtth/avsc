@@ -44,12 +44,11 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "check-format": "prettier --check \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" eslint.config.mjs",
     "check-types": "tsc --types node --strict --noEmit types/test/*.ts",
     "clean": "rm -rf coverage node_modules",
     "cover": "nyc mocha --ui tdd",
-    "format": "prettier --write \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" eslint.config.mjs",
-    "lint": "eslint . --max-warnings 0",
+    "fix": "prettier --write \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" eslint.config.mjs && eslint . --fix --prune-suppressions",
+    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,test,types,etc}/**/*.{js,ts,mjs,cjs}\" \"etc/scripts/*\" eslint.config.mjs",
     "perf": "node --expose-gc ./etc/scripts/perf etc/schemas/*",
     "test": "mocha --ui tdd --reporter dot"
   },
