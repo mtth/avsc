@@ -159,6 +159,13 @@ suite('types', () => {
       assert(t2.isValid(f));
     });
 
+    test('resolve a large negative long to an exact double', () => {
+      const reader = Type.forSchema('double');
+      const resolver = reader.createResolver(Type.forSchema('long'));
+      const buf = Buffer.from('8380808080808020', 'hex');
+      assert.strictEqual(reader.fromBuffer(buf, resolver), -(2 ** 53 + 2));
+    });
+
     test('large signed longs retain the zigzag sign bit', () => {
       const tap = Tap.withCapacity(10);
       const buf = Buffer.from('8180808080808010', 'hex');
@@ -1421,6 +1428,18 @@ suite('types', () => {
         assert.throws(() => t.compareBuffers(buf, one), limit);
         assert.throws(() => t.compareBuffers(one, buf), limit);
       });
+    });
+
+    test('array comparisons reject incomplete block headers', () => {
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      for (const prefix of [[], [2, 2]]) {
+        const full = Buffer.from([...prefix, 0]);
+        for (const suffix of [[], [128], [1], [1, 128]]) {
+          const partial = Buffer.from([...prefix, ...suffix]);
+          assert.throws(() => t.compareBuffers(partial, full), /truncated buffer/);
+          assert.throws(() => t.compareBuffers(full, partial), /truncated buffer/);
+        }
+      }
     });
 
     test('array comparisons stop at the first incomplete item', () => {
