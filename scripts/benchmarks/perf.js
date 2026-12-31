@@ -19,12 +19,13 @@ const {values: options, positionals} = parseArgs({
 const target = options.target ? require(resolve(options.target)) : avro;
 // Older versions require Buffer methods when decoding strings and bytes.
 const needsBuffer = Buffer.isBuffer(target.Type.forSchema('int').toBuffer(0));
+const schemaDir = resolve(__dirname, 'schemas');
 const paths = positionals.length
   ? positionals
-  : readdirSync('etc/schemas')
+  : readdirSync(schemaDir)
       .filter((name) => name.endsWith('.avsc'))
       .sort()
-      .map((name) => 'etc/schemas/' + name);
+      .map((name) => resolve(schemaDir, name));
 const digest = createHash('sha256');
 
 function measure(batch) {
