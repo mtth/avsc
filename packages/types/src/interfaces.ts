@@ -63,9 +63,6 @@ export type Schema<T = never> =
   | ReadonlyArray<Schema<T>>
   | T;
 
-/** A schema that can contain already instantiated types. */
-export type SchemaInput = Schema<Type>;
-
 export interface Scope {
   readonly namespace?: string;
   readonly path: ReadonlyArray<string>;
@@ -80,11 +77,11 @@ export interface ParseTypeOptions {
   readonly logicalTypes?: Readonly<
     Record<
       string,
-      new (schema: SchemaInput, opts: ParseTypeOptions) => LogicalType
+      new (schema: Schema<Type>, opts: ParseTypeOptions) => LogicalType
     >
   >;
   readonly typeHook?: (
-    schema: SchemaInput,
+    schema: Schema<Type>,
     opts: ParseTypeOptions,
     scope: Scope
   ) => Type | undefined;

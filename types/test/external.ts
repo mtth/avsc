@@ -2,7 +2,7 @@ import {
   isType,
   LogicalType,
   parseType,
-  type SchemaInput,
+  type Schema,
   type Type,
 } from '@avro/types';
 
@@ -14,7 +14,7 @@ type Infer<S> = S extends 'string'
       ? Infer<E>[]
       : unknown;
 
-function compile<const S extends SchemaInput>(schema: S): Type<Infer<S>> {
+function compile<const S extends Schema<Type>>(schema: S): Type<Infer<S>> {
   return parseType<Infer<S>>(schema);
 }
 const strings = compile({type: 'array', items: 'string'});

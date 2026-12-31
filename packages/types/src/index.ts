@@ -5,7 +5,7 @@ import type {
   LogicalType as Logical,
   LongMethods,
   ParseTypeOptions,
-  SchemaInput,
+  Schema,
   SomeType,
   Type,
 } from './interfaces';
@@ -16,7 +16,7 @@ export {ValidationError, type ValidationIssue} from './values';
 
 /** Compile a schema with caller-supplied output and input types. */
 export function parseType<O = unknown, I = O>(
-  schema: SchemaInput,
+  schema: Schema<Type>,
   options?: ParseTypeOptions
 ): Type<O, I> {
   return RealType.forSchema(schema, options) as Type<O, I>;
@@ -67,7 +67,7 @@ export function setMaxCollectionItems(limit: number): void {
 }
 
 const LogicalBase = BaseLogicalType as unknown as new <O, I, U, J>(
-  schema: SchemaInput,
+  schema: Schema<Type>,
   opts?: ParseTypeOptions
 ) => Logical<O, I, U, J>;
 
