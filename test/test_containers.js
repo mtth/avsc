@@ -539,6 +539,25 @@ suite('containers', () => {
         });
       });
 
+      test('destroy settles a write during decompression', (cb) => {
+        const pending = [];
+        const errors = [];
+        const decoder = new BlockDecoder({
+          codecs: {'null': (data, done) => { pending.push(done); }},
+        }).on('close', () => {
+          assert.strictEqual(pending.length, 2);
+          pending[0](null, Buffer.alloc(0));
+          pending[1](new Error('late codec error'));
+          assert.strictEqual(errors.length, 1);
+          assert.match(errors[0].message, /destroyed/);
+          assert.strictEqual(decoder.writableLength, 0);
+          cb();
+        });
+        const chunk = Buffer.concat([headerBuf, emptyBlock(1), emptyBlock(1)]);
+        decoder.write(chunk, (err) => { errors.push(err); });
+        decoder.destroy();
+      });
+
       test('negative block length fails at EOF', (cb) => {
         const decoder = new BlockDecoder().on('error', (err) => {
           assert.match(err.message, /invalid block length/);
