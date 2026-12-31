@@ -16,10 +16,9 @@
  */
 
 let avro = require('../../lib'),
-    Benchmark = require('benchmark'),
-    path = require('path'),
-    fs = require('fs');
-
+  Benchmark = require('benchmark'),
+  path = require('path'),
+  fs = require('fs');
 
 let paths = process.argv.slice(2);
 let index = paths.indexOf('-w');
@@ -60,40 +59,52 @@ paths.forEach((fpath) => {
 
   let stats = [];
   let bench = new Benchmark().on('complete', function () {
-    let s = '' + (NUM_VALUES * this.hz | 0);
+    let s = '' + ((NUM_VALUES * this.hz) | 0);
     s = s.replace(/(?=(?:\d{3})+$)(?!\b)/g, ',');
     s = (s + '            ').slice(0, 12);
     stats.push(s);
   });
 
   maybeGC();
-  bench.clone({fn: function () {
-    for (let i = 0, l = NUM_VALUES; i < l; i++) {
-      let val = type.fromBuffer(bufs[i]);
-      if (val.$) {
-        throw new Error();
-      }
-    }
-  }}).run();
+  bench
+    .clone({
+      fn: function () {
+        for (let i = 0, l = NUM_VALUES; i < l; i++) {
+          let val = type.fromBuffer(bufs[i]);
+          if (val.$) {
+            throw new Error();
+          }
+        }
+      },
+    })
+    .run();
 
   maybeGC();
-  bench.clone({fn: function () {
-    for (let i = 0, l = NUM_VALUES; i < l; i++) {
-      let buf = type.toBuffer(values[i]);
-      if (!buf.length) {
-        throw new Error();
-      }
-    }
-  }}).run();
+  bench
+    .clone({
+      fn: function () {
+        for (let i = 0, l = NUM_VALUES; i < l; i++) {
+          let buf = type.toBuffer(values[i]);
+          if (!buf.length) {
+            throw new Error();
+          }
+        }
+      },
+    })
+    .run();
 
   maybeGC();
-  bench.clone({fn: function () {
-    for (let i = 0, l = NUM_VALUES; i < l; i++) {
-      if (!type.isValid(values[i])) {
-        throw new Error();
-      }
-    }
-  }}).run();
+  bench
+    .clone({
+      fn: function () {
+        for (let i = 0, l = NUM_VALUES; i < l; i++) {
+          if (!type.isValid(values[i])) {
+            throw new Error();
+          }
+        }
+      },
+    })
+    .run();
 
   stats.push(path.basename(fpath));
   console.log(stats.join('\t| '));

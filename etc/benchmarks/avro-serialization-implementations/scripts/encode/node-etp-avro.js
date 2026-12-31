@@ -3,17 +3,21 @@
 'use strict';
 
 let avro = require('etp-avro'),
-    {Buffer} = require('buffer'),
-    avsc = require('../../../../lib');
-
+  {Buffer} = require('buffer'),
+  avsc = require('../../../../lib');
 
 let loops = 2;
 let records = [];
 let cache, schema, writer;
 
-avsc.createFileDecoder(process.argv[2])
-  .on('metadata', (type) => { schema = JSON.parse(type.toString()); })
-  .on('data', (record) => { records.push(record); })
+avsc
+  .createFileDecoder(process.argv[2])
+  .on('metadata', (type) => {
+    schema = JSON.parse(type.toString());
+  })
+  .on('data', (record) => {
+    records.push(record);
+  })
   .on('end', () => {
     let n = 0;
     let time = process.hrtime();
@@ -26,7 +30,7 @@ avsc.createFileDecoder(process.argv[2])
     if (n <= 0) {
       throw new Error('no');
     }
-    console.log(1000 * (time[0] + time[1] * 1e-9) / (records.length * loops));
+    console.log((1000 * (time[0] + time[1] * 1e-9)) / (records.length * loops));
   });
 
 function loop() {

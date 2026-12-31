@@ -12,8 +12,11 @@ if (!dataPath) {
 let loops = 5;
 let strs = [];
 
-avsc.createFileDecoder(dataPath)
-  .on('data', (record) => { strs.push(JSON.stringify(record)); })
+avsc
+  .createFileDecoder(dataPath)
+  .on('data', (record) => {
+    strs.push(JSON.stringify(record));
+  })
   .on('end', () => {
     let n = 0;
     let time = process.hrtime();
@@ -24,9 +27,8 @@ avsc.createFileDecoder(dataPath)
     if (n < 0) {
       throw new Error('no');
     }
-    console.log(1000 * (time[0] + time[1] * 1e-9) / (strs.length * loops));
+    console.log((1000 * (time[0] + time[1] * 1e-9)) / (strs.length * loops));
   });
-
 
 function loop() {
   let n = 0;

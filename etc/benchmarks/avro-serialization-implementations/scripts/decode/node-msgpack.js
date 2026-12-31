@@ -3,7 +3,7 @@
 'use strict';
 
 let avsc = require('../../../../lib'),
-    msgpack = require('msgpack-lite');
+  msgpack = require('msgpack-lite');
 
 let dataPath = process.argv[2];
 if (!dataPath) {
@@ -13,8 +13,11 @@ if (!dataPath) {
 let loops = 2;
 let bufs = [];
 
-avsc.createFileDecoder(dataPath)
-  .on('data', (record) => { bufs.push(msgpack.encode(record)); })
+avsc
+  .createFileDecoder(dataPath)
+  .on('data', (record) => {
+    bufs.push(msgpack.encode(record));
+  })
   .on('end', () => {
     let n = 0;
     let time = process.hrtime();
@@ -25,9 +28,8 @@ avsc.createFileDecoder(dataPath)
     if (n < 0) {
       throw new Error('no');
     }
-    console.log(1000 * (time[0] + time[1] * 1e-9) / (bufs.length * loops));
+    console.log((1000 * (time[0] + time[1] * 1e-9)) / (bufs.length * loops));
   });
-
 
 function loop() {
   let n = 0;

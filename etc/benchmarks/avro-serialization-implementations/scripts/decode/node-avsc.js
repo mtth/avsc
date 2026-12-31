@@ -13,9 +13,14 @@ let loops = 5;
 let bufs = [];
 let type = null;
 
-avsc.createFileDecoder(dataPath)
-  .on('metadata', (writerType) => { type = writerType; })
-  .on('data', (record) => { bufs.push(record.toBuffer()); })
+avsc
+  .createFileDecoder(dataPath)
+  .on('metadata', (writerType) => {
+    type = writerType;
+  })
+  .on('data', (record) => {
+    bufs.push(record.toBuffer());
+  })
   .on('end', () => {
     let n = 0;
     let time = process.hrtime();
@@ -26,9 +31,8 @@ avsc.createFileDecoder(dataPath)
     if (n < 0) {
       console.error('no');
     }
-    console.log(1000 * (time[0] + time[1] * 1e-9) / (bufs.length * loops));
+    console.log((1000 * (time[0] + time[1] * 1e-9)) / (bufs.length * loops));
   });
-
 
 function loop() {
   let n = 0;

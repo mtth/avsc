@@ -103,10 +103,13 @@ Use the pnpm version pinned in `package.json`. From the repository root, run
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm run check-format
 pnpm run lint
 pnpm test
 pnpm run check-types
 ```
+
+Run `pnpm run format` to apply the shared Prettier settings.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks

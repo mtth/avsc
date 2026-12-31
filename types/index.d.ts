@@ -12,16 +12,25 @@ import * as stream from 'stream';
 declare namespace schema {
   export type AvroSchema = DefinedType | DefinedType[];
   type DefinedType = PrimitiveType | ComplexType | LogicalType | Type | string;
-  type PrimitiveType = 'null' | 'boolean' | 'int' | 'long' | 'float' | 'double' | 'bytes' | 'string';
-  type ComplexType = NamedType | RecordType | EnumType | MapType | ArrayType | FixedType;
+  type PrimitiveType =
+    | 'null'
+    | 'boolean'
+    | 'int'
+    | 'long'
+    | 'float'
+    | 'double'
+    | 'bytes'
+    | 'string';
+  type ComplexType =
+    NamedType | RecordType | EnumType | MapType | ArrayType | FixedType;
   type LogicalType = ComplexType & LogicalTypeExtension;
 
   interface NamedType {
-    type: PrimitiveType
+    type: PrimitiveType;
   }
 
   interface RecordType {
-    type: "record" | "error";
+    type: 'record' | 'error';
     name: string;
     namespace?: string;
     doc?: string;
@@ -31,12 +40,12 @@ declare namespace schema {
       doc?: string;
       type: Schema;
       default?: any;
-      order?: "ascending" | "descending" | "ignore";
+      order?: 'ascending' | 'descending' | 'ignore';
     }[];
   }
 
   interface EnumType {
-    type: "enum";
+    type: 'enum';
     name: string;
     namespace?: string;
     aliases?: string[];
@@ -46,17 +55,17 @@ declare namespace schema {
   }
 
   interface ArrayType {
-    type: "array";
+    type: 'array';
     items: Schema;
   }
 
   interface MapType {
-    type: "map";
+    type: 'map';
     values: Schema;
   }
 
   interface FixedType {
-    type: "fixed";
+    type: 'fixed';
     name: string;
     aliases?: string[];
     size: number;
@@ -73,7 +82,6 @@ type Schema = schema.AvroSchema;
 
 type Callback<V, Err = any> = (err: Err | null, value?: V) => void;
 
-
 type Codec = (buffer: Uint8Array, callback: Callback<Uint8Array>) => void;
 
 interface CodecOptions {
@@ -84,7 +92,7 @@ interface DecoderOptions {
   noDecode: boolean;
   readerSchema: string | object | Type;
   codecs: CodecOptions;
-  parseHook: (schema: Schema) => Type
+  parseHook: (schema: Schema) => Type;
 }
 
 interface EncoderOptions {
@@ -106,18 +114,23 @@ interface EncoderOptions {
  * In this case (a branch index) the union will use an unwrapped representation.
  * Otherwise (undefined), the union will be wrapped.
  */
-type BranchProjection = (types: ReadonlyArray<Type>) =>
-  | ((val: unknown) => number)
-  | undefined;
+type BranchProjection = (
+  types: ReadonlyArray<Type>
+) => ((val: unknown) => number) | undefined;
 
 interface ForSchemaOptions {
   assertLogicalTypes: boolean;
-  logicalTypes: { [type: string]: new (schema: Schema, opts?: any) => types.LogicalType; };
+  logicalTypes: {
+    [type: string]: new (schema: Schema, opts?: any) => types.LogicalType;
+  };
   namespace: string;
   noAnonymousTypes: boolean;
   omitRecordMethods: boolean;
-  registry: { [name: string]: Type };
-  typeHook: (schema: Schema | string, opts: ForSchemaOptions) => Type | undefined;
+  registry: {[name: string]: Type};
+  typeHook: (
+    schema: Schema | string,
+    opts: ForSchemaOptions
+  ) => Type | undefined;
   wrapUnions: BranchProjection | boolean | 'auto' | 'always' | 'never';
 }
 
@@ -139,7 +152,7 @@ interface CloneOptions {
 }
 interface IsValidOptions {
   noUndeclaredFields: boolean;
-  errorHook: (path: string[], val: any, type: Type) => void
+  errorHook: (path: string[], val: any, type: Type) => void;
 }
 
 interface ImportHookPayload {
@@ -147,7 +160,10 @@ interface ImportHookPayload {
   type: 'idl' | 'protocol' | 'schema';
 }
 
-type ImportHookCallback = (err: any, params?: {contents: string, path: string}) => void;
+type ImportHookCallback = (
+  err: any,
+  params?: {contents: string; path: string}
+) => void;
 
 type ImportHook = (payload: ImportHookPayload, cb: ImportHookCallback) => void;
 
@@ -166,17 +182,42 @@ declare class Resolver {
 
 //exported functions
 
-export function assembleProtocol(filePath: string, opts: Partial<AssembleOptions>, callback: Callback<object>): void;
-export function assembleProtocol(filePath: string, callback: Callback<object>): void;
-export function createFileDecoder(fileName: string, opts?: Partial<DecoderOptions>): streams.BlockDecoder;
-export function createFileEncoder(filePath: string, schema: Schema, opts?: Partial<EncoderOptions>): streams.BlockEncoder;
-export function createBlobEncoder(schema: Schema, opts?: Partial<EncoderOptions>): stream.Duplex;
-export function createBlobDecoder(blob: Blob, opts?: Partial<DecoderOptions>): streams.BlockDecoder;
+export function assembleProtocol(
+  filePath: string,
+  opts: Partial<AssembleOptions>,
+  callback: Callback<object>
+): void;
+export function assembleProtocol(
+  filePath: string,
+  callback: Callback<object>
+): void;
+export function createFileDecoder(
+  fileName: string,
+  opts?: Partial<DecoderOptions>
+): streams.BlockDecoder;
+export function createFileEncoder(
+  filePath: string,
+  schema: Schema,
+  opts?: Partial<EncoderOptions>
+): streams.BlockEncoder;
+export function createBlobEncoder(
+  schema: Schema,
+  opts?: Partial<EncoderOptions>
+): stream.Duplex;
+export function createBlobDecoder(
+  blob: Blob,
+  opts?: Partial<DecoderOptions>
+): streams.BlockDecoder;
 export function extractFileHeader(filePath: string, options?: any): any;
 export function parse(schemaOrProtocolIdl: string, options?: any): any; // TODO protocol literal or Type
-export function readProtocol(protocolIdl: string, options?: Partial<DecoderOptions>): any;
-export function readSchema(schemaIdl: string, options?: Partial<DecoderOptions>): Schema;
-
+export function readProtocol(
+  protocolIdl: string,
+  options?: Partial<DecoderOptions>
+): any;
+export function readSchema(
+  schemaIdl: string,
+  options?: Partial<DecoderOptions>
+): Schema;
 
 // TODO more specific types than `any`
 export class Type {
@@ -184,7 +225,11 @@ export class Type {
   compare(val1: any, val2: any): number;
   compareBuffers(buf1: Uint8Array, buf2: Uint8Array): number;
   createResolver(type: Type): Resolver;
-  decode(buf: Uint8Array, pos?: number, resolver?: Resolver): { value: any, offset: number};
+  decode(
+    buf: Uint8Array,
+    pos?: number,
+    resolver?: Resolver
+  ): {value: any; offset: number};
   encode(val: any, buf: Uint8Array, pos?: number): number;
   equals(type: Type): boolean;
   fingerprint(algorithm?: string): Uint8Array;
@@ -210,9 +255,7 @@ export class Type {
   static isType(arg: any, ...prefix: string[]): boolean;
 }
 
-
 export namespace streams {
-
   function __setMaxBlockCount(limit: number): void;
 
   class BlockDecoder extends stream.Duplex {
@@ -230,11 +273,11 @@ export namespace streams {
   }
 
   class RawDecoder extends stream.Duplex {
-    constructor(schema: Schema, opts?: { decode?: boolean });
+    constructor(schema: Schema, opts?: {decode?: boolean});
   }
 
   class RawEncoder extends stream.Duplex {
-    constructor(schema: Schema, opts?: { batchSize?: number });
+    constructor(schema: Schema, opts?: {batchSize?: number});
   }
 }
 
@@ -245,17 +288,20 @@ export namespace types {
     random(): unknown[];
   }
 
-  class BooleanType extends Type {  // TODO: Document this on the wiki
+  class BooleanType extends Type {
+    // TODO: Document this on the wiki
     constructor();
     random(): boolean;
   }
 
-  class BytesType extends Type {  // TODO: Document this on the wiki
+  class BytesType extends Type {
+    // TODO: Document this on the wiki
     constructor();
     random(): Uint8Array;
   }
 
-  class DoubleType extends Type {  // TODO: Document this on the wiki
+  class DoubleType extends Type {
+    // TODO: Document this on the wiki
     constructor();
     random(): number;
   }
@@ -304,7 +350,8 @@ export namespace types {
     random(): Record<string, unknown>;
   }
 
-  class NullType extends Type {  // TODO: Document this on the wiki
+  class NullType extends Type {
+    // TODO: Document this on the wiki
     constructor();
     random(): null;
   }
@@ -312,7 +359,7 @@ export namespace types {
   class RecordType extends Type {
     constructor(schema: Schema, opts?: any);
     readonly fields: Field[];
-    readonly recordConstructor: any;  // TODO: typeof Record once Record interface/class exists
+    readonly recordConstructor: any; // TODO: typeof Record once Record interface/class exists
     field(name: string): Field;
     random(): object;
   }
@@ -325,7 +372,8 @@ export namespace types {
     type: Type;
   }
 
-  class StringType extends Type {  // TODO: Document this on the wiki
+  class StringType extends Type {
+    // TODO: Document this on the wiki
     constructor();
     random(): string;
   }

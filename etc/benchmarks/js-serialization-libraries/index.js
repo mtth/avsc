@@ -6,20 +6,19 @@
  */
 
 let avro = require('../../../lib'),
-    {isBufferLike} = require('../../../../lib/utils'),
-    Benchmark = require('benchmark'),
-    commander = require('commander'),
-    compactr = require('compactr'),
-    flatbuffers = require('flatbuffers'),
-    fs = require('fs'),
-    msgpack = require('msgpack-lite'),
-    Pbf = require('pbf'),
-    pbCompile = require('pbf/compile'),
-    pbSchema = require('protocol-buffers-schema'),
-    protobuf = require('protocol-buffers'),
-    protobufjs = require('protobufjs'),
-    spack = require('schemapack');
-
+  {isBufferLike} = require('../../../../lib/utils'),
+  Benchmark = require('benchmark'),
+  commander = require('commander'),
+  compactr = require('compactr'),
+  flatbuffers = require('flatbuffers'),
+  fs = require('fs'),
+  msgpack = require('msgpack-lite'),
+  Pbf = require('pbf'),
+  pbCompile = require('pbf/compile'),
+  pbSchema = require('protocol-buffers-schema'),
+  protobuf = require('protocol-buffers'),
+  protobufjs = require('protobufjs'),
+  spack = require('schemapack');
 
 /**
  * Generate statistics for a given schema.
@@ -32,8 +31,12 @@ function generateStats(schema, opts) {
   return [DecodeSuite, EncodeSuite].map((Suite) => {
     let stats = [];
     let suite = new Suite(type, opts)
-      .on('start', () => { console.error(Suite.key_ + ' ' + type); })
-      .on('cycle', (evt) => { console.error('' + evt.target); })
+      .on('start', () => {
+        console.error(Suite.key_ + ' ' + type);
+      })
+      .on('cycle', (evt) => {
+        console.error('' + evt.target);
+      })
       .run();
     stats.push({
       value: suite.getValue(),
@@ -42,28 +45,27 @@ function generateStats(schema, opts) {
         return {
           name: benchmark.name,
           mean: stats.mean,
-          rme: stats.rme
+          rme: stats.rme,
         };
-      })
+      }),
     });
     return {name: Suite.key_, stats};
   });
 }
-
 
 /**
  * Custom benchmark suite.
  *
  */
 class Suite extends Benchmark.Suite {
-  constructor (type, opts) {
+  constructor(type, opts) {
     super();
 
     opts = opts || {};
     this._type = type;
     this._compatibleType = avro.parse(type.getSchema(), {
       typeHook,
-      wrapUnions: opts.wrapUnions
+      wrapUnions: opts.wrapUnions,
     });
     this._value = opts.value ? type.fromString(opts.value) : type.random();
 
@@ -78,11 +80,11 @@ class Suite extends Benchmark.Suite {
     }, this);
   }
 
-  getType (isProtobuf) {
+  getType(isProtobuf) {
     return isProtobuf ? this._compatibleType : this._type;
   }
 
-  getValue (isProtobuf) {
+  getValue(isProtobuf) {
     if (isProtobuf) {
       let type = this.getType(true); // Read enum values as integers.
       return type.fromBuffer(this.getType().toBuffer(this._value));
@@ -92,15 +94,16 @@ class Suite extends Benchmark.Suite {
   }
 }
 
-
 /**
  * Basic decoding benchmark.
  *
  */
 class DecodeSuite extends Suite {
-  constructor (type, opts) { super(type, opts); }
+  constructor(type, opts) {
+    super(type, opts);
+  }
 
-  __avsc () {
+  __avsc() {
     let type = this.getType();
     let buf = type.toBuffer(this.getValue());
     return function () {
@@ -111,7 +114,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __compactr (args) {
+  __compactr(args) {
     let schema = compactr.schema(JSON.parse(fs.readFileSync(args)));
     let buf = schema.write(this.getValue()).buffer();
     return function () {
@@ -122,7 +125,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __flatbuffers (args) {
+  __flatbuffers(args) {
     let root = flatbuffers.compileSchema(fs.readFileSync(args));
     let buf = Buffer.from(root.generate(this.getValue()));
     return function () {
@@ -133,7 +136,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __json () {
+  __json() {
     let str = JSON.stringify(this.getValue());
     return function () {
       let obj = JSON.parse(str);
@@ -143,7 +146,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __jsonString () {
+  __jsonString() {
     let type = this.getType();
     let str = type.toString(this.getValue());
     return function () {
@@ -154,11 +157,11 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __jsonBinary () {
+  __jsonBinary() {
     let str = JSON.stringify(this.getValue());
     return function () {
       let obj = JSON.parse(str, (key, value) => {
-        return (value && value.type === 'Buffer') ? Buffer.from(value) : value;
+        return value && value.type === 'Buffer' ? Buffer.from(value) : value;
       });
       if (obj.$) {
         throw new Error();
@@ -166,7 +169,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __msgpackLite () {
+  __msgpackLite() {
     let buf = msgpack.encode(this.getValue());
     return function () {
       let obj = msgpack.decode(buf);
@@ -176,7 +179,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __pbf (args) {
+  __pbf(args) {
     let parts = args.split(':');
     let proto = pbSchema.parse(fs.readFileSync(parts[0]));
     let message = pbCompile(proto)[parts[1]];
@@ -191,7 +194,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __protobufjs (args) {
+  __protobufjs(args) {
     let parts = args.split(':');
     let root = protobufjs.parse(fs.readFileSync(parts[0])).root;
     let message = root.lookup(parts[1]);
@@ -204,7 +207,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __protocolBuffers (args) {
+  __protocolBuffers(args) {
     let parts = args.split(':');
     let messages = protobuf(fs.readFileSync(parts[0]));
     let message = messages[parts[1]];
@@ -217,7 +220,7 @@ class DecodeSuite extends Suite {
     };
   }
 
-  __schemapack (args) {
+  __schemapack(args) {
     let schema = spack.build(JSON.parse(fs.readFileSync(args)));
     let buf = schema.encode(this.getValue(true));
     return function () {
@@ -231,15 +234,16 @@ class DecodeSuite extends Suite {
 
 DecodeSuite.key_ = 'decode';
 
-
 /**
  * Basic encoding benchmark.
  *
  */
 class EncodeSuite extends Suite {
-  constructor (type, opts) { super(type, opts); }
+  constructor(type, opts) {
+    super(type, opts);
+  }
 
-  __avsc () {
+  __avsc() {
     let type = this.getType();
     let val = this.getValue();
     return function () {
@@ -250,7 +254,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __compactr (args) {
+  __compactr(args) {
     let schema = compactr.schema(JSON.parse(fs.readFileSync(args)));
     let val = this.getValue();
     return function () {
@@ -261,7 +265,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __flatbuffers (args) {
+  __flatbuffers(args) {
     let message = flatbuffers.compileSchema(fs.readFileSync(args));
     let val = this.getValue(true);
     return function () {
@@ -272,7 +276,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __json () {
+  __json() {
     let val = this.getValue();
     return function () {
       let str = JSON.stringify(val);
@@ -282,7 +286,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __jsonBinary () {
+  __jsonBinary() {
     let val = this.getValue();
     return function () {
       let str = JSON.stringify(val, (key, value) => {
@@ -297,7 +301,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __jsonString () {
+  __jsonString() {
     let type = this.getType();
     let obj = JSON.parse(type.toString(this.getValue()));
     return function () {
@@ -308,7 +312,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __msgpackLite () {
+  __msgpackLite() {
     let val = this.getValue();
     return function () {
       let buf = msgpack.encode(val);
@@ -318,7 +322,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __pbf (args) {
+  __pbf(args) {
     let parts = args.split(':');
     let proto = pbSchema.parse(fs.readFileSync(parts[0]));
     let message = pbCompile(proto)[parts[1]];
@@ -333,7 +337,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __protobufjs (args) {
+  __protobufjs(args) {
     let parts = args.split(':');
     let root = protobufjs.parse(fs.readFileSync(parts[0])).root;
     let message = root.lookup(parts[1]);
@@ -346,7 +350,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __protocolBuffers (args) {
+  __protocolBuffers(args) {
     let parts = args.split(':');
     let messages = protobuf(fs.readFileSync(parts[0]));
     let message = messages[parts[1]];
@@ -359,7 +363,7 @@ class EncodeSuite extends Suite {
     };
   }
 
-  __schemapack (args) {
+  __schemapack(args) {
     let schema = spack.build(JSON.parse(fs.readFileSync(args)));
     let val = this.getValue(true);
     return function () {

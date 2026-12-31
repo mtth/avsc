@@ -17,8 +17,7 @@
  */
 
 let avro = require('../../lib'),
-    utils = require('../../lib/utils');
-
+  utils = require('../../lib/utils');
 
 let argv = process.argv;
 switch (argv.length) {
@@ -71,4 +70,6 @@ function fromStdin() {
  * Output a type's schema, including defaults.
  *
  */
-function show(type) { console.log(type.schema({exportAttrs: true})); }
+function show(type) {
+  console.log(type.schema({exportAttrs: true}));
+}
