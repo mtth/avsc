@@ -19,7 +19,7 @@ import type {
   ParseTypeOptions,
   Schema,
   SchemaOptions,
-  Type as PublicType,
+  Type,
   ValidationOptions,
 } from './interfaces';
 import * as utils from './utils';
@@ -34,10 +34,12 @@ import {
   toJSON,
   Wrapping,
 } from './values';
-export {LogicalType, LongType, Type};
+
+export {LogicalType, LongType, RealType};
 
 // Convenience imports.
 const {isBufferLike} = utils;
+
 const j = utils.printJSON;
 
 // Random generator.
@@ -45,6 +47,8 @@ const RANDOM = new utils.Lcg();
 
 // Encoding tap (shared for performance).
 const TAP = Tap.withCapacity(1024);
+
+type CheckHook = (value: unknown, type: RealType) => void;
 
 /**
  * "Abstract" base Avro type.
@@ -58,8 +62,7 @@ const TAP = Tap.withCapacity(1024);
  *
  *  See individual subclasses for details.
  */
-type CheckHook = (value: unknown, type: Type) => void;
-class Type implements PublicType {
+class RealType implements Type {
   readonly _hash: Hash;
   declare _branchConstructor: any;
   declare readonly name: string | undefined;
@@ -117,7 +120,7 @@ class Type implements PublicType {
     }
   }
 
-  static forSchema(schema: any, options?: ParseTypeOptions): PublicType {
+  static forSchema(schema: any, options?: ParseTypeOptions): Type {
     const opts = context(options);
 
     let UnionType = (function (wrapUnions: unknown) {
@@ -149,7 +152,7 @@ class Type implements PublicType {
       throw new Error('invalid type: null (did you mean "null"?)');
     }
 
-    if (Type.isType(schema)) {
+    if (RealType.isType(schema)) {
       return schema;
     }
 
@@ -161,7 +164,7 @@ class Type implements PublicType {
         path: opts.path,
       }))
     ) {
-      if (!Type.isType(type)) {
+      if (!RealType.isType(type)) {
         throw new Error(`invalid typehook return value: ${j(type)}`);
       }
       return type;
@@ -179,7 +182,7 @@ class Type implements PublicType {
         // Reference to a primitive type. These are also defined names by
         // default so we create the appropriate type and it to the registry for
         // future reference.
-        type = Type.forSchema({type: schema}, opts);
+        type = RealType.forSchema({type: schema}, opts);
         opts.registry[schema] = type;
         return type;
       }
@@ -222,7 +225,7 @@ class Type implements PublicType {
       // the union is ambiguous or not).
       const branchOptions = {...opts, [logical]: undefined};
       const types = schema.map((obj, i) => {
-        return Type.forSchema(obj, child(branchOptions, String(i)));
+        return RealType.forSchema(obj, child(branchOptions, String(i)));
       });
       let projectionFn;
       if (!UnionType) {
@@ -244,11 +247,11 @@ class Type implements PublicType {
     } else {
       // New type definition.
       type = (function (typeName): any {
-        const Type = TYPES[typeName];
-        if (Type === undefined) {
+        const Constructor = TYPES[typeName];
+        if (Constructor === undefined) {
           throw new Error(`unknown type: ${j(typeName)}`);
         }
-        return new Type(schema, opts);
+        return new Constructor(schema, opts);
       })(schema.type);
     }
     return type;
@@ -260,7 +263,7 @@ class Type implements PublicType {
     // Sentinel used when inferring the types of empty arrays.
     opts.emptyArrayType =
       opts.emptyArrayType ||
-      Type.forSchema({
+      RealType.forSchema({
         type: 'array',
         items: 'null',
       });
@@ -269,7 +272,7 @@ class Type implements PublicType {
     if (opts.valueHook) {
       const type = opts.valueHook(val, opts);
       if (type !== undefined) {
-        if (!Type.isType(type)) {
+        if (!RealType.isType(type)) {
           throw new Error(`invalid value hook return value: ${j(type)}`);
         }
         return type;
@@ -279,29 +282,29 @@ class Type implements PublicType {
     // Default inference logic.
     switch (typeof val) {
       case 'string':
-        return Type.forSchema('string', opts);
+        return RealType.forSchema('string', opts);
       case 'boolean':
-        return Type.forSchema('boolean', opts);
+        return RealType.forSchema('boolean', opts);
       case 'number':
         if ((val | 0) === val) {
-          return Type.forSchema('int', opts);
+          return RealType.forSchema('int', opts);
         } else if (Math.abs(val) < 9007199254740991) {
-          return Type.forSchema('float', opts);
+          return RealType.forSchema('float', opts);
         }
-        return Type.forSchema('double', opts);
+        return RealType.forSchema('double', opts);
       case 'object': {
         if (val === null) {
-          return Type.forSchema('null', opts);
+          return RealType.forSchema('null', opts);
         } else if (Array.isArray(val)) {
           if (!val.length) {
             return opts.emptyArrayType;
           }
-          return Type.forSchema(
+          return RealType.forSchema(
             {
               type: 'array',
-              items: Type.forTypes(
+              items: RealType.forTypes(
                 val.map((v) => {
-                  return Type.forValue(v, opts);
+                  return RealType.forValue(v, opts);
                 }),
                 opts
               ),
@@ -309,7 +312,7 @@ class Type implements PublicType {
             opts
           );
         } else if (isBufferLike(val)) {
-          return Type.forSchema('bytes', opts);
+          return RealType.forSchema('bytes', opts);
         }
         const fieldNames = Object.keys(val);
         if (
@@ -318,12 +321,12 @@ class Type implements PublicType {
           })
         ) {
           // We have to fall back to a map.
-          return Type.forSchema(
+          return RealType.forSchema(
             {
               type: 'map',
-              values: Type.forTypes(
+              values: RealType.forTypes(
                 fieldNames!.map((s) => {
-                  return Type.forValue(val[s], opts);
+                  return RealType.forValue(val[s], opts);
                 }),
                 opts
               ),
@@ -331,11 +334,11 @@ class Type implements PublicType {
             opts
           );
         }
-        return Type.forSchema(
+        return RealType.forSchema(
           {
             type: 'record',
             fields: fieldNames!.map((s) => {
-              return {name: s, type: Type.forValue(val[s], opts)};
+              return {name: s, type: RealType.forValue(val[s], opts)};
             }),
           },
           opts
@@ -399,7 +402,7 @@ class Type implements PublicType {
       let unionType;
       opts.wrapUnions = true;
       try {
-        unionType = Type.forSchema(
+        unionType = RealType.forSchema(
           Object.keys(branchTypes).map((name) => {
             return branchTypes[name];
           }),
@@ -449,10 +452,10 @@ class Type implements PublicType {
             // We still don't have a real type, just return the sentinel.
             return opts.emptyArrayType;
           }
-          return Type.forSchema(
+          return RealType.forSchema(
             {
               type: 'array',
-              items: Type.forTypes(
+              items: RealType.forTypes(
                 bucketTypes.map((t: any) => {
                   return t.itemsType;
                 }),
@@ -470,7 +473,7 @@ class Type implements PublicType {
       return augmented[0];
     }
     // We return an (unwrapped) union of all augmented types.
-    return Type.forSchema(augmented, opts);
+    return RealType.forSchema(augmented, opts);
   }
 
   static isType(...args: unknown[]): boolean {
@@ -479,7 +482,7 @@ class Type implements PublicType {
       return false;
     }
 
-    const any = args[0] as Partial<Type> | null;
+    const any = args[0] as Partial<RealType> | null;
     if (
       !any ||
       typeof any._update != 'function' ||
@@ -513,16 +516,16 @@ class Type implements PublicType {
   }
 
   get branchName(): any {
-    const type = Type.isType(this, 'logical')
+    const type = RealType.isType(this, 'logical')
       ? (this as any).underlyingType
       : this;
     if (type.name) {
       return type.name;
     }
-    if (Type.isType(type, 'abstract')) {
+    if (RealType.isType(type, 'abstract')) {
       return type._concreteTypeName;
     }
-    return Type.isType(type, 'union') ? undefined : type.typeName;
+    return RealType.isType(type, 'union') ? undefined : type.typeName;
   }
 
   clone(val: any, opts?: any): any {
@@ -546,15 +549,15 @@ class Type implements PublicType {
   }
 
   createResolver(type: any, opts?: any): any {
-    if (!Type.isType(type)) {
+    if (!RealType.isType(type)) {
       // More explicit error message than the "incompatible type" thrown
       // otherwise (especially because of the overridden `toJSON` method).
       throw new Error(`not a type: ${j(type)}`);
     }
 
     if (
-      !Type.isType(this, 'union', 'logical') &&
-      Type.isType(type, 'logical')
+      !RealType.isType(this, 'union', 'logical') &&
+      RealType.isType(type, 'logical')
     ) {
       // Trying to read a logical type as a built-in: unwrap the logical type.
       // Note that we exclude unions to support resolving into unions containing
@@ -567,8 +570,8 @@ class Type implements PublicType {
 
     let resolver, key;
     if (
-      Type.isType(this, 'record', 'error') &&
-      Type.isType(type, 'record', 'error')
+      RealType.isType(this, 'record', 'error') &&
+      RealType.isType(type, 'record', 'error')
     ) {
       // We allow conversions between records and errors.
       key = this.name + ':' + type.name; // ':' is illegal in Avro type names.
@@ -584,7 +587,7 @@ class Type implements PublicType {
       opts.registry[key] = resolver;
     }
 
-    if (Type.isType(type, 'union')) {
+    if (RealType.isType(type, 'union')) {
       const resolvers = type.types.map(function (this: any, t: any): any {
         return this.createResolver(t, opts);
       }, this);
@@ -632,7 +635,7 @@ class Type implements PublicType {
 
   equals(type: any, opts?: any): boolean {
     const canon = // Canonical equality.
-      Type.isType(type) && this._getCachedHash() === type._getCachedHash();
+      RealType.isType(type) && this._getCachedHash() === type._getCachedHash();
     if (!canon || !(opts && opts.strict)) {
       return canon;
     }
@@ -704,7 +707,7 @@ class Type implements PublicType {
     }
     // We add a little metadata for convenience.
     const obj = this.schema({exportAttrs: true, noDeref: true});
-    if (typeof obj == 'object' && !Type.isType(this, 'logical')) {
+    if (typeof obj == 'object' && !RealType.isType(this, 'logical')) {
       Reflect.deleteProperty(obj, 'type'); // Would be redundant with constructor name.
     }
     return `<${className} ${j(obj)}>`;
@@ -717,7 +720,7 @@ class Type implements PublicType {
     let hook, path: string[] | undefined;
     if (errorHook) {
       path = [];
-      hook = function (this: unknown, any: unknown, type: Type): void {
+      hook = function (this: unknown, any: unknown, type: RealType): void {
         errorHook.call(this, path!.slice(), any, type, val);
       };
     }
@@ -867,7 +870,7 @@ class Type implements PublicType {
  * mechanisms, provided by this class. This class also lets us conveniently
  * check whether a type is a primitive using `instanceof`.
  */
-class PrimitiveType extends Type {
+class PrimitiveType extends RealType {
   constructor(noFreeze?: boolean) {
     super();
     this._branchConstructor = this._createBranchConstructor();
@@ -1313,7 +1316,7 @@ BytesType.prototype.compare = utils.bufCompare;
 Object.defineProperty(BytesType.prototype, 'typeName', {value: 'bytes'});
 
 /** Base "abstract" Avro union type. */
-class UnionType extends Type {
+class UnionType extends RealType {
   declare types: any;
   declare _branchIndices: any;
 
@@ -1328,13 +1331,13 @@ class UnionType extends Type {
     }
     this.types = Object.freeze(
       schema.map((obj, i) => {
-        return Type.forSchema(obj, child(opts, String(i)));
+        return RealType.forSchema(obj, child(opts, String(i)));
       })
     );
 
     this._branchIndices = {};
     this.types.forEach(function (this: any, type: any, i: any): void {
-      if (Type.isType(type, 'union')) {
+      if (RealType.isType(type, 'union')) {
         throw new Error('unions cannot be directly nested');
       }
       const branch = type.branchName;
@@ -1407,7 +1410,7 @@ function generateDefaultIndexer(types: any, self: any): (val: any) => any {
   };
 
   types.forEach(function (type: any, index: any): void {
-    if (Type.isType(type, 'abstract', 'logical')) {
+    if (RealType.isType(type, 'abstract', 'logical')) {
       dynamicBranches.push({index, type});
     } else {
       const bucket = getTypeBucket(type);
@@ -1824,7 +1827,7 @@ Object.defineProperty(WrappedUnionType.prototype, 'typeName', {
  * TypeScript `enum`s) by overriding the `EnumType` with a `LongType` (e.g. via
  * `parse`'s registry).
  */
-class EnumType extends Type {
+class EnumType extends RealType {
   declare symbols: any;
   declare _indices: any;
   declare default: any;
@@ -1929,7 +1932,7 @@ class EnumType extends Type {
 Object.defineProperty(EnumType.prototype, 'typeName', {value: 'enum'});
 
 /** Avro fixed type. Represented simply as a `Uint8Array`. */
-class FixedType extends Type {
+class FixedType extends RealType {
   declare size: any;
 
   constructor(schema?: any, opts?: any) {
@@ -1996,7 +1999,7 @@ FixedType.prototype.compare = utils.bufCompare;
 Object.defineProperty(FixedType.prototype, 'typeName', {value: 'fixed'});
 
 /** Avro map. Represented as vanilla objects. */
-class MapType extends Type {
+class MapType extends RealType {
   declare valuesType: any;
 
   constructor(schema?: any, opts?: any) {
@@ -2004,7 +2007,7 @@ class MapType extends Type {
     if (!schema.values) {
       throw new Error(`missing map values: ${j(schema)}`);
     }
-    this.valuesType = Type.forSchema(schema.values, child(opts, '*'));
+    this.valuesType = RealType.forSchema(schema.values, child(opts, '*'));
     this._branchConstructor = this._createBranchConstructor();
     Object.freeze(this);
   }
@@ -2143,7 +2146,7 @@ MapType.prototype.compare = MapType.prototype._match;
 Object.defineProperty(MapType.prototype, 'typeName', {value: 'map'});
 
 /** Avro array. Represented as vanilla arrays. */
-class ArrayType extends Type {
+class ArrayType extends RealType {
   declare itemsType: any;
 
   constructor(schema?: any, opts?: any) {
@@ -2151,7 +2154,7 @@ class ArrayType extends Type {
     if (!schema.items) {
       throw new Error(`missing array items: ${j(schema)}`);
     }
-    this.itemsType = Type.forSchema(schema.items, child(opts, '*'));
+    this.itemsType = RealType.forSchema(schema.items, child(opts, '*'));
     this._branchConstructor = this._createBranchConstructor();
     Object.freeze(this);
   }
@@ -2321,7 +2324,7 @@ Object.defineProperty(ArrayType.prototype, 'typeName', {value: 'array'});
  * This type is also used for errors (similar, except for the extra `Error`
  * constructor call) and for messages (see comment below).
  */
-class RecordType extends Type {
+class RecordType extends RealType {
   declare _fieldsByName: any;
   declare fields: any;
 
@@ -2396,7 +2399,7 @@ class RecordType extends Type {
         errorStack &&
         this._isError &&
         name === 'stack' &&
-        Type.isType(field.type, 'string') &&
+        RealType.isType(field.type, 'string') &&
         !hasDefault
       ) {
         // We keep track of whether we've encountered a valid stack field (in
@@ -2784,20 +2787,20 @@ class RecordType extends Type {
 }
 
 /** Derived type abstract class. */
-class LogicalType extends Type {
+class LogicalType extends RealType {
   readonly _logicalTypeName: string;
   declare _underlyingType: any;
 
   constructor(schema?: any, opts?: any) {
     super();
     this._logicalTypeName = schema.logicalType;
-    this._underlyingType = Type.forSchema(
+    this._underlyingType = RealType.forSchema(
       schema,
       context({...opts, [logical]: this})
     );
     // We create a separate branch constructor for logical types to keep them
     // monomorphic.
-    if (Type.isType(this.underlyingType, 'union')) {
+    if (RealType.isType(this.underlyingType, 'union')) {
       this._branchConstructor = this.underlyingType._branchConstructor;
     } else {
       this._branchConstructor = this.underlyingType._createBranchConstructor();
@@ -3041,7 +3044,7 @@ class Field {
     }
 
     this.name = name;
-    this.type = Type.forSchema(schema.type, child(opts, schema.name));
+    this.type = RealType.forSchema(schema.type, child(opts, schema.name));
     this.aliases = schema.aliases || [];
     this.doc = schema.doc !== undefined ? '' + schema.doc : undefined;
 
@@ -3070,7 +3073,7 @@ class Field {
         val = fromDefault(type, value);
       } catch (err) {
         let msg = `incompatible field default ${j(value)} (${(err as Error).message})`;
-        if (Type.isType(type, 'union')) {
+        if (RealType.isType(type, 'union')) {
           const t = j(type.types[0]);
           msg += `, union defaults must match the first branch's type (${t})`;
         }
@@ -3106,15 +3109,15 @@ class Field {
  */
 class Resolver {
   declare _read: any;
-  readonly _writerType: Type;
-  readonly _readerType: Type;
+  readonly _writerType: RealType;
+  readonly _readerType: RealType;
   declare itemsType: any;
   declare size: any;
   declare symbols: any;
   declare valuesType: any;
   declare _peek: any;
 
-  constructor(readerType: Type, writerType: Type) {
+  constructor(readerType: RealType, writerType: RealType) {
     this._writerType = writerType;
     // Add all fields here so that all resolvers share the same hidden class.
     this._readerType = readerType;
@@ -3130,7 +3133,7 @@ class Resolver {
   }
 }
 
-Resolver.prototype._peek = Type.prototype._peek;
+Resolver.prototype._peek = RealType.prototype._peek;
 
 /** Mutable hash container. */
 class Hash {
@@ -3374,7 +3377,7 @@ function isAmbiguous(types: any): boolean {
   const buckets: Record<string, any> = {};
   for (let i = 0, l = types.length; i < l; i++) {
     const type = types[i];
-    if (!Type.isType(type, 'logical')) {
+    if (!RealType.isType(type, 'logical')) {
       const bucket = getTypeBucket(type);
       if (buckets[bucket]) {
         return true;
@@ -3425,7 +3428,10 @@ function combineStrings(types: any, opts?: any): any {
       symbols[typeSymbols[j]] = true;
     }
   }
-  return Type.forSchema({type: 'enum', symbols: Object.keys(symbols)}, opts);
+  return RealType.forSchema(
+    {type: 'enum', symbols: Object.keys(symbols)},
+    opts
+  );
 }
 
 /**
@@ -3451,7 +3457,7 @@ function combineBuffers(types: any, opts?: any): any {
       size = -2;
     }
   }
-  return size < 0 ? Type.forSchema('bytes', opts) : types[0];
+  return size < 0 ? RealType.forSchema('bytes', opts) : types[0];
 }
 
 /**
@@ -3509,7 +3515,7 @@ function combineObjects(types: any, opts?: any): any {
         if (opts && opts.strictDefaults) {
           isValidRecord = false;
         } else {
-          fieldTypes[fieldName].unshift(Type.forSchema('null', opts));
+          fieldTypes[fieldName].unshift(RealType.forSchema('null', opts));
           fieldDefaults[fieldName] = null;
         }
       }
@@ -3521,7 +3527,7 @@ function combineObjects(types: any, opts?: any): any {
     schema = {
       type: 'record',
       fields: fieldNames!.map((s) => {
-        let fieldType: any = Type.forTypes(fieldTypes[s], opts);
+        let fieldType: any = RealType.forTypes(fieldTypes[s], opts);
         const fieldDefault = fieldDefaults[s];
         if (
           fieldDefault !== undefined &&
@@ -3540,7 +3546,7 @@ function combineObjects(types: any, opts?: any): any {
             const unionType = unionTypes[0];
             unionTypes[0] = unionTypes[i];
             unionTypes[i] = unionType;
-            fieldType = Type.forSchema(unionTypes, opts);
+            fieldType = RealType.forSchema(unionTypes, opts);
           }
         }
         return {
@@ -3553,13 +3559,13 @@ function combineObjects(types: any, opts?: any): any {
   } else {
     schema = {
       type: 'map',
-      values: Type.forTypes(allTypes, opts),
+      values: RealType.forTypes(allTypes, opts),
     };
   }
-  return Type.forSchema(schema, opts);
+  return RealType.forSchema(schema, opts);
 }
 
-const TYPES: Record<string, new (schema: any, opts: any) => Type> = {
+const TYPES: Record<string, new (schema: any, opts: any) => RealType> = {
   array: ArrayType,
   boolean: BooleanType,
   bytes: BytesType,
@@ -3577,7 +3583,7 @@ const TYPES: Record<string, new (schema: any, opts: any) => Type> = {
 };
 
 export const internals = {
-  Type,
+  RealType,
   getTypeBucket,
   getValueBucket,
   isPrimitive,

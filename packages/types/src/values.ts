@@ -4,11 +4,13 @@ import type {
   Type,
   ValidationOptions,
 } from './interfaces';
+
 export interface ValidationIssue {
   readonly path: ReadonlyArray<string>;
   readonly value: unknown;
   readonly expectedType: Type;
 }
+
 export class ValidationError extends Error {
   readonly code = 'ERR_AVRO_INCOMPATIBLE_VALUE';
   constructor(
@@ -25,6 +27,7 @@ export class ValidationError extends Error {
     );
   }
 }
+
 export function checkValid(
   type: Type,
   value: unknown,
@@ -50,12 +53,14 @@ export const enum Conversion {
   FromJSON,
   ToJSON,
 }
+
 export const enum Wrapping {
   Native,
   Promote,
   ReadDefault,
   WriteDefault,
 }
+
 export interface CopyOptions extends JsonEncodeOptions {
   readonly coerce?: Conversion;
   readonly wrap?: Wrapping;
@@ -63,24 +68,29 @@ export interface CopyOptions extends JsonEncodeOptions {
   readonly skip?: boolean;
   readonly fieldHook?: (field: Field, value: unknown, record: Type) => unknown;
 }
+
 interface Convertible {
   _copy(value: unknown, options: CopyOptions): unknown;
 }
+
 export function fromDefault(type: Convertible, value: unknown): unknown {
   return type._copy(value, {
     coerce: Conversion.FromJSON,
     wrap: Wrapping.ReadDefault,
   });
 }
+
 export function toDefault(type: Convertible, value: unknown): unknown {
   return type._copy(value, {
     coerce: Conversion.ToJSON,
     wrap: Wrapping.WriteDefault,
   });
 }
+
 export function fromJSON(type: Convertible, value: unknown): unknown {
   return type._copy(value, {coerce: Conversion.FromJSON});
 }
+
 export function toJSON(
   type: Convertible,
   value: unknown,

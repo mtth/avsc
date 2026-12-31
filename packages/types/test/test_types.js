@@ -9,7 +9,7 @@ let Buffer = buffer.Buffer;
 
 let LogicalType = types.builtins.LogicalType;
 let Tap = utils.Tap;
-let Type = types.Type;
+let Type = types.RealType;
 let builtins = types.builtins;
 
 suite('types', () => {
@@ -936,7 +936,7 @@ suite('types', () => {
     // via https://github.com/mtth/avsc/pull/469
     test('synthetic constructor', () => {
       const name = 'Foo';
-      const type = types.Type.forSchema([
+      const type = types.RealType.forSchema([
         'null',
         {
           type: 'record',
@@ -3249,7 +3249,7 @@ suite('types', () => {
     class DateType extends LogicalType {
       constructor(schema, opts) {
         super(schema, opts);
-        if (!types.Type.isType(this.underlyingType, 'long', 'string')) {
+        if (!types.RealType.isType(this.underlyingType, 'long', 'string')) {
           throw new Error('invalid underlying date type');
         }
       }
@@ -3271,7 +3271,7 @@ suite('types', () => {
       }
 
       _resolve(type) {
-        if (types.Type.isType(type, 'long', 'string')) {
+        if (types.RealType.isType(type, 'long', 'string')) {
           return this._fromValue;
         }
       }
@@ -3289,7 +3289,7 @@ suite('types', () => {
       }
 
       _resolve(type) {
-        if (types.Type.isType(type, 'logical:age')) {
+        if (types.RealType.isType(type, 'logical:age')) {
           return this._fromValue;
         }
       }
@@ -3524,7 +3524,7 @@ suite('types', () => {
     });
 
     test('resolve union of logical > union of logical', () => {
-      let t = types.Type.forSchema(
+      let t = types.RealType.forSchema(
         ['null', {type: 'int', logicalType: 'age'}],
         {logicalTypes, wrapUnions: true}
       );
@@ -3560,9 +3560,9 @@ suite('types', () => {
         JSON.stringify(t.schema({exportAttrs: true})),
         '{"type":"long","logicalType":"even-integer"}'
       );
-      assert(types.Type.isType(t));
-      assert(!types.Type.isType(t, 'int'));
-      assert(types.Type.isType(t, 'logical'));
+      assert(types.RealType.isType(t));
+      assert(!types.RealType.isType(t, 'int'));
+      assert(types.RealType.isType(t, 'logical'));
       assert.throws(() => {
         t.clone(3);
       });
@@ -3578,7 +3578,7 @@ suite('types', () => {
     });
 
     test('inside unwrapped union', () => {
-      let t = types.Type.forSchema(
+      let t = types.RealType.forSchema(
         [
           'null',
           {type: 'long', logicalType: 'age'},
@@ -3593,7 +3593,7 @@ suite('types', () => {
     });
 
     test('inside unwrapped union ambiguous conversion', () => {
-      let t = types.Type.forSchema(
+      let t = types.RealType.forSchema(
         ['long', {type: 'int', logicalType: 'age'}],
         {logicalTypes}
       );
@@ -3606,7 +3606,7 @@ suite('types', () => {
     test('inside unwrapped union with duplicate underlying type', () => {
       class FooType extends LogicalType {}
       assert.throws(() => {
-        types.Type.forSchema(['int', {type: 'int', logicalType: 'foo'}], {
+        types.RealType.forSchema(['int', {type: 'int', logicalType: 'foo'}], {
           logicalTypes: {foo: FooType},
           wrapUnions: false,
         });
@@ -3627,7 +3627,7 @@ suite('types', () => {
         }
       }
 
-      let t = types.Type.forSchema([{type: 'int', logicalType: 'even'}], {
+      let t = types.RealType.forSchema([{type: 'int', logicalType: 'even'}], {
         logicalTypes: {even: EvenIntType},
         wrapUnions: true,
       });
@@ -3645,7 +3645,7 @@ suite('types', () => {
         }
       }
 
-      let t = types.Type.forSchema(
+      let t = types.RealType.forSchema(
         [
           {
             type: 'record',
@@ -4543,15 +4543,15 @@ suite('types', () => {
 
   test('isType', () => {
     let t = Type.forSchema('int');
-    assert(types.Type.isType(t));
-    assert(types.Type.isType(t, 'int'));
-    assert(!types.Type.isType());
-    assert(!types.Type.isType('int'));
-    assert(!types.Type.isType(() => {}));
+    assert(types.RealType.isType(t));
+    assert(types.RealType.isType(t, 'int'));
+    assert(!types.RealType.isType());
+    assert(!types.RealType.isType('int'));
+    assert(!types.RealType.isType(() => {}));
   });
 
   test('reset', () => {
-    types.Type.__reset(0);
+    types.RealType.__reset(0);
     let t = Type.forSchema('string');
     let buf = t.binaryEncode('\x01');
     assert.deepEqual(buf, Buffer.from([2, 1]));

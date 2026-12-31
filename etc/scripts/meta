@@ -61,7 +61,7 @@ class MetaType extends avro.LogicalType {
 // enough place to write the full schema in one try, otherwise the global state
 // for references will be stale.
 let STATE = {references: undefined};
-require('../../packages/types/dist/types').Type.__reset(1048576);
+require('../../packages/types/dist/types').RealType.__reset(1048576);
 
 // Finally.
 let META_TYPE = avro.parseType(

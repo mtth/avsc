@@ -430,6 +430,7 @@ function printJSON(obj: unknown): string {
 }
 
 const getHash = platform.getHash;
+
 export {
   abstractFunction,
   binaryStringToBuffer,
