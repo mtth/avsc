@@ -1,0 +1,58 @@
+name: Release
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ !github.event.release.prerelease && startsWith(github.ref_name, '5.') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a stable release from v5.x
+        id: release
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^5\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/v5.x
+            echo "version=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.release.outputs.version
+        with:
+          node-version: '24'
+      - name: Test
+        if: steps.release.outputs.version
+        run: |
+          npm ci
+          npm test
+
+  stage:
+    needs: check
+    if: needs.check.outputs.version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Stage on npm for maintainer approval
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          npm version --no-git-tag-version --allow-same-version "$VERSION"
+          npm stage publish
