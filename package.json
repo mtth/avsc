@@ -1,64 +1,11 @@
 {
-  "name": "avsc",
-  "version": "6.0.0-rc.1",
-  "description": "Avro for JavaScript",
-  "homepage": "https://github.com/mtth/avsc",
-  "keywords": [
-    "api",
-    "avdl",
-    "avpr",
-    "avro",
-    "avsc",
-    "binary",
-    "buffer",
-    "data",
-    "decoding",
-    "encoding",
-    "idl",
-    "interface",
-    "ipc",
-    "json",
-    "marshalling",
-    "message",
-    "protocol",
-    "rpc",
-    "schema",
-    "serde",
-    "serialization",
-    "type"
-  ],
-  "files": [
-    "packages/avsc/lib/*.js",
-    "packages/avro-idl/dist/*.js",
-    "packages/avro-idl/dist/*.d.ts",
-    "packages/avro-streams/dist/*.js",
-    "packages/avro-streams/dist/*.d.ts",
-    "packages/avro-types/lib/*.js",
-    "packages/avro-types/dist/*.js",
-    "packages/avro-types/dist/*.d.ts",
-    "packages/avsc/index.d.ts"
-  ],
-  "main": "./packages/avsc/lib/index.js",
-  "types": "./packages/avsc/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./packages/avsc/index.d.ts",
-      "default": "./packages/avsc/lib/index.js"
-    }
-  },
-  "imports": {
-    "#types": "./packages/avro-types/dist/index.js",
-    "#hash": {
-      "node": "./packages/avro-types/lib/platform.js",
-      "default": "./packages/avro-types/lib/md5.js"
-    }
-  },
+  "private": true,
   "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "pnpm --filter @avro/streams... --filter @avro/idl... run build",
+    "build": "pnpm --filter avsc... run build",
     "check-types": "pnpm run build && tsc --types node --strict --noEmit packages/avsc/test/*.ts",
     "clean": "rm -rf coverage node_modules packages/*/node_modules packages/*/dist",
     "cover": "pnpm run build && vitest run --coverage",
@@ -66,13 +13,9 @@
     "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\"",
     "perf": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/perf.js",
     "perf:streams": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/streams.js",
-    "prepack": "pnpm run build",
     "test": "pnpm run build && vitest run"
   },
   "devDependencies": {
-    "@avro/idl": "workspace:*",
-    "@avro/streams": "workspace:*",
-    "@avro/types": "workspace:*",
     "@mtth/eslint-plugin": "0.10.5",
     "@mtth/prettier-typescript": "0.10.5",
     "@types/node": "^22.20.8",
@@ -84,15 +27,6 @@
     "tmp": "^0.2.7",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
-  },
-  "author": {
-    "name": "Matthieu Monsch",
-    "email": "mtth@apache.org"
-  },
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git://github.com/mtth/avsc.git"
   },
   "prettier": "@mtth/prettier-typescript"
 }

@@ -1,14 +1,75 @@
 {
-  "name": "@avro/node",
+  "name": "avsc",
   "version": "6.0.0-rc.1",
-  "private": true,
-  "license": "MIT",
-  "main": "./lib/index.js",
-  "types": "./index.d.ts",
+  "description": "Avro for JavaScript",
+  "homepage": "https://github.com/mtth/avsc",
+  "keywords": [
+    "api",
+    "avdl",
+    "avpr",
+    "avro",
+    "avsc",
+    "binary",
+    "buffer",
+    "data",
+    "decoding",
+    "encoding",
+    "idl",
+    "interface",
+    "ipc",
+    "json",
+    "marshalling",
+    "message",
+    "protocol",
+    "rpc",
+    "schema",
+    "serde",
+    "serialization",
+    "type"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },
+  "author": {
+    "name": "Matthieu Monsch",
+    "email": "mtth@apache.org"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git://github.com/mtth/avsc.git"
+  },
+  "files": [
+    "lib/index.js",
+    "dist/**/*.js",
+    "dist/**/*.d.ts"
+  ],
+  "main": "./lib/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "imports": {
+    "#types": "./dist/types/index.js",
+    "#hash": {
+      "node": "./dist/types/platform.js",
+      "default": "./dist/types/md5.js"
+    }
+  },
   "scripts": {
+    "build": "node build.mjs && tsc -p src",
+    "prepack": "pnpm -w run build && node build.mjs --docs",
     "test": "pnpm -w run test packages/avsc/test"
+  },
+  "devDependencies": {
+    "@avro/idl": "workspace:*",
+    "@avro/streams": "workspace:*",
+    "@avro/types": "workspace:*",
+    "@types/node": "^22.20.8",
+    "typescript": "^6.0.3",
+    "@mtth/tsconfig": "0.10.5"
   }
 }

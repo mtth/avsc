@@ -1,9 +1,4 @@
 {
-  "packages/avsc/lib/index.js": {
-    "prefer-const": {
-      "count": 3
-    }
-  },
   "packages/avro-types/lib/platform.js": {
     "prefer-const": {
       "count": 3

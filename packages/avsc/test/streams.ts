@@ -1,6 +1,6 @@
 import {streams as standalone} from '@avro/streams';
 
-import {parseType, streams} from '../index';
+import {parseType, streams} from '..';
 
 const type = parseType<string>('string');
 const codecs: streams.Codecs = {
@@ -8,11 +8,12 @@ const codecs: streams.Codecs = {
     done(null, bytes);
   },
 };
-const encoder: standalone.BlockEncoder = new streams.BlockEncoder(type, {
+const options: standalone.BlockEncoderOptions = {
   codec: 'identity',
   codecs,
   metadata: {source: new Uint8Array(1)},
-});
+};
+const encoder: streams.BlockEncoder = new streams.BlockEncoder(type, options);
 encoder.pipe(new standalone.BlockDecoder({codecs, readerSchema: type}));
 new streams.RawEncoder(type, {batchSize: 32}).pipe(
   new streams.RawDecoder(type, {noDecode: true})

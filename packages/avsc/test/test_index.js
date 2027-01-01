@@ -4,10 +4,10 @@ const {once} = require('node:events');
 const {writeFileSync} = require('node:fs');
 const {setTimeout: delay} = require('node:timers/promises');
 
-const index = require('../lib'),
+const index = require('..'),
   specs = require('@avro/idl'),
   types = require('@avro/types'),
-  {isBufferLike, Tap} = require('../../avro-types/lib/utils'),
+  {isBufferLike, Tap} = require('../dist/types/utils'),
   assert = require('assert'),
   path = require('path'),
   tmp = require('tmp');
@@ -75,12 +75,12 @@ suite('index', () => {
     header = index.extractFileHeader(fpath, {decode: false});
     assert(isBufferLike(header.meta['avro.schema']));
     const defaultLimit = Tap.withCapacity(0).remainingItems;
-    types.setMaxCollectionItems(Object.keys(header.meta).length);
+    index.setMaxCollectionItems(Object.keys(header.meta).length);
     try {
       header = index.extractFileHeader(fpath, {size: 2});
       assert.equal(typeof header.meta['avro.schema'], 'object');
     } finally {
-      types.setMaxCollectionItems(defaultLimit);
+      index.setMaxCollectionItems(defaultLimit);
     }
     header = index.extractFileHeader(path.join(DPATH, 'person-10.avro.raw'));
     assert(header === null);
