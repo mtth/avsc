@@ -28,26 +28,26 @@
     "type"
   ],
   "files": [
-    "lib",
-    "packages/idl/lib/*.js",
-    "packages/streams/lib/*.js",
-    "packages/types/lib/*.js",
-    "packages/types/dist/*.js",
-    "packages/types/dist/*.d.ts",
-    "types/index.d.ts"
+    "packages/avsc/lib/*.js",
+    "packages/avro-idl/lib/*.js",
+    "packages/avro-streams/lib/*.js",
+    "packages/avro-types/lib/*.js",
+    "packages/avro-types/dist/*.js",
+    "packages/avro-types/dist/*.d.ts",
+    "packages/avsc/index.d.ts"
   ],
-  "main": "./lib",
-  "types": "./types",
+  "main": "./packages/avsc/lib/index.js",
+  "types": "./packages/avsc/index.d.ts",
   "exports": {
     ".": {
-      "types": "./types/index.d.ts",
-      "default": "./lib/index.js"
+      "types": "./packages/avsc/index.d.ts",
+      "default": "./packages/avsc/lib/index.js"
     }
   },
   "imports": {
     "#hash": {
-      "node": "./packages/types/lib/platform.js",
-      "default": "./packages/types/lib/md5.js"
+      "node": "./packages/avro-types/lib/platform.js",
+      "default": "./packages/avro-types/lib/md5.js"
     }
   },
   "packageManager": "pnpm@12.31.0",
@@ -56,12 +56,12 @@
   },
   "scripts": {
     "build": "pnpm --filter @avro/types run build",
-    "check-types": "pnpm run build && tsc --types node --strict --noEmit types/test/*.ts",
-    "clean": "rm -rf coverage node_modules packages/*/node_modules packages/types/dist",
+    "check-types": "pnpm run build && tsc --types node --strict --noEmit packages/avsc/test/*.ts",
+    "clean": "rm -rf coverage node_modules packages/*/node_modules packages/avro-types/dist",
     "cover": "pnpm run build && vitest run --coverage",
-    "fix": "prettier --write \"{lib,test,types,etc,packages}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"etc/scripts/*\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
-    "lint": "eslint . --max-warnings 0 && prettier --check \"{lib,test,types,etc,packages}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"etc/scripts/*\" \"*.config.mjs\"",
-    "perf": "pnpm run build && node --random-seed=42 ./etc/scripts/perf",
+    "fix": "prettier --write \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
+    "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\"",
+    "perf": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/perf.js",
     "prepack": "pnpm run build",
     "test": "pnpm run build && vitest run"
   },

@@ -1,103 +1,5 @@
 {
-  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-avro-io.js": {
-    "eqeqeq": {
-      "count": 1
-    },
-    "no-throw-literal": {
-      "count": 3
-    },
-    "object-shorthand": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 9
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-avsc.js": {
-    "prefer-const": {
-      "count": 5
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-etp-avro.js": {
-    "prefer-const": {
-      "count": 5
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-json.js": {
-    "prefer-const": {
-      "count": 5
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-msgpack.js": {
-    "prefer-const": {
-      "count": 6
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/decode/node-pson.js": {
-    "prefer-const": {
-      "count": 7
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-avro-io.js": {
-    "object-shorthand": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 8
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-avsc.js": {
-    "prefer-const": {
-      "count": 5
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-etp-avro.js": {
-    "prefer-const": {
-      "count": 6
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-json.js": {
-    "prefer-const": {
-      "count": 5
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-msgpack.js": {
-    "prefer-const": {
-      "count": 6
-    }
-  },
-  "etc/benchmarks/avro-serialization-implementations/scripts/encode/node-pson.js": {
-    "prefer-const": {
-      "count": 7
-    }
-  },
-  "etc/benchmarks/js-serialization-libraries/index.js": {
-    "consistent-return": {
-      "count": 1
-    },
-    "no-else-return": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 96
-    }
-  },
-  "etc/integration/src/main/js/http_client.js": {
-    "prefer-const": {
-      "count": 5
-    }
-  },
-  "etc/integration/src/main/js/tcp_client.js": {
-    "prefer-const": {
-      "count": 6
-    }
-  },
-  "etc/integration/src/main/js/tcp_server.js": {
-    "prefer-const": {
-      "count": 4
-    }
-  },
-  "lib/index.js": {
+  "packages/avsc/lib/index.js": {
     "no-useless-assignment": {
       "count": 1
     },
@@ -105,7 +7,7 @@
       "count": 9
     }
   },
-  "packages/idl/lib/files.js": {
+  "packages/avro-idl/lib/files.js": {
     "curly": {
       "count": 2
     },
@@ -113,7 +15,7 @@
       "count": 4
     }
   },
-  "packages/idl/lib/specs.js": {
+  "packages/avro-idl/lib/specs.js": {
     "consistent-return": {
       "count": 4
     },
@@ -139,12 +41,7 @@
       "count": 5
     }
   },
-  "packages/idl/test/test_specs.js": {
-    "prefer-const": {
-      "count": 48
-    }
-  },
-  "packages/streams/lib/containers.js": {
+  "packages/avro-streams/lib/containers.js": {
     "no-else-return": {
       "count": 1
     },
@@ -155,7 +52,12 @@
       "count": 44
     }
   },
-  "packages/streams/test/test_containers.js": {
+  "packages/avro-types/lib/platform.js": {
+    "prefer-const": {
+      "count": 3
+    }
+  },
+  "packages/avro-streams/test/test_containers.js": {
     "object-shorthand": {
       "count": 2
     },
@@ -163,12 +65,17 @@
       "count": 160
     }
   },
-  "packages/types/lib/platform.js": {
+  "packages/avsc/test/test_index.js": {
     "prefer-const": {
-      "count": 3
+      "count": 7
     }
   },
-  "packages/types/test/test_types.js": {
+  "packages/avro-idl/test/test_specs.js": {
+    "prefer-const": {
+      "count": 48
+    }
+  },
+  "packages/avro-types/test/test_types.js": {
     "consistent-return": {
       "count": 9
     },
@@ -191,7 +98,7 @@
       "count": 2
     }
   },
-  "packages/types/test/test_utils.js": {
+  "packages/avro-types/test/test_utils.js": {
     "object-shorthand": {
       "count": 21
     },
@@ -199,12 +106,7 @@
       "count": 43
     }
   },
-  "test/test_index.js": {
-    "prefer-const": {
-      "count": 7
-    }
-  },
-  "types/index.d.ts": {
+  "packages/avsc/index.d.ts": {
     "max-len": {
       "count": 2
     }

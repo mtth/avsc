@@ -46,7 +46,7 @@ main() { # /
 		assert.equal(type.binaryDecode(type.binaryEncode(pet)).name, pet.name);
 	TS
 
-	install_package "$root/packages/types" @avro/types "$consumer/portable"
+	install_package "$root/packages/avro-types" @avro/types "$consumer/portable"
 	cd "$consumer/portable"
 	cat >portable.ts <<-'TS'
 		import {parseType, isType} from '@avro/types';
