@@ -1,5 +1,3 @@
-import {jsonEnd} from './utils';
-
 interface Token<T> {
   pos: number;
   id: string;
@@ -13,19 +11,6 @@ interface TokenOptions {
   silent?: boolean;
 }
 
-/**
- * Simple class to split an input string into tokens.
- *
- * There are different types of tokens, characterized by their `id`:
- *
- * + `number` numbers.
- * + `name` references.
- * + `string` double-quoted.
- * + `operator`, anything else, always single character.
- * + `javadoc`, only emitted when `next` is called with `emitJavadoc` set.
- * + `json`, only emitted when `next` is called with `'json'` as `id` (the
- *   tokenizer doesn't have enough context to predict these).
- */
 export class Tokenizer {
   private readonly _str: string;
   pos: number;
@@ -74,16 +59,12 @@ export class Tokenizer {
         const raw = str.slice(pos, this.pos);
         token.val = raw;
         if (token.id === 'json') {
-          // Let's be nice and give a more helpful error message when this
-          // occurs (JSON parsing errors wouldn't let us find the location
-          // otherwise).
           try {
             token.val = JSON.parse(raw);
           } catch {
             throw this.error('invalid JSON', token);
           }
         } else if (token.id === 'name') {
-          // Unescape names (our parser doesn't need them).
           token.val = raw.replace(/`/g, '');
         }
       }
@@ -98,14 +79,13 @@ export class Tokenizer {
     if (!err) {
       return token;
     } else if (opts.silent) {
-      this.pos = token.pos; // Backtrack to start of token.
+      this.pos = token.pos;
       return undefined;
     }
     throw err;
   }
 
   error(reason: string, context: Token<unknown> | number): Error {
-    // Context must be either a token or a position.
     const isToken = typeof context !== 'number';
     const pos = isToken ? context.pos : context;
     const str = this._str;
@@ -127,7 +107,6 @@ export class Tokenizer {
     });
   }
 
-  /** Skip whitespace and comments. */
   private _skip(emitJavadoc?: boolean): string | undefined {
     const str = this._str;
     let isJavadoc = false;
@@ -165,7 +144,6 @@ export class Tokenizer {
     return undefined;
   }
 
-  /** Generic end of method. */
   private _endOf(pat: RegExp): number {
     let pos = this.pos;
     const str = this._str;
@@ -175,15 +153,12 @@ export class Tokenizer {
     return pos;
   }
 
-  /** Find end of a string. */
   private _endOfString(): number {
-    let pos = this.pos + 1; // Skip first double quote.
+    let pos = this.pos + 1;
     const str = this._str;
     let c;
     while ((c = str.charAt(pos))) {
       if (c === '"') {
-        // The spec doesn't explicitly say so, but IDLs likely only
-        // allow double quotes for strings (C- and Java-style).
         return pos + 1;
       }
       if (c === '\\') {
@@ -195,26 +170,59 @@ export class Tokenizer {
     throw this.error('unterminated string', pos - 1);
   }
 
-  /** Find end of JSON object, throwing an error if the end is reached first. */
   private _endOfJson(): number {
-    const pos = jsonEnd(this._str, this.pos);
-    if (pos < 0) {
-      throw this.error('invalid JSON', pos);
+    // Find the token boundary and leave validation to JSON.parse.
+    const str = this._str;
+    let pos = this.pos;
+    let c = str.charAt(pos++);
+    if (/[\d-]/.test(c)) {
+      while (/[eE\d.+-]/.test(str.charAt(pos))) {
+        pos++;
+      }
+      return pos;
+    } else if (
+      str.startsWith('true', this.pos) ||
+      str.startsWith('null', this.pos)
+    ) {
+      return pos + 3;
+    } else if (str.startsWith('false', this.pos)) {
+      return pos + 4;
     }
-    return pos;
+
+    let depth = 0;
+    let literal = false;
+    do {
+      switch (c) {
+        case '{':
+        case '[':
+          if (!literal) {
+            depth++;
+          }
+          break;
+        case '}':
+        case ']':
+          if (!literal && !--depth) {
+            return pos;
+          }
+          break;
+        case '"':
+          literal = !literal;
+          if (!depth && !literal) {
+            return pos;
+          }
+          break;
+        case '\\':
+          pos++;
+      }
+    } while ((c = str.charAt(pos++)));
+
+    throw this.error('invalid JSON', this.pos);
   }
 }
 
-/**
- * Extract Javadoc contents from the comment.
- *
- * The parsing done is very simple and simply removes the line prefixes and
- * leading / trailing empty lines. It's better to be conservative with
- * formatting rather than risk losing information.
- */
 function extractJavadoc(str: string): string {
   const lines = str
-    .replace(/^[ \t]+|[ \t]+$/g, '') // Trim whitespace.
+    .replace(/^[ \t]+|[ \t]+$/g, '')
     .split('\n')
     .map((line, i) => {
       return i ? line.replace(/^\s*\*\s?/, '') : line;

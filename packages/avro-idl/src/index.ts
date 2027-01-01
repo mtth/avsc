@@ -2,7 +2,6 @@ import type {Schema} from '#types';
 
 import * as files from './files';
 import {Tokenizer} from './tokenizer';
-import {copyOwnProperties} from './utils';
 
 export {Tokenizer};
 export type {ImportHook} from './files';
@@ -49,7 +48,6 @@ interface Import {
 
 type Callback = (err: Error | null, protocol?: Protocol) => void;
 
-// Default type references defined by Avro.
 const TYPE_REFS = {
   date: {type: 'int', logicalType: 'date'},
   decimal: {type: 'bytes', logicalType: 'decimal'},
@@ -57,7 +55,6 @@ const TYPE_REFS = {
   timestamp_ms: {type: 'long', logicalType: 'timestamp-millis'},
 };
 
-/** Assemble an IDL file into a decoded protocol. */
 export function assembleProtocol(fpath: string, callback: Callback): void;
 export function assembleProtocol(
   fpath: string,
@@ -83,11 +80,7 @@ export function assembleProtocol(
     }
     const schemas = protocol.types;
     if (schemas) {
-      // Strip redundant namespaces from types before returning the protocol.
-      // Note that we keep empty (`''`) nested namespaces when the outer one is
-      // non-empty. This allows figuring out whether unqualified imported names
-      // should be qualified by the protocol's namespace: they should if their
-      // namespace is `undefined` and should not if it is empty.
+      // An empty namespace prevents inheritance from the enclosing protocol.
       const namespace = protocolNamespace(protocol) || '';
       schemas.forEach((schema) => {
         if (
@@ -109,9 +102,7 @@ export function assembleProtocol(
         return;
       }
       if (!payload) {
-        // This signals an already imported file by the default import hooks.
-        // Implementors who wish to disallow duplicate imports should provide a
-        // custom hook which throws an error when a duplicate is detected.
+        // Import hooks can omit the payload to skip duplicate imports.
         cb(null);
         return;
       }
@@ -140,8 +131,7 @@ export function assembleProtocol(
     function next(): void {
       const info = imports.shift();
       if (!info) {
-        // We are done with this file. We prepend all imported types to this
-        // file's and we can return the final result.
+        // Prepend imports in reverse to preserve declaration order.
         importedProtocols.reverse();
         try {
           importedProtocols.forEach((imported) => {
@@ -166,7 +156,6 @@ export function assembleProtocol(
           next();
         });
       } else {
-        // We are importing a protocol or schema file.
         importHook(
           {
             path: info.name,
@@ -182,7 +171,6 @@ export function assembleProtocol(
               case 'protocol':
               case 'schema': {
                 if (!payload) {
-                  // Skip duplicate import (see related comment above).
                   next();
                   return;
                 }
@@ -208,17 +196,12 @@ export function assembleProtocol(
   }
 
   function mergeImport(protocol: Protocol, imported: Protocol): void {
-    // Merge first the types (where we don't need to check for duplicates
-    // since instantiating the service will take care of it), then the messages
-    // (where we need to, as duplicates will overwrite each other).
     const schemas = imported.types || [];
     schemas.reverse();
     schemas.forEach((schema) => {
       if (!protocol.types) {
         protocol.types = [];
       }
-      // Ensure the imported protocol's namespace is inherited correctly (it
-      // might be different from the current one).
       if (typeof schema === 'object' && !('namespace' in schema)) {
         Object.assign(schema, {namespace: protocolNamespace(imported) || ''});
       }
@@ -236,30 +219,7 @@ export function assembleProtocol(
   }
 }
 
-// Parsing functions.
-
-/**
- * Convenience function to parse multiple inputs into protocols and schemas.
- *
- * It should cover most basic use-cases but has a few limitations:
- *
- * + It doesn't allow passing options to the parsing step.
- * + The protocol/type inference logic can be deceived.
- *
- * The parsing logic is as follows:
- *
- * + If `str` contains `/` and is a path
- *   to an existing file, it will first be read as JSON, then as an IDL
- *   specification if JSON parsing failed. If either succeeds, the result is
- *   returned, otherwise the next steps are run using the file's content
- *   instead of the input path.
- * + If `str` is a valid JSON string, it is parsed then returned.
- * + If `str` is a valid IDL protocol specification, it is parsed and returned
- *   if no imports are present (and an error is thrown if there are any
- *   imports).
- * + If `str` is a valid IDL type specification, it is parsed and returned.
- * + If neither of the above cases apply, `str` is returned.
- */
+// Try JSON, then IDL. Fall back to the input text.
 export function read(str: string): unknown {
   let schema: unknown;
   const contents = files.tryReadFileSync(str);
@@ -277,9 +237,7 @@ export function read(str: string): unknown {
     }
   }
   if (typeof schema != 'string' || schema === 'null') {
-    // This last predicate is to allow `read('null')` to work similarly to
-    // `read('int')` and other primitives (null needs to be handled separately
-    // since it is also a valid JSON identifier).
+    // Keep 'null' as an Avro type name.
     return schema;
   }
   try {
@@ -301,8 +259,7 @@ export function readProtocol(str: string, opts?: ReaderOptions): Protocol {
   const reader = new Reader(str, opts);
   const protocol = reader.readProtocol();
   if (protocol.imports.length) {
-    // Imports can only be resolved when the IDL file is provided via its
-    // path, we fail rather than silently ignore imports.
+    // Resolving imports requires a file path.
     throw new Error('unresolvable import');
   }
   return protocol.protocol;
@@ -335,7 +292,7 @@ class Reader {
   readSchema(): Schema {
     const doc = this._readJavadoc();
     const schema = this._readType(doc === undefined ? {} : {doc}, true);
-    this._tk.next({id: '(eof)'}); // Check that we have read everything.
+    this._tk.next({id: '(eof)'});
     return schema;
   }
 
@@ -345,7 +302,6 @@ class Reader {
     const types: Schema[] = [];
     const messages: Record<string, Message> = {};
 
-    // Outer declarations (outside of the protocol block).
     this._readImports(imports);
     const protocolSchema: Protocol = {};
     const protocolJavadoc = this._readJavadoc();
@@ -355,24 +311,20 @@ class Reader {
     this._readAnnotations(protocolSchema);
     tk.next({val: 'protocol'});
     if (!tk.next({val: '{', silent: true})) {
-      // Named protocol.
       protocolSchema.protocol = tk.next({id: 'name'}).val;
       tk.next({val: '{'});
     }
 
-    // Inner declarations.
     while (!tk.next({val: '}', silent: true})) {
       if (!this._readImports(imports)) {
         const javadoc = this._readJavadoc();
         let typeSchema = this._readType({}, true);
         const numImports = this._readImports(imports, true);
 
-        // We mark our position and try to parse a message from here.
+        // An intervening import rules out a message declaration.
         const pos = tk.pos;
         const message = numImports ? undefined : this._readMessage(typeSchema);
         if (message) {
-          // Note that if any imports were found, we cannot be parsing a
-          // message.
           if (javadoc !== undefined && message.schema.doc === undefined) {
             message.schema.doc = javadoc;
           }
@@ -390,14 +342,10 @@ class Reader {
             }
           }
           if (messages[message.name]) {
-            // We have to do this check here otherwise the duplicate will be
-            // overwritten (and service instantiation won't be able to catch
-            // it).
             throw new Error(`duplicate message: ${message.name}`);
           }
           messages[message.name] = message.schema;
         } else {
-          // This was a standalone type definition.
           if (javadoc) {
             if (typeof typeSchema === 'string') {
               typeSchema = documentedReference(typeSchema, javadoc);
@@ -406,8 +354,7 @@ class Reader {
             }
           }
           types.push(typeSchema);
-          // We backtrack until just before the type's type name and swallow an
-          // eventual semi-colon (to make type declarations more consistent).
+          // Rewind and consume the optional trailing semicolon.
           tk.pos = pos;
           tk.next({val: ';', silent: true});
         }
@@ -426,8 +373,7 @@ class Reader {
   private _readAnnotations(schema: Attributes): void {
     const tk = this._tk;
     while (tk.next({val: '@', silent: true})) {
-      // Annotations are allowed to have names which aren't valid Avro names,
-      // we must advance until we hit the first left parenthesis.
+      // Annotation names can span multiple tokens.
       const parts = [];
       while (!tk.next({val: '(', silent: true})) {
         const token = tk.next();
@@ -449,7 +395,6 @@ class Reader {
     this._readAnnotations(schema);
     const name = tk.next().val;
     if (name === undefined || tk.next().val !== '(') {
-      // This isn't a message.
       return undefined;
     }
     if (!tk.next({val: ')', silent: true})) {
@@ -460,8 +405,6 @@ class Reader {
     const token = tk.next();
     switch (token.val) {
       case 'throws':
-        // It doesn't seem like the IDL is explicit about which syntax to used
-        // for multiple errors. We will assume a comma-separated list.
         schema.errors = [];
         do {
           schema.errors.push(this._readType());
@@ -532,11 +475,9 @@ class Reader {
         }
         return this._readUnion();
       default: {
-        // Reference.
         const ref = this._typeRefs[type];
         if (ref) {
-          delete schema.type; // Always overwrite the type.
-          copyOwnProperties(ref, schema);
+          schema = {...ref, ...schema, type: ref.type};
         }
         return (
           Object.keys(schema).length > 1 ? schema : schema.type
@@ -558,9 +499,7 @@ class Reader {
 
   private _readMap(schema: Attributes): Schema {
     const tk = this._tk;
-    // Brackets are unwieldy when declaring inline types. We allow for them to
-    // be omitted (but we keep the consistency that if the entry bracket is
-    // present, the exit one must be as well). Note that this is non-standard.
+    // Angle brackets are optional by default but must be paired.
     const silent = this._implicitTags;
     const implicitTags = tk.next({val: '<', silent}) === undefined;
     const values = this._readType();
@@ -592,8 +531,7 @@ class Reader {
       }
       symbols.push(token.val);
     } while (!tk.next({val: '}', silent: true}) && tk.next({val: ','}));
-    // To avoid confusing syntax, reader enums (i.e. enums with a default value)
-    // can only be defined top-level.
+    // Only top-level enums can declare a default.
     if (top && tk.next({val: '=', silent: true})) {
       schema.default = tk.next().val;
       tk.next({val: ';'});
@@ -632,7 +570,7 @@ class Reader {
     const pos = tk.pos;
     while (tk.next({val: 'import', silent: true})) {
       if (!numImports && maybeMessage && tk.next({val: '(', silent: true})) {
-        // This will happen if a message is named import.
+        // A message can be named 'import'.
         tk.pos = pos;
         return 0;
       }
@@ -646,7 +584,6 @@ class Reader {
   }
 }
 
-/** Returns the namespace generated by a protocol. */
 function protocolNamespace(protocol: Protocol): string | undefined {
   if (protocol.namespace) {
     return protocol.namespace;

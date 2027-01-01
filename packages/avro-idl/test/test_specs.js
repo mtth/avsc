@@ -791,6 +791,24 @@ suite('specs', () => {
       }, /unterminated/);
     });
 
+    test('JSON token boundaries', () => {
+      for (const [input, expected] of [
+        ['{}a', 2],
+        ['123', 3],
+        ['[1,2]', 5],
+        ['true', 4],
+        ['null', 4],
+        ['falseish', 5],
+        ['"false"', 7],
+      ]) {
+        const tokenizer = new Tokenizer(input);
+        tokenizer.next({id: 'json'});
+        assert.equal(tokenizer.pos, expected);
+      }
+      assert.throws(() => getToken('', 'json'));
+      assert.throws(() => getToken('  {a', 'json'), {colNum: 2});
+    });
+
     test('valid JSON', () => {
       [
         {str: '324,', val: 324},

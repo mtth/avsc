@@ -9,13 +9,11 @@ export type ImportHook = (
   ) => void
 ) => void;
 
-/** Default (asynchronous) file loading function for assembling IDLs. */
 export function createImportHook(): ImportHook {
   const imports = new Set<string>();
   return function ({path: fpath, importerPath}, cb) {
     fpath = path.resolve(path.dirname(importerPath), fpath);
     if (imports.has(fpath)) {
-      // Already imported, return nothing to avoid duplicating attributes.
       process.nextTick(cb);
       return;
     }
@@ -29,14 +27,7 @@ export function createImportHook(): ImportHook {
   };
 }
 
-/**
- * Synchronous file loading function for assembling IDLs.
- *
- * This is only for internal use (inside `read`). The returned
- * hook should only be called on paths that are guaranteed to exist (where
- * `fs.readFileSync` will not throw, otherwise the calling `assemble` call will
- * throw rather than return the error to the callback).
- */
+// Synchronous reads propagate file errors directly.
 export function createSyncImportHook(): ImportHook {
   const imports = new Set<string>();
   return function ({path: fpath, importerPath}, cb) {
@@ -53,18 +44,12 @@ export function createSyncImportHook(): ImportHook {
   };
 }
 
-/**
- * Check if the given input string is "path-like" or a path to an existing file,
- * and if so, read it. This requires it to contain a path separator
- * (`path.sep`). If not, this will return `null`.
- */
+// Require a path separator to avoid treating type names as files.
 export function tryReadFileSync(str: string): string | null {
   if (typeof str == 'string' && str.indexOf(path.sep) !== -1) {
     try {
-      // Try interpreting `str` as path to a file.
       return fs.readFileSync(str, {encoding: 'utf8'});
     } catch (err) {
-      // If the file doesn't exist, return `null`. Rethrow all other errors.
       if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) {
         throw err;
       }
