@@ -97,8 +97,10 @@ type Callback = (err: Error | null, protocol?: Protocol) => void;
 const TYPE_REFS = new Map<string, TypeRef>([
   ['date', {type: 'int', logicalType: 'date'}],
   ['decimal', {type: 'bytes', logicalType: 'decimal'}],
+  ['local_timestamp_ms', {type: 'long', logicalType: 'local-timestamp-millis'}],
   ['time_ms', {type: 'long', logicalType: 'time-millis'}],
   ['timestamp_ms', {type: 'long', logicalType: 'timestamp-millis'}],
+  ['uuid', {type: 'string', logicalType: 'uuid'}],
 ]);
 
 export function assembleProtocol(fpath: string, callback: Callback): void;
