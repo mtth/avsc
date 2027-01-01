@@ -235,6 +235,16 @@ importers:
       '@avro/types':
         specifier: workspace:^
         version: link:../avro-types
+    devDependencies:
+      '@mtth/tsconfig':
+        specifier: 0.10.5
+        version: 0.10.5
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/avro-types:
     devDependencies:

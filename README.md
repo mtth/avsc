@@ -130,9 +130,10 @@ The pnpm workspace separates types (`packages/avro-types`), Node.js streams
 files directly so it installs without dependencies.
 
 Run `pnpm run build` before using a fresh checkout directly. This compiles
-`packages/avro-types/src/` to CommonJS and declarations in `packages/avro-types/dist/`.
+the types and streams packages from `src/` to CommonJS and declarations in
+each package’s `dist/` directory.
 Tests, benchmarks and packing run the build automatically. Run
-`bash .github/scripts/check-package.sh` to test the two tarballs in isolation.
+`bash .github/scripts/check-package.sh` to test the tarballs in isolation.
 
 Tests live in each package's `test/` directory, with fixtures under `test/fixtures/`.
 Run `pnpm --filter @avro/node test` to test the Node.js entry point, `pnpm test`

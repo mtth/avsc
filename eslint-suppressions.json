@@ -38,14 +38,6 @@
       "count": 5
     }
   },
-  "packages/avro-streams/lib/containers.js": {
-    "object-shorthand": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 23
-    }
-  },
   "packages/avro-types/lib/platform.js": {
     "prefer-const": {
       "count": 3
@@ -98,11 +90,6 @@
     },
     "prefer-const": {
       "count": 40
-    }
-  },
-  "packages/avsc/index.d.ts": {
-    "max-len": {
-      "count": 2
     }
   }
 }

@@ -1,15 +1,13 @@
-'use strict';
-
 // Codecs may complete out of order. Only release consecutive blocks.
-module.exports = class OrderedQueue {
-  _index = 0;
-  _items = new Map();
+export class OrderedQueue<T extends {index: number}> {
+  private _index = 0;
+  private readonly _items = new Map<number, T>();
 
-  push(item) {
+  push(item: T): void {
     this._items.set(item.index, item);
   }
 
-  pop() {
+  pop(): T | null {
     const item = this._items.get(this._index);
     if (!item) {
       return null;
@@ -17,4 +15,4 @@ module.exports = class OrderedQueue {
     this._items.delete(this._index++);
     return item;
   }
-};
+}
