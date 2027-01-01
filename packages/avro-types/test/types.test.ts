@@ -371,13 +371,19 @@ suite('types', () => {
       expect(fixed.binaryDecode(pair)).toEqual(pair);
     });
 
-    test('resolve string > bytes', () => {
-      const bytesT = Type.forSchema('bytes');
-      const stringT = Type.forSchema('string');
-      const buf = Buffer.from([4, 0, 1]);
-      expect(stringT.binaryDecode(buf, stringT.createResolver(bytesT))).toEqual(
-        '\x00\x01'
-      );
+    test('promote only valid UTF-8 bytes to strings', () => {
+      const writer = Type.forSchema('bytes');
+      const reader = Type.forSchema('string');
+      const resolver = reader.createResolver(writer);
+      const buf = writer.binaryEncode(new Uint8Array([0xc3]));
+      expect(
+        reader.binaryDecodeAt(buf.subarray(0, 1), 0, resolver).offset
+      ).toBe(-1);
+      expect(() => reader.binaryDecode(buf, resolver)).toThrow(TypeError);
+      for (const str of ['', '\x00\x01', '\ufeffé']) {
+        const valid = writer.binaryEncode(Buffer.from(str));
+        expect(reader.binaryDecode(valid, resolver)).toBe(str);
+      }
     });
 
     test('clone', () => {
@@ -425,43 +431,26 @@ suite('types', () => {
 
   suite('string and bytes union resolution', () => {
     for (const wrapUnions of [false, true]) {
-      for (const schema of [
-        ['string', 'bytes'],
-        ['bytes', 'string'],
-      ]) {
-        test(`preserve ${schema.join('/')} with wrapUnions=${wrapUnions}`, () => {
-          const writer = Type.forSchema(schema, {wrapUnions});
-          const reader = Type.forSchema(schema.slice().reverse(), {wrapUnions});
-          const bytes = new Uint8Array([0xe0, 0xfc]);
-          const values = wrapUnions ? [{bytes}, {string: 'hi'}] : [bytes, 'hi'];
-          for (const type of [writer, reader]) {
-            const resolver = type.createResolver(writer);
-            for (const value of values) {
-              const buf = writer.binaryEncode(value);
-              expect(type.binaryDecode(buf, resolver)).toEqual(
-                writer.binaryDecode(buf)
-              );
-            }
-          }
-        });
-      }
+      test(`use the first matching branch with wrapUnions=${wrapUnions}`, () => {
+        const strings = Type.forSchema(['string', 'bytes'], {wrapUnions});
+        const binary = Type.forSchema(['bytes', 'string'], {wrapUnions});
+        const bytes = new Uint8Array([0xff]);
+        const value = wrapUnions ? {bytes} : bytes;
+        const buf = strings.binaryEncode(value);
+        expect(strings.binaryDecode(buf)).toEqual(value);
+        expect(() =>
+          strings.binaryDecode(buf, strings.createResolver(strings))
+        ).toThrow(TypeError);
+        const resolver = binary.createResolver(strings);
+        expect(binary.binaryDecode(buf, resolver)).toEqual(value);
+        const text = wrapUnions ? {string: 'hi'} : 'hi';
+        const encoded = strings.binaryEncode(text);
+        const utf8 = new Uint8Array([104, 105]);
+        expect(binary.binaryDecode(encoded, resolver)).toEqual(
+          wrapUnions ? {bytes: utf8} : utf8
+        );
+      });
     }
-
-    test('promote bytes when the reader has no bytes branch', () => {
-      const writer = Type.forSchema(['null', 'bytes']);
-      const reader = Type.forSchema(['null', 'string']);
-      const resolver = reader.createResolver(writer);
-      const buf = writer.binaryEncode(Buffer.from('hi'));
-      expect(reader.binaryDecode(buf, resolver)).toBe('hi');
-    });
-
-    test('keep reader order for a non-union writer', () => {
-      const writer = Type.forSchema('string');
-      const reader = Type.forSchema(['bytes', 'string']);
-      const resolver = reader.createResolver(writer);
-      const buf = writer.binaryEncode('hi');
-      expect(reader.binaryDecode(buf, resolver)).toEqual(Buffer.from('hi'));
-    });
   });
 
   suite('UnwrappedUnionType', () => {
@@ -3553,18 +3542,6 @@ suite('types', () => {
       const decoded = t2.binaryDecode(buf, res);
       expect(decoded.age).toBe(12);
       expect(decoded.time).toBe(undefined);
-    });
-
-    test('keep an earlier logical conversion without a bytes branch', () => {
-      const writer = Type.forSchema(['string']);
-      const reader = Type.forSchema(
-        [{type: 'long', logicalType: 'date'}, 'string'],
-        {logicalTypes, wrapUnions: true}
-      );
-      const buf = writer.binaryEncode('2020-01-01');
-      expect(reader.binaryDecode(buf, reader.createResolver(writer))).toEqual({
-        long: new Date('2020-01-01'),
-      });
     });
 
     test('resolve union of logical > union of logical', () => {

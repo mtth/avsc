@@ -48,6 +48,9 @@ const RANDOM = new utils.Lcg();
 // Encoding tap (shared for performance).
 const TAP = Tap.withCapacity(1024);
 
+// Preserve a leading BOM as data when promoting bytes to a string.
+const STRICT_UTF8 = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+
 type CheckHook = (value: unknown, type: RealType) => void;
 
 /**
@@ -588,23 +591,7 @@ class RealType implements Type {
     }
 
     if (RealType.isType(type, 'union')) {
-      // Preserve distinct union branches when the reader offers both. String
-      // and bytes promote to each other, but a UTF-8 conversion can lose data.
-      const preserveBranch =
-        this instanceof UnionType &&
-        this.types[this._branchIndices.string] instanceof StringType &&
-        this.types[this._branchIndices.bytes] instanceof BytesType;
       const resolvers = type.types.map(function (this: any, t: any): any {
-        if (
-          preserveBranch &&
-          (t.typeName === 'string' || t.typeName === 'bytes')
-        ) {
-          const branch = this.types[this._branchIndices[t.typeName]];
-          if (this.typeName === 'union:wrapped') {
-            return {_read: (tap: Tap) => branch.wrap(branch._read(tap))};
-          }
-          return branch;
-        }
         return this.createResolver(t, opts);
       }, this);
       resolver._read = function (tap: Tap): any {
@@ -1245,6 +1232,11 @@ class StringType extends PrimitiveType {
   override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'bytes':
+        resolver._read = (tap: Tap) => {
+          const bytes = tap.readBytes();
+          return bytes && STRICT_UTF8.decode(bytes);
+        };
+        break;
       case 'string':
         resolver._read = this._read;
     }
