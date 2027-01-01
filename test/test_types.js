@@ -1203,6 +1203,53 @@ suite('types', function () {
       assert.throws(function () { t.fromBuffer(buf); }, limit);
     });
 
+    test('array comparisons count each side across blocks', function () {
+      var t = Type.forSchema({type: 'array', items: 'null'});
+      var split = utils.bufferFrom([1, 0, 2, 0]);
+      var single = t.toBuffer([null, null]);
+      Type.__setMaxCollectionItems(2);
+      assert.equal(t.compareBuffers(split, single), 0);
+      assert.equal(t.compareBuffers(single, split), 0);
+      Type.__setMaxCollectionItems(1);
+      var one = t.toBuffer([null]);
+      [single, split].forEach(function (buf) {
+        assert.throws(function () { t.compareBuffers(buf, one); }, limit);
+        assert.throws(function () { t.compareBuffers(one, buf); }, limit);
+      });
+    });
+
+    function checkTruncatedComparison(t, partial, full) {
+      var truncated = /truncated buffer/;
+      assert.throws(function () { t.compareBuffers(partial, full); }, truncated);
+      assert.throws(function () { t.compareBuffers(full, partial); }, truncated);
+      assert.throws(function () { t.compareBuffers(partial, partial); }, truncated);
+    }
+
+    test('array comparisons reject incomplete block headers', function () {
+      var t = Type.forSchema({type: 'array', items: 'int'});
+      [[], [2, 2]].forEach(function (prefix) {
+        var full = utils.bufferFrom(prefix.concat(0));
+        [[], [128], [1], [1, 128]].forEach(function (suffix) {
+          var partial = utils.bufferFrom(prefix.concat(suffix));
+          checkTruncatedComparison(t, partial, full);
+        });
+      });
+    });
+
+    test('array comparisons reject negative item lengths', function () {
+      var invalid = utils.bufferFrom([4, 1, 0, 0, 0]); // First length is -1.
+      var valid = utils.bufferFrom([4, 0, 0, 0]); // Two empty items.
+      ['bytes', 'string'].forEach(function (items) {
+        var t = Type.forSchema({type: 'array', items: items});
+        checkTruncatedComparison(t, invalid, valid);
+      });
+    });
+
+    test('array comparisons stop at the first incomplete item', function () {
+      var t = Type.forSchema({type: 'array', items: 'int'});
+      checkTruncatedComparison(t, utils.bufferFrom([6]), t.toBuffer([0, 1, 2]));
+    });
+
     test('partial count and block size', function () {
       Type.__setMaxCollectionItems(1);
       var t = Type.forSchema({type: 'array', items: 'int'});
@@ -1283,9 +1330,12 @@ suite('types', function () {
         assert.throws(function () { reader.fromBuffer(buf, resolver); }, limit);
       });
 
-      test('invalid skipped ' + schema.type + ' sizes', function () {
+      test('invalid ' + schema.type + ' sizes on reads and skips', function () {
+        var type = Type.forSchema(schema);
+        var invalid = /invalid collection block size/;
         [[132], [1, 129]].forEach(function (bytes) {
           var partial = utils.bufferFrom(bytes);
+          assert.equal(type.decode(partial).offset, -1);
           assert.equal(reader.decode(partial, 0, resolver).offset, -1);
         });
         [-1, Math.pow(2, 53)].forEach(function (len) {
@@ -1293,9 +1343,11 @@ suite('types', function () {
           tap.writeLong(-1);
           tap.writeLong(len);
           var buf = tap.buf.slice(0, tap.pos);
-          assert.throws(function () {
-            reader.fromBuffer(buf, resolver);
-          }, /invalid collection block size/);
+          assert.throws(function () { type.fromBuffer(buf); }, invalid);
+          assert.throws(function () { reader.fromBuffer(buf, resolver); }, invalid);
+          if (schema.type === 'array') {
+            assert.throws(function () { type.compareBuffers(buf, buf); }, invalid);
+          }
         });
       });
     });
