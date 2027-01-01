@@ -588,20 +588,22 @@ class RealType implements Type {
     }
 
     if (RealType.isType(type, 'union')) {
+      // Preserve distinct union branches when the reader offers both. String
+      // and bytes promote to each other, but a UTF-8 conversion can lose data.
+      const preserveBranch =
+        this instanceof UnionType &&
+        this.types[this._branchIndices.string] instanceof StringType &&
+        this.types[this._branchIndices.bytes] instanceof BytesType;
       const resolvers = type.types.map(function (this: any, t: any): any {
-        // String and bytes promote to each other, but decoding arbitrary bytes
-        // as UTF-8 is lossy. Preserve the writer's branch when both are unions.
         if (
-          this instanceof UnionType &&
+          preserveBranch &&
           (t.typeName === 'string' || t.typeName === 'bytes')
         ) {
           const branch = this.types[this._branchIndices[t.typeName]];
-          if (branch && branch.typeName === t.typeName) {
-            if (this.typeName === 'union:wrapped') {
-              return {_read: (tap: Tap) => branch.wrap(branch._read(tap))};
-            }
-            return branch;
+          if (this.typeName === 'union:wrapped') {
+            return {_read: (tap: Tap) => branch.wrap(branch._read(tap))};
           }
+          return branch;
         }
         return this.createResolver(t, opts);
       }, this);
