@@ -750,6 +750,40 @@ suite('containers', function () {
         decoder.end(length.slice(9));
       });
 
+      [false, true].forEach(function (asyncCodec) {
+        var title = 'drain zero-byte records in noDecode mode with ' +
+          (asyncCodec ? 'async' : 'sync') + ' decompression';
+        test(title, function (cb) {
+          var opts = {noDecode: true};
+          if (asyncCodec) {
+            opts.codecs = {'null': function (data, done) {
+              setImmediate(done, null, data);
+            }};
+          }
+          var writes = 0;
+          var decoder = new BlockDecoder(opts)
+            .on('data', function () { assert.fail('unexpected bytes'); })
+            .on('end', function () {
+              assert.strictEqual(writes, 1);
+              cb();
+            });
+          decoder.write(Buffer.concat([headerBuf, emptyBlock(10), emptyBlock(2)]),
+            function (err) {
+              assert.ifError(err);
+              writes++;
+            });
+          decoder.end(emptyBlock(1));
+        });
+      });
+
+      test('reject a truncated record in noDecode mode', function (cb) {
+        var header = new Header(MAGIC_BYTES, {
+          'avro.schema': utils.bufferFrom('"int"')
+        }, SYNC);
+        checkFailedWrite(new BlockDecoder({noDecode: true}),
+          Buffer.concat([header.toBuffer(), emptyBlock(1)]), /truncated block/, cb);
+      });
+
       test('split count and queued empty blocks', function (cb) {
         var n = 0;
         var decoder = new BlockDecoder()
