@@ -1,5 +1,3 @@
-'use strict';
-
 /**
  * Shim to enable schema fingerprint computation.
  *
@@ -10,7 +8,14 @@
  *
  */
 
-function md5cycle(x, k) {
+type State = [number, number, number, number];
+type Block = [...State, ...State, ...State, ...State];
+
+function emptyBlock(): Block {
+  return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+}
+
+function md5cycle(x: State, k: Block): void {
   let a = x[0],
     b = x[1],
     c = x[2],
@@ -90,41 +95,80 @@ function md5cycle(x, k) {
   x[3] = add32(d, x[3]);
 }
 
-function cmn(q, a, b, x, s, t) {
+function cmn(
+  q: number,
+  a: number,
+  b: number,
+  x: number,
+  s: number,
+  t: number
+): number {
   a = add32(add32(a, q), add32(x, t));
   return add32((a << s) | (a >>> (32 - s)), b);
 }
 
-function ff(a, b, c, d, x, s, t) {
+function ff(
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+  x: number,
+  s: number,
+  t: number
+): number {
   return cmn((b & c) | (~b & d), a, b, x, s, t);
 }
 
-function gg(a, b, c, d, x, s, t) {
+function gg(
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+  x: number,
+  s: number,
+  t: number
+): number {
   return cmn((b & d) | (c & ~d), a, b, x, s, t);
 }
 
-function hh(a, b, c, d, x, s, t) {
+function hh(
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+  x: number,
+  s: number,
+  t: number
+): number {
   return cmn(b ^ c ^ d, a, b, x, s, t);
 }
 
-function ii(a, b, c, d, x, s, t) {
+function ii(
+  a: number,
+  b: number,
+  c: number,
+  d: number,
+  x: number,
+  s: number,
+  t: number
+): number {
   return cmn(c ^ (b | ~d), a, b, x, s, t);
 }
 
-function md51(s) {
+function md51(s: string): State {
   const n = s.length;
-  const state = [1732584193, -271733879, -1732584194, 271733878];
+  const state: State = [1732584193, -271733879, -1732584194, 271733878];
   let i;
   for (i = 64; i <= s.length; i += 64) {
     md5cycle(state, md5blk(s.substring(i - 64, i)));
   }
 
   s = s.substring(i - 64);
-  const tail = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const tail = emptyBlock();
   for (i = 0; i < s.length; i++) {
-    tail[i >> 2] |= s.charCodeAt(i) << ((i % 4) << 3);
+    tail[i >> 2]! |= s.charCodeAt(i) << ((i % 4) << 3);
   }
-  tail[i >> 2] |= 0x80 << ((i % 4) << 3);
+  tail[i >> 2]! |= 0x80 << ((i % 4) << 3);
   if (i > 55) {
     md5cycle(state, tail);
     for (i = 0; i < 16; i++) {
@@ -136,8 +180,8 @@ function md51(s) {
   return state;
 }
 
-function md5blk(s) {
-  const md5blks = [];
+function md5blk(s: string): Block {
+  const md5blks = emptyBlock();
   for (let i = 0; i < 64; i += 4) {
     md5blks[i >> 2] =
       s.charCodeAt(i) +
@@ -148,7 +192,7 @@ function md5blk(s) {
   return md5blks;
 }
 
-function getHash(s, algorithm = 'md5') {
+export function getHash(s: string, algorithm = 'md5'): Uint8Array {
   if (algorithm !== 'md5') {
     throw new Error('only md5 is supported');
   }
@@ -156,15 +200,11 @@ function getHash(s, algorithm = 'md5') {
   const buf = new Uint8Array(16);
   const dv = new DataView(buf.buffer);
   for (let i = 0; i < 4; i++) {
-    dv.setInt32(i * 4, arr[i], true);
+    dv.setInt32(i * 4, arr[i]!, true);
   }
   return buf;
 }
 
-function add32(a, b) {
+function add32(a: number, b: number): number {
   return (a + b) & 0xffffffff;
 }
-
-module.exports = {
-  getHash,
-};

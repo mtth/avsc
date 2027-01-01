@@ -17,8 +17,7 @@
   },
   "files": [
     "dist/*.js",
-    "dist/*.d.ts",
-    "lib"
+    "dist/*.d.ts"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -30,8 +29,8 @@
   },
   "imports": {
     "#hash": {
-      "node": "./lib/platform.js",
-      "default": "./lib/md5.js"
+      "node": "./dist/platform.js",
+      "default": "./dist/md5.js"
     }
   },
   "scripts": {

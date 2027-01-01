@@ -26,7 +26,7 @@ const lock = require(join(consumer, 'package-lock.json'));
 assert.deepEqual(Object.keys(lock.packages).sort(), ['', path]);
 
 // Check both implementations before allowing the private hash import.
-const lib = name === 'avsc' ? './dist/types' : './lib';
+const lib = name === 'avsc' ? './dist/types' : './dist';
 assert.equal(manifest.name, name);
 assert.deepEqual(Object.keys(manifest.exports), ['.']);
 assert.deepEqual(manifest.imports['#hash'], {
