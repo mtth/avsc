@@ -1,6 +1,7 @@
 'use strict';
 
 const {once} = require('node:events');
+const {writeFileSync} = require('node:fs');
 const {setTimeout: delay} = require('node:timers/promises');
 
 const index = require('../lib'),
@@ -26,6 +27,17 @@ suite('index', () => {
       assert(type.isValid(obj));
     }
     assert.equal(n, 10);
+  });
+
+  test('createFileDecoder rejects a truncated header', async () => {
+    const file = tmp.fileSync();
+    try {
+      writeFileSync(file.fd, Buffer.from('Obj\x01'));
+      const decoder = index.createFileDecoder(file.name);
+      await assert.rejects(decoder.toArray(), /invalid header/);
+    } finally {
+      file.removeCallback();
+    }
   });
 
   test('createFileEncoder', async () => {
