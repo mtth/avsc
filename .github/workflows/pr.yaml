@@ -1,0 +1,20 @@
+name: PR
+on:
+  pull_request:
+    branches:
+      - master
+    paths-ignore:
+      - '**.md'
+permissions:
+  contents: read
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Test
+    uses: mtth/sdk.ts/.github/workflows/test.yaml@33f6369ad000cff3291f267734e061b4ba5c805c
+    with:
+      node-versions: '["22", "24", "26"]'
+      timeout-minutes: 5
+      test-command: pnpm test && pnpm run test:packages
