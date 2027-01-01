@@ -558,6 +558,35 @@ suite('containers', function () {
         });
       });
 
+      test('decompression failure fails the write', function (cb) {
+        var cause = new Error('bad data');
+        var decoder = new BlockDecoder({
+          codecs: {'null': function (data, done) { done(cause); }}
+        });
+        decoder.once('error', function (err) {
+          assert.strictEqual(err.cause, cause);
+        });
+        var chunk = Buffer.concat([headerBuf, emptyBlock(1)]);
+        checkFailedWrite(decoder, chunk, /null codec decompression error/, cb);
+      });
+
+      test('decompression failure with a later block queued', function (cb) {
+        var first = true;
+        var decoder = new BlockDecoder({
+          codecs: {'null': function (data, done) {
+            if (first) {
+              first = false;
+              setImmediate(done, new Error('bad data'));
+            } else {
+              done(null, data);
+            }
+          }}
+        });
+        decoder.on('data', function () { assert.fail('unexpected record'); });
+        var chunk = Buffer.concat([headerBuf, emptyBlock(1), emptyBlock(1)]);
+        checkFailedWrite(decoder, chunk, /null codec decompression error/, cb);
+      });
+
       test('destroy settles a write during decompression', function (cb) {
         var pending = [];
         var errors = [];
