@@ -8,7 +8,7 @@
  */
 
 const containers = require('../../avro-streams/dist'),
-  specs = require('../../avro-idl/lib/specs'),
+  specs = require('../../avro-idl/dist'),
   avro = require('../../avro-types/lib'),
   fs = require('fs');
 

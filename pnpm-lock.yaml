@@ -228,7 +228,21 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(vite@8.4.6(@types/node@22.20.8))
 
-  packages/avro-idl: {}
+  packages/avro-idl:
+    dependencies:
+      '@avro/types':
+        specifier: workspace:^
+        version: link:../avro-types
+    devDependencies:
+      '@mtth/tsconfig':
+        specifier: 0.10.5
+        version: 0.10.5
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/avro-streams:
     dependencies:

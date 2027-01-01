@@ -29,7 +29,8 @@
   ],
   "files": [
     "packages/avsc/lib/*.js",
-    "packages/avro-idl/lib/*.js",
+    "packages/avro-idl/dist/*.js",
+    "packages/avro-idl/dist/*.d.ts",
     "packages/avro-streams/dist/*.js",
     "packages/avro-streams/dist/*.d.ts",
     "packages/avro-types/lib/*.js",
@@ -57,7 +58,7 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "pnpm --filter @avro/streams... run build",
+    "build": "pnpm --filter @avro/streams... --filter @avro/idl... run build",
     "check-types": "pnpm run build && tsc --types node --strict --noEmit packages/avsc/test/*.ts",
     "clean": "rm -rf coverage node_modules packages/*/node_modules packages/*/dist",
     "cover": "pnpm run build && vitest run --coverage",
