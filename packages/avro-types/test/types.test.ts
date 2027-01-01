@@ -371,13 +371,19 @@ suite('types', () => {
       expect(fixed.binaryDecode(pair)).toEqual(pair);
     });
 
-    test('resolve string > bytes', () => {
-      const bytesT = Type.forSchema('bytes');
-      const stringT = Type.forSchema('string');
-      const buf = Buffer.from([4, 0, 1]);
-      expect(stringT.binaryDecode(buf, stringT.createResolver(bytesT))).toEqual(
-        '\x00\x01'
-      );
+    test('promote only valid UTF-8 bytes to strings', () => {
+      const writer = Type.forSchema('bytes');
+      const reader = Type.forSchema('string');
+      const resolver = reader.createResolver(writer);
+      const buf = writer.binaryEncode(new Uint8Array([0xc3]));
+      expect(
+        reader.binaryDecodeAt(buf.subarray(0, 1), 0, resolver).offset
+      ).toBe(-1);
+      expect(() => reader.binaryDecode(buf, resolver)).toThrow(TypeError);
+      for (const str of ['', '\x00\x01', '\ufeffé']) {
+        const valid = writer.binaryEncode(Buffer.from(str));
+        expect(reader.binaryDecode(valid, resolver)).toBe(str);
+      }
     });
 
     test('clone', () => {
@@ -421,6 +427,30 @@ suite('types', () => {
       const b3 = t.binaryEncode(Buffer.from([1]));
       expect(t.binaryCompare(b3, b1)).toBe(1);
     });
+  });
+
+  suite('string and bytes union resolution', () => {
+    for (const wrapUnions of [false, true]) {
+      test(`use the first matching branch with wrapUnions=${wrapUnions}`, () => {
+        const strings = Type.forSchema(['string', 'bytes'], {wrapUnions});
+        const binary = Type.forSchema(['bytes', 'string'], {wrapUnions});
+        const bytes = new Uint8Array([0xff]);
+        const value = wrapUnions ? {bytes} : bytes;
+        const buf = strings.binaryEncode(value);
+        expect(strings.binaryDecode(buf)).toEqual(value);
+        expect(() =>
+          strings.binaryDecode(buf, strings.createResolver(strings))
+        ).toThrow(TypeError);
+        const resolver = binary.createResolver(strings);
+        expect(binary.binaryDecode(buf, resolver)).toEqual(value);
+        const text = wrapUnions ? {string: 'hi'} : 'hi';
+        const encoded = strings.binaryEncode(text);
+        const utf8 = new Uint8Array([104, 105]);
+        expect(binary.binaryDecode(encoded, resolver)).toEqual(
+          wrapUnions ? {bytes: utf8} : utf8
+        );
+      });
+    }
   });
 
   suite('UnwrappedUnionType', () => {

@@ -48,6 +48,9 @@ const RANDOM = new utils.Lcg();
 // Encoding tap (shared for performance).
 const TAP = Tap.withCapacity(1024);
 
+// Preserve a leading BOM as data when promoting bytes to a string.
+const STRICT_UTF8 = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+
 type CheckHook = (value: unknown, type: RealType) => void;
 
 /**
@@ -1229,6 +1232,11 @@ class StringType extends PrimitiveType {
   override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'bytes':
+        resolver._read = (tap: Tap) => {
+          const bytes = tap.readBytes();
+          return bytes && STRICT_UTF8.decode(bytes);
+        };
+        break;
       case 'string':
         resolver._read = this._read;
     }
