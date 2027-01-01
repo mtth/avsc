@@ -57,3 +57,20 @@ jobs:
           assert.strictEqual(decoded.name, person.name);
           assert.strictEqual(decoded.age, person.age);
           JS
+      - name: Report a malformed block only once at EOF
+        # Node 10 can call _final after a write error with autoDestroy off.
+        if: matrix.node == '10'
+        run: |
+          node <<'JS'
+          var assert = require('assert');
+          var streams = require(process.cwd()).streams;
+          var encoder = new streams.BlockEncoder('int', {writeHeader: true});
+          var decoder = new streams.BlockDecoder();
+          var errors = [];
+          decoder.on('error', function (err) { errors.push(err.message); });
+          decoder.write(encoder.read());
+          decoder.end('\x01\x00'); // Negative count with a byte left over.
+          setImmediate(function () {
+            assert.deepEqual(errors, ['invalid block count']);
+          });
+          JS
