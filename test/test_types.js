@@ -410,6 +410,47 @@ suite('types', function () {
 
   });
 
+  suite('string and bytes union resolution', function () {
+    [false, true].forEach(function (wrapUnions) {
+      [['string', 'bytes'], ['bytes', 'string']].forEach(function (schema) {
+        var title = 'preserve ' + schema.join('/') +
+          ' with wrapUnions=' + wrapUnions;
+        test(title, function () {
+          var opts = {wrapUnions: wrapUnions};
+          var writer = Type.forSchema(schema, opts);
+          var reader = Type.forSchema(schema.slice().reverse(), opts);
+          var bytes = utils.bufferFrom([0xe0, 0xfc]);
+          var values = wrapUnions ?
+            [{bytes: bytes}, {string: 'hi'}] : [bytes, 'hi'];
+          [writer, reader].forEach(function (type) {
+            var resolver = type.createResolver(writer);
+            values.forEach(function (value) {
+              var buf = writer.toBuffer(value);
+              var decoded = type.fromBuffer(buf, resolver);
+              assert.deepEqual(decoded, writer.fromBuffer(buf));
+            });
+          });
+        });
+      });
+    });
+
+    test('promote bytes when the reader has no bytes branch', function () {
+      var writer = Type.forSchema(['null', 'bytes']);
+      var reader = Type.forSchema(['null', 'string']);
+      var resolver = reader.createResolver(writer);
+      var buf = writer.toBuffer(utils.bufferFrom('hi'));
+      assert.equal(reader.fromBuffer(buf, resolver), 'hi');
+    });
+
+    test('keep reader order for a non-union writer', function () {
+      var writer = Type.forSchema('string');
+      var reader = Type.forSchema(['bytes', 'string']);
+      var resolver = reader.createResolver(writer);
+      var buf = writer.toBuffer('hi');
+      assert.deepEqual(reader.fromBuffer(buf, resolver), utils.bufferFrom('hi'));
+    });
+  });
+
   suite('UnwrappedUnionType', function () {
 
     var data = [
@@ -3115,6 +3156,17 @@ suite('types', function () {
       var decoded = t2.fromBuffer(buf, res);
       assert.equal(decoded.age, 12);
       assert.equal(decoded.time, undefined);
+    });
+
+    test('keep an earlier logical conversion without bytes', function () {
+      var writer = Type.forSchema(['string']);
+      var reader = Type.forSchema(
+        [{type: 'long', logicalType: 'date'}, 'string'],
+        {logicalTypes: logicalTypes, wrapUnions: true}
+      );
+      var buf = writer.toBuffer('2020-01-01');
+      var val = reader.fromBuffer(buf, reader.createResolver(writer));
+      assert.deepEqual(val, {long: new Date('2020-01-01')});
     });
 
     test('resolve union of logical > union of logical', function () {
