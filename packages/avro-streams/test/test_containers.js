@@ -3,7 +3,7 @@
 const {once} = require('node:events');
 const {setTimeout: delay} = require('node:timers/promises');
 
-const {OrderedQueue} = require('../dist/queue');
+const {OrderedQueue} = require('../dist/common');
 
 let containers = require('@avro/streams'),
   avro = require('@avro/types'),

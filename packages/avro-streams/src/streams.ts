@@ -9,8 +9,8 @@ import {
   LONG_TYPE,
   MAGIC_BYTES,
   MAP_BYTES_TYPE,
-} from './containers';
-import {OrderedQueue} from './queue';
+  OrderedQueue,
+} from './common';
 
 type Callback = (error?: Error | null) => void;
 type CodecCallback = (error: Error | null, data?: Uint8Array) => void;
