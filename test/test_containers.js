@@ -696,9 +696,12 @@ suite('containers', function () {
           var endError;
           var decoder = new BlockDecoder().on('error', function (err) {
             assert(/invalid header/.test(err.message));
-            assert.strictEqual(err, endError);
             assert(!decoder.writableFinished);
-            cb();
+            // With no writes the error can precede the end callback.
+            setImmediate(function () {
+              assert.strictEqual(err, endError);
+              cb();
+            });
           });
           if (length) {
             decoder.write(headerBuf.slice(0, length));
