@@ -114,6 +114,7 @@ const avro = require('avsc');
 
 ## Development
 
+With mise, run `mise install` and `pre-commit install` to enable local checks.
 Use the latest Node.js 22, 24, or 26 release for development and the pnpm
 version pinned in `package.json`. From the repository root, run
 
@@ -137,8 +138,9 @@ Run `npm pack` in `packages/avsc` to create the standalone tarball. Use
 `bash .github/scripts/check-package.sh` to test the tarballs in isolation.
 
 Tests live in each package's `test/` directory, with fixtures under `test/fixtures/`.
-Run `pnpm --filter avsc test` to test the Node.js entry point, `pnpm test`
-for all packages or `pnpm run cover` for V8 coverage.
+Run `pnpm --filter avsc test run` to test the Node.js entry point, `pnpm test`
+for all packages with V8 coverage in each package's `out/coverage/`.
+Use `pnpm --filter avsc watch` to recompile the entry point on changes.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks

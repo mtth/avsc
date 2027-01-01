@@ -1,9 +1,9 @@
 {
-  "extends": "@mtth/tsconfig/tsconfig.json",
+  "extends": "@mtth/tsconfig",
   "compilerOptions": {
     "outDir": "../dist",
     "sourceMap": true,
-    "noEmitOnError": true
-  },
-  "include": ["*.ts"]
+    "noEmitOnError": true,
+    "tsBuildInfoFile": "../out/.tsbuildinfo"
+  }
 }

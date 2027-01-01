@@ -8,6 +8,7 @@ if (argv.includes('--docs')) {
 } else {
   // Keep runtime code and declarations within the published package.
   rmSync('dist', {recursive: true, force: true});
+  rmSync('out/.tsbuildinfo', {force: true});
   for (const name of ['types', 'streams', 'idl']) {
     const source = `../avro-${name}/dist`;
     mkdirSync(`dist/${name}`, {recursive: true});

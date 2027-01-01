@@ -4,7 +4,7 @@
       "count": 3
     }
   },
-  "packages/avro-streams/test/test_containers.js": {
+  "packages/avro-streams/test/streams.test.js": {
     "object-shorthand": {
       "count": 2
     },
@@ -12,17 +12,17 @@
       "count": 160
     }
   },
-  "packages/avsc/test/test_index.js": {
+  "packages/avsc/test/index.test.js": {
     "prefer-const": {
       "count": 7
     }
   },
-  "packages/avro-idl/test/test_specs.js": {
+  "packages/avro-idl/test/index.test.js": {
     "prefer-const": {
       "count": 48
     }
   },
-  "packages/avro-types/test/test_types.js": {
+  "packages/avro-types/test/types.test.js": {
     "consistent-return": {
       "count": 9
     },
@@ -45,7 +45,7 @@
       "count": 2
     }
   },
-  "packages/avro-types/test/test_utils.js": {
+  "packages/avro-types/test/utils.test.js": {
     "object-shorthand": {
       "count": 21
     },
