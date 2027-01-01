@@ -33,6 +33,12 @@ assert.deepEqual(manifest.imports['#hash'], {
   node: lib + '/platform.js',
   default: lib + '/md5.js',
 });
+if (name === 'avsc') {
+  assert.equal(
+    manifest.imports['#types'],
+    './packages/avro-types/dist/index.js'
+  );
+}
 for (const file of readdirSync(root, {recursive: true})) {
   assert(!file.split('/').includes('node_modules'), file);
   if (!/\.[cm]?js$/.test(file)) {
@@ -45,7 +51,10 @@ for (const file of readdirSync(root, {recursive: true})) {
       /^\.\.?\//.test(fileName) &&
       join(dirname(file), fileName).split('/')[0] !== '..';
     assert(
-      fileName === '#hash' || isBuiltin(fileName) || local,
+      fileName === '#hash' ||
+        (name === 'avsc' && fileName === '#types') ||
+        isBuiltin(fileName) ||
+        local,
       `${file} imports ${fileName}`
     );
   }

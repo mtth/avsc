@@ -33,6 +33,7 @@ suite('index', () => {
     const file = tmp.fileSync();
     try {
       writeFileSync(file.fd, Buffer.from('Obj\x01'));
+      assert.throws(() => index.extractFileHeader(file.name), /invalid header/);
       const decoder = index.createFileDecoder(file.name);
       await assert.rejects(decoder.toArray(), /invalid header/);
     } finally {

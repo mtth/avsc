@@ -10,7 +10,6 @@
 const containers = require('../../avro-streams/lib/containers'),
   specs = require('../../avro-idl/lib/specs'),
   avro = require('../../avro-types/lib'),
-  utils = require('../../avro-types/lib/utils'),
   fs = require('fs');
 
 const DECODER = new TextDecoder();
@@ -20,24 +19,35 @@ function extractFileHeader(path, opts) {
   opts = opts || {};
 
   let decode = opts.decode === undefined ? true : !!opts.decode;
-  let size = Math.max(opts.size || 4096, 4);
-  let buf = new Uint8Array(size);
-  let tap = new utils.Tap(buf);
-  let fd = fs.openSync(path, 'r');
+  let buf = Buffer.alloc(Math.max(opts.size || 4096, 4));
+  const fd = fs.openSync(path, 'r');
 
   try {
-    let pos = fs.readSync(fd, buf, 0, size);
-    if (
-      pos < 4 ||
-      !utils.bufEqual(containers.MAGIC_BYTES, buf.subarray(0, 4))
-    ) {
+    let pos = fs.readSync(fd, buf);
+    if (pos < 4 || !buf.subarray(0, 4).equals(containers.MAGIC_BYTES)) {
       return null;
     }
 
-    let header = null;
-    do {
-      header = containers.HEADER_TYPE._read(tap);
-    } while (!isValid());
+    let header;
+    while (true) {
+      const result = containers.HEADER_TYPE.binaryDecodeAt(
+        buf.subarray(0, pos)
+      );
+      if (result.offset >= 0) {
+        header = result.value;
+        break;
+      }
+      if (pos === buf.length) {
+        const larger = Buffer.alloc(2 * pos);
+        larger.set(buf);
+        buf = larger;
+      }
+      const n = fs.readSync(fd, buf, pos, buf.length - pos);
+      if (!n) {
+        throw new Error('invalid header');
+      }
+      pos += n;
+    }
     if (decode !== false) {
       let meta = header.meta;
       meta['avro.schema'] = JSON.parse(DECODER.decode(meta['avro.schema']));
@@ -48,17 +58,6 @@ function extractFileHeader(path, opts) {
     return header;
   } finally {
     fs.closeSync(fd);
-  }
-
-  function isValid() {
-    if (tap.isValid()) {
-      return true;
-    }
-    let len = 2 * tap.length;
-    let buf = new Uint8Array(len);
-    len = fs.readSync(fd, buf, 0, len);
-    tap.append(buf);
-    return false;
   }
 }
 

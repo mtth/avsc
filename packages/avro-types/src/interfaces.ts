@@ -144,6 +144,8 @@ export interface Type<O = unknown, I = O> {
     noCheck?: boolean
   ): O;
   binaryEncodeAt(value: I, buf: Uint8Array, pos?: number): number;
+  /** Return the offset after one value, or -1 for incomplete input. */
+  binarySkipAt(buf: Uint8Array, pos?: number): number;
   binaryDecodeAt(
     buf: Uint8Array,
     pos?: number,

@@ -230,7 +230,11 @@ importers:
 
   packages/avro-idl: {}
 
-  packages/avro-streams: {}
+  packages/avro-streams:
+    dependencies:
+      '@avro/types':
+        specifier: workspace:^
+        version: link:../avro-types
 
   packages/avro-types:
     devDependencies:

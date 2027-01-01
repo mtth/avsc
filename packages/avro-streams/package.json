@@ -3,7 +3,17 @@
   "version": "6.0.0-rc.1",
   "private": true,
   "license": "MIT",
+  "files": ["lib"],
   "main": "./lib/containers.js",
+  "exports": {
+    ".": "./lib/containers.js"
+  },
+  "imports": {
+    "#types": "@avro/types"
+  },
+  "dependencies": {
+    "@avro/types": "workspace:^"
+  },
   "engines": {
     "node": ">=22.0.0"
   },

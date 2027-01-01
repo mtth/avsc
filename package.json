@@ -45,6 +45,7 @@
     }
   },
   "imports": {
+    "#types": "./packages/avro-types/dist/index.js",
     "#hash": {
       "node": "./packages/avro-types/lib/platform.js",
       "default": "./packages/avro-types/lib/md5.js"
@@ -62,6 +63,7 @@
     "fix": "prettier --write \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
     "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\"",
     "perf": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/perf.js",
+    "perf:streams": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/streams.js",
     "prepack": "pnpm run build",
     "test": "pnpm run build && vitest run"
   },
