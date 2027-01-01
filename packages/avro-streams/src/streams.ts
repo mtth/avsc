@@ -1,86 +1,93 @@
-// TODO: Add streams which prefix each record with its length.
+import {randomFillSync} from 'node:crypto';
+import {Duplex, Transform, type TransformCallback} from 'node:stream';
 
-'use strict';
+import {isType, parseType, type Schema, type Type} from '#types';
 
-/**
- * This module defines custom streams to write and read Avro files.
- *
- * In particular, the `Block{En,De}coder` streams are able to deal with Avro
- * container files without depending on the filesystem.
- */
+import {
+  type Header,
+  HEADER_TYPE,
+  LONG_TYPE,
+  MAGIC_BYTES,
+  MAP_BYTES_TYPE,
+  OrderedQueue,
+} from './common';
 
-const OrderedQueue = require('./queue');
-const types = require('#types');
-const {randomFillSync} = require('node:crypto');
-const stream = require('node:stream');
+type Callback = (error?: Error | null) => void;
+type CodecCallback = (error: Error | null, data?: Uint8Array) => void;
+export type Codec = (buffer: Uint8Array, callback: CodecCallback) => void;
+export type Codecs = Record<string, Codec>;
+
+export interface RawDecoderOptions {
+  noDecode?: boolean;
+  /** @deprecated Use noDecode instead. This option is ignored. */
+  decode?: boolean;
+}
+
+export interface RawEncoderOptions {
+  batchSize?: number;
+}
+
+export interface BlockDecoderOptions {
+  noDecode?: boolean;
+  readerSchema?: Schema<Type>;
+  codecs?: Codecs;
+  parseHook?: (schema: Schema) => Schema<Type>;
+}
+
+export interface BlockEncoderOptions {
+  blockSize?: number;
+  codec?: string;
+  codecs?: Codecs;
+  metadata?: Record<string, Uint8Array>;
+  writeHeader?: boolean | 'always' | 'never' | 'auto';
+  /** @deprecated Use writeHeader instead. */
+  omitHeader?: boolean;
+  syncMarker?: Uint8Array;
+}
+
+type Reader = (
+  buffer: Uint8Array,
+  position: number
+) => {offset: number; value: unknown};
 
 const DECODER = new TextDecoder();
 const ENCODER = new TextEncoder();
 
-let OPTS = {namespace: 'org.apache.avro.file', registry: {}};
-
-let LONG_TYPE = types.parseType('long', OPTS);
-
-let MAP_BYTES_TYPE = types.parseType({type: 'map', values: 'bytes'}, OPTS);
-
-let HEADER_TYPE = types.parseType(
-  {
-    name: 'Header',
-    type: 'record',
-    fields: [
-      {name: 'magic', type: {type: 'fixed', name: 'Magic', size: 4}},
-      {name: 'meta', type: MAP_BYTES_TYPE},
-      {name: 'sync', type: {type: 'fixed', name: 'Sync', size: 16}},
-    ],
-  },
-  OPTS
-);
-
-let BLOCK_TYPE = types.parseType(
-  {
-    name: 'Block',
-    type: 'record',
-    fields: [
-      {name: 'count', type: 'long'},
-      {name: 'data', type: 'bytes'},
-      {name: 'sync', type: 'Sync'},
-    ],
-  },
-  OPTS
-);
-
 // Records can occupy zero bytes, so block size alone cannot bound the count.
 let maxBlockCount = 10000000;
 
-// First 4 bytes of an Avro object container file.
-let MAGIC_BYTES = ENCODER.encode('Obj\x01');
-
 /** Duplex stream for decoding fragments. */
-class RawDecoder extends stream.Duplex {
-  constructor(schema, opts) {
-    opts = opts || {};
+export class RawDecoder extends Duplex {
+  private readonly _type: Type;
+  private _writeCb: Callback | null = null;
+  private readonly _readValue: Reader;
+  private _buf = new Uint8Array(0);
+  private _pos = 0;
+  private _needPush = false;
+  private _finished = false;
 
-    let noDecode = !!opts.noDecode;
+  constructor(schema: Schema<Type>, opts?: RawDecoderOptions | null) {
+    opts ??= {};
+    const noDecode = !!opts.noDecode;
     super({
       readableObjectMode: !noDecode,
       allowHalfOpen: false,
     });
 
-    this._type = types.parseType(schema);
-    this._buf = new Uint8Array(0);
-    this._pos = 0;
-    this._writeCb = null;
-    this._needPush = false;
+    this._type = parseType(schema);
     this._readValue = createReader(this._type, noDecode);
-    this._finished = false;
 
-    this.on('finish', function () {
+    this.on('finish', () => {
       this._finished = true;
       this._read();
     });
   }
 
-  _write(chunk, encoding, cb) {
+  override _write(
+    chunk: Uint8Array,
+    _encoding: BufferEncoding,
+    cb: Callback
+  ): void {
     // Store the write callback and call it when we are done decoding all
     // records in this chunk. If we call it right away, we risk loading the
     // entire input in memory. We only need to store the latest callback since
@@ -91,12 +98,11 @@ class RawDecoder extends stream.Duplex {
     this._buf = append(this._buf, this._pos, chunk);
     this._pos = 0;
     if (this._needPush) {
-      this._needPush = false;
       this._read();
     }
   }
 
-  _read() {
+  override _read(): void {
     this._needPush = false;
 
     let result;
@@ -104,7 +110,7 @@ class RawDecoder extends stream.Duplex {
       result = this._readValue(this._buf, this._pos);
     } catch (err) {
       if (this._writeCb) {
-        this._writeCb(err);
+        this._writeCb(err as Error);
       } else {
         this.emit('error', err);
       }
@@ -126,12 +132,35 @@ class RawDecoder extends stream.Duplex {
   }
 }
 
-/** Duplex stream for decoding object container files. */
-class BlockDecoder extends stream.Duplex {
-  constructor(opts) {
-    opts = opts || {};
+interface DecoderState {
+  codec: string;
+  decompress: Codec;
+  sync: Uint8Array;
+  readValue: Reader;
+}
 
-    let noDecode = !!opts.noDecode;
+/** Duplex stream for decoding object container files. */
+export class BlockDecoder extends Duplex {
+  private _state?: DecoderState;
+  private readonly _rType?: Type;
+  private readonly _codecs?: Codecs;
+  private readonly _parseHook?: BlockDecoderOptions['parseHook'];
+  private _block: Uint8Array;
+  private _chunkCb: Callback | null = null;
+  private _buf = new Uint8Array(0);
+  private _pos = 0;
+  private readonly _maxBlockCount = maxBlockCount;
+  private _blockPos = 0;
+  private readonly _noDecode: boolean;
+  private readonly _queue = new OrderedQueue<BlockData>();
+  private _index = 0;
+  private _remaining = 0;
+  private _needPush = false;
+  private _finished = false;
+
+  constructor(opts?: BlockDecoderOptions | null) {
+    opts ??= {};
+    const noDecode = !!opts.noDecode;
     super({
       allowHalfOpen: true, // For async decompressors.
       readableObjectMode: !noDecode,
@@ -139,29 +168,14 @@ class BlockDecoder extends stream.Duplex {
 
     this._rType =
       opts.readerSchema !== undefined
-        ? types.parseType(opts.readerSchema)
+        ? parseType(opts.readerSchema)
         : undefined;
-    this._wType = null;
     this._codecs = opts.codecs;
-    this._codec = undefined;
     this._parseHook = opts.parseHook;
-    this._buf = new Uint8Array(0);
-    this._pos = 0;
-    this._maxBlockCount = maxBlockCount;
-    this._block = null;
-    this._blockPos = 0;
-    this._chunkCb = null;
-    this._syncMarker = null;
-    this._readValue = null;
+    this._block = new Uint8Array(0);
     this._noDecode = noDecode;
-    this._queue = new OrderedQueue();
-    this._decompress = null; // Decompression function.
-    this._index = 0; // Next block index.
-    this._remaining = undefined; // In the current block.
-    this._needPush = false;
-    this._finished = false;
 
-    this.on('finish', function () {
+    this.on('finish', () => {
       this._finished = true;
       if (this._needPush) {
         this._read();
@@ -169,78 +183,91 @@ class BlockDecoder extends stream.Duplex {
     });
   }
 
-  static defaultCodecs() {
+  static defaultCodecs(): Codecs {
     return {
-      null: function (buf, cb) {
+      null(buf, cb) {
         cb(null, buf);
       },
     };
   }
 
-  static getDefaultCodecs() {
+  static getDefaultCodecs(): Codecs {
     return BlockDecoder.defaultCodecs();
   }
 
-  _decodeHeader() {
+  private _decodeHeader():
+    {header: Header; writer: Type; state: DecoderState} | undefined {
     const buf = this._buf;
     if (buf.length < MAGIC_BYTES.length) {
-      return false;
+      return undefined;
     }
     if (Buffer.compare(MAGIC_BYTES, buf.subarray(0, MAGIC_BYTES.length))) {
       throw new Error('invalid magic bytes');
     }
 
     const {value: header, offset} = HEADER_TYPE.binaryDecodeAt(buf);
-    if (offset < 0) {
-      return false;
+    if (!header) {
+      return undefined;
     }
     this._pos = offset;
 
-    this._codec = DECODER.decode(header.meta['avro.codec']) || 'null';
-    let codecs = this._codecs || BlockDecoder.getDefaultCodecs();
-    this._decompress = codecs[this._codec];
-    if (!this._decompress) {
-      throw new Error(`unknown codec: ${this._codec}`);
+    const codec = DECODER.decode(header.meta['avro.codec']) || 'null';
+    const codecs = this._codecs || BlockDecoder.getDefaultCodecs();
+    const decompress = codecs[codec];
+    if (!decompress) {
+      throw new Error(`unknown codec: ${codec}`);
     }
 
-    let schema = JSON.parse(DECODER.decode(header.meta['avro.schema']));
-    if (this._parseHook) {
-      schema = this._parseHook(schema);
-    }
-    this._wType = types.parseType(schema);
-    this._readValue = createReader(this._wType, this._noDecode, this._rType);
-    this._syncMarker = header.sync;
-    return header;
+    const schema: Schema = JSON.parse(
+      DECODER.decode(header.meta['avro.schema'])
+    );
+    const writer = parseType(
+      this._parseHook ? this._parseHook(schema) : schema
+    );
+    const readValue = createReader(writer, this._noDecode, this._rType);
+    return {
+      header,
+      writer,
+      state: {codec, decompress, sync: header.sync, readValue},
+    };
   }
 
-  _write(chunk, encoding, cb) {
-    this._buf = append(this._buf, 0, chunk);
-
-    let header;
-    try {
-      header = this._decodeHeader();
-    } catch (err) {
-      cb(err);
-      return;
+  override _write(
+    chunk: Uint8Array,
+    _encoding: BufferEncoding,
+    cb: Callback
+  ): void {
+    this._buf = append(this._buf, this._pos, chunk);
+    this._pos = 0;
+    if (!this._state) {
+      let decoded;
+      try {
+        decoded = this._decodeHeader();
+      } catch (err) {
+        cb(err as Error);
+        return;
+      }
+      if (!decoded) {
+        process.nextTick(cb);
+        return;
+      }
+      this._state = decoded.state;
+      this.emit(
+        'metadata',
+        decoded.writer,
+        decoded.state.codec,
+        decoded.header
+      );
     }
-    if (!header) {
-      process.nextTick(cb);
-      return;
-    }
-    this.emit('metadata', this._wType, this._codec, header);
-
-    // We got the header, switch to block decoding mode. Also, call it directly
-    // in case we already have all the data (in which case `_write` wouldn't get
-    // called anymore).
-    this._write = this._writeChunk;
-    this._write(new Uint8Array(0), encoding, cb);
+    // The chunk completing the header can also contain complete blocks.
+    this._writeChunk(this._state, cb);
   }
 
-  _final(cb) {
-    cb(this._syncMarker ? null : new Error('invalid header'));
+  override _final(cb: Callback): void {
+    cb(this._state ? null : new Error('invalid header'));
   }
 
-  _destroy(err, cb) {
+  override _destroy(err: Error | null, cb: (err: Error | null) => void): void {
     // Queued blocks and late codec callbacks can no longer finish this write.
     if (this._chunkCb) {
       this._chunkCb(err || new Error('decoder destroyed'));
@@ -248,12 +275,12 @@ class BlockDecoder extends stream.Duplex {
     cb(err);
   }
 
-  _writeChunk(chunk, encoding, cb) {
-    this._buf = append(this._buf, this._pos, chunk);
-    this._pos = 0;
-
+  private _writeChunk(
+    {sync, decompress, codec}: DecoderState,
+    cb: Callback
+  ): void {
     let nBlocks = 1;
-    const chunkCb = (err) => {
+    const chunkCb: Callback = (err) => {
       if (err || !--nBlocks) {
         this._chunkCb = null;
         cb(err);
@@ -265,7 +292,7 @@ class BlockDecoder extends stream.Duplex {
       let count, data;
       try {
         const itemCount = LONG_TYPE.binaryDecodeAt(buf, this._pos);
-        if (itemCount.offset < 0) {
+        if (itemCount.value === undefined) {
           break;
         }
         count = itemCount.value;
@@ -276,18 +303,18 @@ class BlockDecoder extends stream.Duplex {
           buf,
           itemCount.offset
         );
-        if (offset < 0) {
+        if (length === undefined) {
           break;
         }
         if (length < 0) {
           throw new Error('invalid block length');
         }
         const end = offset + length;
-        const next = end + this._syncMarker.length;
+        const next = end + sync.length;
         if (next > buf.length) {
           break;
         }
-        if (Buffer.compare(this._syncMarker, buf.subarray(end, next))) {
+        if (Buffer.compare(sync, buf.subarray(end, next))) {
           throw new Error('invalid sync marker');
         }
         data = buf.slice(offset, end);
@@ -296,14 +323,15 @@ class BlockDecoder extends stream.Duplex {
         chunkCb(
           count === undefined
             ? new Error('invalid block count', {cause: err})
-            : err
+            : (err as Error)
         );
         return;
       }
       nBlocks++;
-      this._decompress(
+      decompress.call(
+        this,
         data,
-        this._createBlockCallback(data.length, count, chunkCb)
+        this._createBlockCallback(codec, data.length, count, chunkCb)
       );
       if (!this._chunkCb) {
         return; // Synchronous decompression triggered a read error.
@@ -312,34 +340,41 @@ class BlockDecoder extends stream.Duplex {
     chunkCb();
   }
 
-  _createBlockCallback(size, count, cb) {
-    let self = this;
-    let index = this._index++;
+  private _createBlockCallback(
+    codec: string,
+    size: number,
+    count: number,
+    cb: Callback
+  ): CodecCallback {
+    const index = this._index++;
 
-    return function (cause, data) {
-      if (self.destroyed) {
+    return (cause, data) => {
+      if (this.destroyed) {
         return;
       }
-      if (cause) {
-        let err = new Error(`${self._codec} codec decompression error`);
+      if (cause || !data) {
+        const err = new Error(`${codec} codec decompression error`);
         err.cause = cause;
-        self.emit('error', err);
+        this.emit('error', err);
         cb();
       } else {
-        self.emit('block', new BlockInfo(count, data.length, size));
-        self._queue.push(new BlockData(index, data, cb, count));
-        if (self._needPush) {
-          self._read();
+        this.emit('block', new BlockInfo(count, data.length, size));
+        this._queue.push(new BlockData(index, data, cb, count));
+        if (this._needPush) {
+          this._read();
         }
       }
     };
   }
 
-  _read() {
+  override _read(): void {
+    if (!this._state) {
+      this._needPush = true;
+      return;
+    }
     this._needPush = false;
-
     while (!this._remaining) {
-      let data = this._queue.pop();
+      const data = this._queue.pop();
       if (!data) {
         if (this._finished) {
           this.push(null);
@@ -360,7 +395,7 @@ class BlockDecoder extends stream.Duplex {
     this._remaining--;
     let result;
     try {
-      result = this._readValue(this._block, this._blockPos);
+      result = this._state.readValue(this._block, this._blockPos);
       if (result.offset < 0) {
         throw new Error('truncated block');
       }
@@ -368,9 +403,9 @@ class BlockDecoder extends stream.Duplex {
     } catch (err) {
       this._remaining = 0;
       if (this._chunkCb) {
-        this._chunkCb(err);
+        this._chunkCb(err as Error);
       } else {
-        this.destroy(err);
+        this.destroy(err as Error);
       }
       return;
     }
@@ -379,27 +414,33 @@ class BlockDecoder extends stream.Duplex {
 }
 
 /** Duplex stream for encoding. */
-class RawEncoder extends stream.Transform {
-  constructor(schema, opts) {
-    opts = opts || {};
+export class RawEncoder extends Transform {
+  private readonly _type: Type;
+  private _buf: Uint8Array;
+  private _pos = 0;
 
+  constructor(schema: Schema<Type>, opts?: RawEncoderOptions | null) {
+    opts ??= {};
     super({
       writableObjectMode: true,
       allowHalfOpen: false,
     });
 
-    this._type = types.parseType(schema);
+    this._type = parseType(schema);
     this._buf = new Uint8Array(opts.batchSize || 65536);
-    this._pos = 0;
 
-    this.on('typeError', function (err) {
+    this.on('typeError', (err: Error) => {
       this.emit('error', err);
     });
   }
 
-  _transform(val, encoding, cb) {
-    let offset = encodeValue(this, val);
-    if (offset < 0) {
+  override _transform(
+    val: unknown,
+    _encoding: BufferEncoding,
+    cb: TransformCallback
+  ): void {
+    let offset = encodeValue(this, this._type, this._buf, this._pos, val);
+    if (offset !== undefined && offset < 0) {
       // Only the bytes before this value belong to the completed batch.
       if (this._pos) {
         this.push(this._buf.slice(0, this._pos));
@@ -409,7 +450,7 @@ class RawEncoder extends stream.Transform {
         this._buf = new Uint8Array(2 * len);
       }
       this._pos = 0;
-      offset = encodeValue(this, val);
+      offset = encodeValue(this, this._type, this._buf, this._pos, val);
     }
     if (offset !== undefined) {
       this._pos = offset;
@@ -417,7 +458,7 @@ class RawEncoder extends stream.Transform {
     cb();
   }
 
-  _flush(cb) {
+  override _flush(cb: TransformCallback): void {
     if (this._pos) {
       this.push(this._buf.subarray(0, this._pos));
     }
@@ -425,64 +466,56 @@ class RawEncoder extends stream.Transform {
   }
 }
 
-/**
- * Duplex stream to write object container files.
- *
- * @param schema
- * @param opts {Object}
- *
- *  + `blockSize`, uncompressed.
- *  + `codec`
- *  + `codecs`
- *  + `metadata``
- *  + `noCheck`
- *  + `omitHeader`, useful to append to an existing block file.
- */
-class BlockEncoder extends stream.Duplex {
-  constructor(schema, opts) {
-    opts = opts || {};
+/** Duplex stream to write object container files. */
+export class BlockEncoder extends Duplex {
+  private readonly _type: Type;
+  private readonly _schema?: Schema<Type>;
+  private readonly _codec: string;
+  private readonly _syncMarker: Uint8Array;
+  private readonly _compress: Codec;
+  private readonly _metadata: Record<string, Uint8Array>;
+  private _buf: Uint8Array;
+  private _pos = 0;
+  private readonly _maxBlockCount = maxBlockCount;
+  private _blockCount = 0;
+  private readonly _queue = new OrderedQueue<BlockData>();
+  private _index = 0;
+  private _pending = 0;
+  private _finished = false;
+  private _needHeader = false;
+  private _needPush = false;
 
+  constructor(schema: Schema<Type>, opts?: BlockEncoderOptions | null) {
+    opts ??= {};
     super({
       allowHalfOpen: true, // To support async compressors.
       writableObjectMode: true,
     });
 
-    let type;
-    if (types.isType(schema)) {
-      type = schema;
-      schema = undefined;
+    if (isType(schema)) {
+      this._type = schema;
     } else {
       // Keep full schema to be able to write it to the header later.
-      type = types.parseType(schema);
+      this._schema = schema;
+      this._type = parseType(schema);
     }
 
-    this._schema = schema;
-    this._type = type;
     this._buf = new Uint8Array(opts.blockSize || 65536);
-    this._pos = 0;
-    this._codecs = opts.codecs;
     this._codec = opts.codec || 'null';
-    this._maxBlockCount = maxBlockCount;
-    this._blockCount = 0;
     this._syncMarker = opts.syncMarker || randomFillSync(new Uint8Array(16));
-    this._queue = new OrderedQueue();
-    this._index = 0;
-    this._pending = 0;
-    this._finished = false;
-    this._needHeader = false;
-    this._needPush = false;
 
     this._metadata = opts.metadata || {};
     if (!MAP_BYTES_TYPE.isValid(this._metadata)) {
       throw new Error('invalid metadata');
     }
 
-    let codec = this._codec;
-    this._compress = (this._codecs || BlockEncoder.getDefaultCodecs())[codec];
-    if (!this._compress) {
+    const codec = this._codec;
+    const compress = (opts.codecs || BlockEncoder.getDefaultCodecs())[codec];
+    if (!compress) {
       throw new Error(`unsupported codec: ${codec}`);
     }
 
+    this._compress = compress;
     if (opts.omitHeader !== undefined) {
       // Legacy option.
       opts.writeHeader = opts.omitHeader ? 'never' : 'auto';
@@ -500,36 +533,34 @@ class BlockEncoder extends stream.Duplex {
         this._writeHeader();
     }
 
-    this.on('finish', function () {
+    this.on('finish', () => {
       this._finished = true;
       if (this._blockCount) {
         this._flushChunk();
-      } else if (this._finished && this._needPush) {
-        // We don't need to check `_isPending` since `_blockCount` is always
-        // positive after the first flush.
+      } else if (this._needPush) {
         this.push(null);
       }
     });
 
-    this.on('typeError', function (err) {
+    this.on('typeError', (err: Error) => {
       this.emit('error', err);
     });
   }
 
-  static defaultCodecs() {
+  static defaultCodecs(): Codecs {
     return {
-      null: function (buf, cb) {
+      null(buf, cb) {
         cb(null, buf);
       },
     };
   }
 
-  static getDefaultCodecs() {
+  static getDefaultCodecs(): Codecs {
     return BlockEncoder.defaultCodecs();
   }
 
-  _writeHeader() {
-    let schema = JSON.stringify(
+  private _writeHeader(): void {
+    const schema = JSON.stringify(
       this._schema ? this._schema : this._type.schema({exportAttrs: true})
     );
     const meta = Object.defineProperties(
@@ -539,12 +570,11 @@ class BlockEncoder extends stream.Duplex {
       },
       Object.getOwnPropertyDescriptors(this._metadata)
     );
-    let Header = HEADER_TYPE.recordConstructor;
-    let header = new Header(MAGIC_BYTES, meta, this._syncMarker);
+    const header = {magic: MAGIC_BYTES, meta, sync: this._syncMarker};
     this.push(HEADER_TYPE.binaryEncode(header));
   }
 
-  _write(val, encoding, cb) {
+  override _write(val: unknown, _encoding: BufferEncoding, cb: Callback): void {
     if (this._needHeader) {
       this._writeHeader();
       this._needHeader = false;
@@ -557,8 +587,8 @@ class BlockEncoder extends stream.Duplex {
       this._buf = new Uint8Array(this._buf.length);
       this._pos = 0;
     }
-    let offset = encodeValue(this, val);
-    if (offset < 0) {
+    let offset = encodeValue(this, this._type, this._buf, this._pos, val);
+    if (offset !== undefined && offset < 0) {
       if (this._pos) {
         this._flushChunk(cb);
         flushing = true;
@@ -568,7 +598,7 @@ class BlockEncoder extends stream.Duplex {
         len > this._buf.length ? 2 * len : this._buf.length
       );
       this._pos = 0;
-      offset = encodeValue(this, val);
+      offset = encodeValue(this, this._type, this._buf, this._pos, val);
     }
     if (offset !== undefined) {
       this._pos = offset;
@@ -579,7 +609,7 @@ class BlockEncoder extends stream.Duplex {
     }
   }
 
-  _flushChunk(cb) {
+  private _flushChunk(cb: Callback = () => {}): void {
     this._compress(
       this._buf.subarray(0, this._pos),
       this._createBlockCallback(this._pos, cb)
@@ -587,13 +617,12 @@ class BlockEncoder extends stream.Duplex {
     this._blockCount = 0;
   }
 
-  _read() {
-    let self = this;
-    let data = this._queue.pop();
+  override _read(): void {
+    const data = this._queue.pop();
     if (!data) {
       if (this._finished && !this._pending) {
         process.nextTick(() => {
-          self.push(null);
+          this.push(null);
         });
       } else {
         this._needPush = true;
@@ -611,25 +640,24 @@ class BlockEncoder extends stream.Duplex {
     }
   }
 
-  _createBlockCallback(size, cb) {
-    let self = this;
-    let index = this._index++;
-    let count = this._blockCount;
+  private _createBlockCallback(size: number, cb: Callback): CodecCallback {
+    const index = this._index++;
+    const count = this._blockCount;
     this._pending++;
 
-    return function (cause, data) {
-      if (cause) {
-        let err = new Error(`${self._codec} codec compression error`);
+    return (cause, data) => {
+      if (cause || !data) {
+        const err = new Error(`${this._codec} codec compression error`);
         err.cause = cause;
-        self.emit('error', err);
+        this.emit('error', err);
         return;
       }
-      self._pending--;
-      self.emit('block', new BlockInfo(count, size, data.length));
-      self._queue.push(new BlockData(index, data, cb, count));
-      if (self._needPush) {
-        self._needPush = false;
-        self._read();
+      this._pending--;
+      this.emit('block', new BlockInfo(count, size, data.length));
+      this._queue.push(new BlockData(index, data, cb, count));
+      if (this._needPush) {
+        this._needPush = false;
+        this._read();
       }
     };
   }
@@ -637,7 +665,11 @@ class BlockEncoder extends stream.Duplex {
 
 // Helpers.
 
-function append(buf, pos, chunk) {
+function append(
+  buf: Uint8Array,
+  pos: number,
+  chunk: Uint8Array
+): Uint8Array<ArrayBuffer> {
   const next = new Uint8Array(buf.length - pos + chunk.length);
   next.set(buf.subarray(pos));
   next.set(chunk, buf.length - pos);
@@ -645,16 +677,22 @@ function append(buf, pos, chunk) {
 }
 
 // Negative offsets indicate how many more bytes the value needs.
-function encodeValue(encoder, val) {
+function encodeValue(
+  encoder: Duplex,
+  type: Type,
+  buf: Uint8Array,
+  pos: number,
+  val: unknown
+): number | undefined {
   try {
-    return encoder._type.binaryEncodeAt(val, encoder._buf, encoder._pos);
+    return type.binaryEncodeAt(val, buf, pos);
   } catch (err) {
-    encoder.emit('typeError', err, val, encoder._type);
+    encoder.emit('typeError', err, val, type);
     return undefined;
   }
 }
 
-function createReader(writer, noDecode, reader) {
+function createReader(writer: Type, noDecode: boolean, reader?: Type): Reader {
   if (noDecode) {
     return (buf, pos) => {
       const offset = writer.binarySkipAt(buf, pos);
@@ -673,7 +711,10 @@ function createReader(writer, noDecode, reader) {
 
 /** Summary information about a block. */
 class BlockInfo {
-  constructor(count, raw, compressed) {
+  readonly valueCount: number;
+  readonly rawDataLength: number;
+  readonly compressedDataLength: number;
+  constructor(count: number, raw: number, compressed: number) {
     this.valueCount = count;
     this.rawDataLength = raw;
     this.compressedDataLength = compressed;
@@ -684,10 +725,14 @@ class BlockInfo {
  * An indexed block.
  *
  * This can be used to preserve block order since compression and decompression
- * can cause some some blocks to be returned out of order.
+ * can cause some blocks to be returned out of order.
  */
 class BlockData {
-  constructor(index, buf, cb, count) {
+  readonly index: number;
+  readonly buf: Uint8Array;
+  readonly cb: Callback;
+  readonly count: number;
+  constructor(index: number, buf: Uint8Array, cb: Callback, count: number) {
     this.index = index;
     this.buf = buf;
     this.cb = cb;
@@ -695,22 +740,9 @@ class BlockData {
   }
 }
 
-function setMaxBlockCount(n) {
+export function __setMaxBlockCount(n: number): void {
   if (!Number.isInteger(n) || n < 1 || n > 4503599627370495) {
     throw new Error('invalid block count limit');
   }
   maxBlockCount = n;
 }
-
-module.exports = {
-  BLOCK_TYPE, // For tests.
-  HEADER_TYPE, // Idem.
-  MAGIC_BYTES, // Idem.
-  streams: {
-    __setMaxBlockCount: setMaxBlockCount,
-    BlockDecoder,
-    BlockEncoder,
-    RawDecoder,
-    RawEncoder,
-  },
-};

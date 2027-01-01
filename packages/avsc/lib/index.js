@@ -7,7 +7,7 @@
  * functions to read Avro files from the local filesystem).
  */
 
-const containers = require('../../avro-streams/lib/containers'),
+const containers = require('../../avro-streams/dist'),
   specs = require('../../avro-idl/lib/specs'),
   avro = require('../../avro-types/lib'),
   fs = require('fs');

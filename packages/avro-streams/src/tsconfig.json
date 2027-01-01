@@ -1,0 +1,10 @@
+{
+  "extends": "@mtth/tsconfig/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../dist",
+    "target": "es2022",
+    "sourceMap": true,
+    "noEmitOnError": true
+  },
+  "include": ["*.ts"]
+}

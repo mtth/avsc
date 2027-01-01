@@ -108,10 +108,10 @@ main() { # /
 	mkdir "$consumer/streams"
 	(cd "$root/packages/avro-streams" && pnpm pack --pack-destination "$consumer/streams")
 	cd "$consumer/streams"
-	printf '%s\n' '{"private":true}' >package.json
+	printf '%s\n' '{"private":true,"type":"module"}' >package.json
 	npm install --offline --ignore-scripts --omit=dev --no-audit --no-fund \
 			./*.tgz ../portable/*.tgz
-	node --input-type=module <<-'JS'
+	cat >streams.ts <<-'TS'
 		import assert from 'node:assert/strict';
 		import avro from '@avro/streams';
 		import {parseType} from '@avro/types';
@@ -124,7 +124,10 @@ main() { # /
 		const bytes = Buffer.concat(await decoder.toArray());
 		assert.equal(type.binarySkipAt(bytes), bytes.length);
 		assert.equal(type.binaryDecode(bytes), 'hello');
-	JS
+	TS
+	"$root/node_modules/.bin/tsc" --strict --module nodenext --types node \
+			--typeRoots ../avsc/types streams.ts
+	node streams.js
 }
 
 main "$@"
