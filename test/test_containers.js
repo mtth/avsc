@@ -587,6 +587,22 @@ suite('containers', function () {
         checkFailedWrite(decoder, chunk, /null codec decompression error/, cb);
       });
 
+      ['success', 'failure'].forEach(function (result) {
+        test('ignore late codec ' + result + ' after a failed write', function (cb) {
+          var decoder = new BlockDecoder({
+            codecs: {'null': function (data, done) {
+              var err = result === 'failure' ? new Error('late error') : null;
+              process.nextTick(done, err, data);
+            }}
+          });
+          decoder.on('block', function () { assert.fail('unexpected block'); });
+          // The second block's negative count fails the write before the
+          // first block's codec callback runs, but destruction can happen later.
+          var chunk = Buffer.concat([headerBuf, emptyBlock(1), utils.bufferFrom([1])]);
+          checkFailedWrite(decoder, chunk, /invalid block count/, cb);
+        });
+      });
+
       test('destroy settles a write during decompression', function (cb) {
         var pending = [];
         var errors = [];
