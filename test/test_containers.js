@@ -558,6 +558,23 @@ suite('containers', function () {
         });
       });
 
+      test('destroy from block settles the write once', function (cb) {
+        var errors = [];
+        var decoder = new BlockDecoder({
+          codecs: {'null': function (data, done) { setImmediate(done, null, data); }}
+        });
+        decoder.once('block', function () { decoder.destroy(); });
+        decoder.once('close', function () {
+          assert.strictEqual(errors.length, 1);
+          assert(/destroyed/.test(errors[0].message));
+          cb();
+        });
+        decoder.read(0);
+        // Node can suppress duplicate callbacks after destroy.
+        var chunk = Buffer.concat([headerBuf, emptyBlock(0)]);
+        decoder._write(chunk, 'buffer', function (err) { errors.push(err); });
+      });
+
       test('decompression failure fails the write', function (cb) {
         var cause = new Error('bad data');
         var decoder = new BlockDecoder({
@@ -820,22 +837,46 @@ suite('containers', function () {
         decoder.end(headerBuf);
       });
 
-      [0, 3, MAGIC_BYTES.length, headerBuf.length - 1].forEach(function (length) {
+      test('empty default encoder output round-trips', function (cb) {
+        var encoder = new streams.BlockEncoder('int');
+        encoder.pipe(new BlockDecoder())
+          .on('data', function () { assert.fail('unexpected record'); })
+          .on('end', cb);
+        encoder.end();
+      });
+
+      function checkFailedEnd(chunk, pattern, cb) {
+        var endError;
+        var decoder = new BlockDecoder().on('error', function (err) {
+          assert(pattern.test(err.message));
+          assert(!decoder.writableFinished);
+          assert.strictEqual(err, endError);
+          cb();
+        });
+        decoder.on('finish', function () { assert.fail('unexpected finish'); });
+        decoder.resume();
+        decoder.write(chunk);
+        decoder.end(function (err) { endError = err; });
+      }
+
+      [3, MAGIC_BYTES.length, headerBuf.length - 1].forEach(function (length) {
         test('incomplete header at EOF after ' + length + ' bytes', function (cb) {
-          var endError;
-          var decoder = new BlockDecoder().on('error', function (err) {
-            assert(/invalid header/.test(err.message));
-            assert(!decoder.writableFinished);
-            // With no writes the error can precede the end callback.
-            setImmediate(function () {
-              assert.strictEqual(err, endError);
-              cb();
-            });
-          });
-          if (length) {
-            decoder.write(headerBuf.slice(0, length));
-          }
-          decoder.end(function (err) { endError = err; });
+          checkFailedEnd(headerBuf.slice(0, length), /invalid header/, cb);
+        });
+      });
+
+      ['count', 'length', 'data', 'sync marker'].forEach(function (part, i) {
+        test('incomplete block ' + part + ' at EOF', function (cb) {
+          var header = new Header(MAGIC_BYTES, {
+            'avro.schema': utils.bufferFrom('"int"')
+          }, SYNC);
+          // Both the count and byte length take two bytes.
+          var data = utils.newBuffer(64);
+          data.fill(0);
+          var block = new Block(64, data, SYNC).toBuffer();
+          var partial = block.slice(0, [1, 3, 5, -1][i]);
+          checkFailedEnd(Buffer.concat([header.toBuffer(), block, partial]),
+            /truncated block/, cb);
         });
       });
 
