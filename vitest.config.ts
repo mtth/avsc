@@ -8,8 +8,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reportsDirectory: 'out/coverage',
-      include: ['src/**/*.ts', 'lib/**/*.js', 'dist/**/*.js'],
-      exclude: ['dist/{idl,streams,types}/**'],
+      include: ['src/**/*.ts', 'lib/**/*.js'],
+      exclude: ['lib/{idl,streams,types}/**'],
       reporter: ['text', 'json-summary'],
     },
   },

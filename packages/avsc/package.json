@@ -37,28 +37,28 @@
     "node": ">=22.0.0"
   },
   "files": [
-    "lib/index.js",
-    "dist/**/*.js",
-    "dist/**/*.d.ts"
+    "lib/index.cjs",
+    "lib/**/*.js",
+    "lib/**/*.d.ts"
   ],
-  "main": "./lib/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.cjs",
+  "types": "./lib/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./lib/index.js"
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.cjs"
     }
   },
   "imports": {
-    "#types": "./dist/types/index.js",
+    "#types": "./lib/types/index.js",
     "#hash": {
-      "node": "./dist/types/platform.js",
-      "default": "./dist/types/md5.js"
+      "node": "./lib/types/platform.js",
+      "default": "./lib/types/md5.js"
     }
   },
   "scripts": {
     "build": "node build.mjs && tsc -b src test test/tsconfig.consumer.json",
-    "clean": "rm -rf dist node_modules out",
+    "clean": "rm -rf lib node_modules out",
     "fix": "prettier --write \"src/**/*.ts\" \"test/*.ts\"",
     "prepare": "pnpm run build",
     "prepack": "pnpm -w run build && node build.mjs --docs",

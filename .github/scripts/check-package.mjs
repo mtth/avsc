@@ -26,7 +26,7 @@ const lock = require(join(consumer, 'package-lock.json'));
 assert.deepEqual(Object.keys(lock.packages).sort(), ['', path]);
 
 // Check both implementations before allowing the private hash import.
-const lib = name === 'avsc' ? './dist/types' : './dist';
+const lib = name === 'avsc' ? './lib/types' : './lib';
 assert.equal(manifest.name, name);
 assert.deepEqual(Object.keys(manifest.exports), ['.']);
 assert.deepEqual(manifest.imports['#hash'], {
@@ -35,10 +35,13 @@ assert.deepEqual(manifest.imports['#hash'], {
 });
 if (name === 'avsc') {
   assert(!manifest.private);
+  const avro = createRequire(join(consumer, 'package.json'))('avsc');
+  assert.equal(avro.parseType('int').typeName, 'int');
+  assert(!('__esModule' in avro));
   for (const file of ['README.md', 'LICENSE']) {
     assert(readFileSync(join(root, file)).length, file);
   }
-  assert.equal(manifest.imports['#types'], './dist/types/index.js');
+  assert.equal(manifest.imports['#types'], './lib/types/index.js');
 }
 for (const file of readdirSync(root, {recursive: true})) {
   assert(!file.split('/').includes('node_modules'), file);

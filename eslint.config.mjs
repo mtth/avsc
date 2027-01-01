@@ -3,11 +3,11 @@ import {defineConfig} from 'eslint/config';
 import globals from 'globals';
 
 export default defineConfig(
-  {ignores: ['coverage/**', 'packages/*/out/**', 'packages/*/dist/**']},
+  {ignores: ['coverage/**', 'packages/*/out/**', 'packages/*/lib/**']},
   {files: ['**/*.{js,mjs,cjs}'], extends: [javascript]},
   {files: ['packages/*/**/*.ts', 'vitest.*.ts'], extends: [typescript]},
   {
-    files: ['packages/*/lib/**/*.js', 'scripts/**/*.js'],
+    files: ['scripts/**/*.js'],
     languageOptions: {sourceType: 'commonjs', globals: globals.node},
   },
   {
