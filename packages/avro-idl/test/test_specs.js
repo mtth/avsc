@@ -276,6 +276,21 @@ suite('specs', () => {
       });
     });
 
+    test('message names inherited from Object.prototype', async () => {
+      const importHook = createImportHook({
+        A: 'import idl "B"; import protocol "C"; protocol A { int toString(); }',
+        B: 'protocol B { string constructor(); }',
+        C: '{"protocol":"C","messages":{"__proto__":{"request":[],"response":"long"}}}',
+      });
+      const {messages} = await assembleProtocol('A', {importHook});
+      assert.strictEqual(Object.getPrototypeOf(messages), Object.prototype);
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(messages)), {
+        toString: {request: [], response: 'int'},
+        constructor: {request: [], response: 'string'},
+        ['__proto__']: {request: [], response: 'long'},
+      });
+    });
+
     test('duplicate message from import', async () => {
       let hook = createImportHook({
         '1.avdl': 'import idl "2.avdl";\nprotocol First { double one(); }',
@@ -632,6 +647,15 @@ suite('specs', () => {
         precision: 4,
         scale: 2,
       });
+    });
+
+    test('type references only match own properties', () => {
+      for (const name of ['constructor', 'toString', '__proto__']) {
+        assert.strictEqual(readSchema(name), name);
+      }
+      const typeRefs = {constructor: {type: 'long'}};
+      assert.strictEqual(readSchema('constructor', {typeRefs}), 'long');
+      assert.strictEqual(readSchema('toString', {typeRefs}), 'toString');
     });
 
     test('custom type ref', () => {

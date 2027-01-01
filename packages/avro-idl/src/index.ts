@@ -31,12 +31,14 @@ interface Field extends Attributes {
   readonly default?: unknown;
 }
 
+interface TypeRef extends Attributes {
+  readonly type: string;
+}
+
 export interface ReaderOptions {
   readonly ackVoidMessages?: boolean;
   readonly delimitedCollections?: boolean;
-  readonly typeRefs?: Readonly<
-    Record<string, Attributes & {readonly type: string}>
-  >;
+  readonly typeRefs?: Readonly<Record<string, TypeRef>>;
 }
 
 export interface AssembleOptions extends ReaderOptions {
@@ -49,21 +51,55 @@ interface Import {
 }
 
 type Mutable<T> = {-readonly [K in keyof T]: T[K]};
-type ProtocolBuilder = Mutable<Protocol> & {
-  types?: Schema[];
-  messages?: Record<string, Message>;
-};
+
+class ProtocolBuilder {
+  readonly protocol: Mutable<Protocol> & {types?: Schema[]} = {};
+  readonly imports: Import[] = [];
+  private readonly _messages = new Map<string, Message>();
+
+  addMessage(name: string, message: Message): void {
+    if (this._messages.has(name)) {
+      throw new Error(`duplicate message: ${name}`);
+    }
+    this._messages.set(name, message);
+  }
+
+  mergeImport(imported: Protocol): void {
+    const {protocol} = this;
+    const schemas = imported.types ?? [];
+    for (let i = schemas.length - 1; i >= 0; i--) {
+      const schema = schemas[i]!;
+      if (!protocol.types) {
+        protocol.types = [];
+      }
+      if (typeof schema === 'object' && !('namespace' in schema)) {
+        Object.assign(schema, {namespace: protocolNamespace(imported) || ''});
+      }
+      protocol.types.unshift(schema);
+    }
+    for (const [name, message] of Object.entries(imported.messages ?? {})) {
+      this.addMessage(name, message);
+    }
+  }
+
+  build(): Protocol {
+    if (this._messages.size) {
+      this.protocol.messages = Object.fromEntries(this._messages);
+    }
+    return this.protocol;
+  }
+}
 
 type MessageBuilder = Mutable<Message> & {request: Field[]; errors?: Schema[]};
 
 type Callback = (err: Error | null, protocol?: Protocol) => void;
 
-const TYPE_REFS = {
-  date: {type: 'int', logicalType: 'date'},
-  decimal: {type: 'bytes', logicalType: 'decimal'},
-  time_ms: {type: 'long', logicalType: 'time-millis'},
-  timestamp_ms: {type: 'long', logicalType: 'timestamp-millis'},
-};
+const TYPE_REFS = new Map<string, TypeRef>([
+  ['date', {type: 'int', logicalType: 'date'}],
+  ['decimal', {type: 'bytes', logicalType: 'decimal'}],
+  ['time_ms', {type: 'long', logicalType: 'time-millis'}],
+  ['timestamp_ms', {type: 'long', logicalType: 'timestamp-millis'}],
+]);
 
 export function assembleProtocol(fpath: string, callback: Callback): void;
 export function assembleProtocol(
@@ -117,21 +153,20 @@ export function assembleProtocol(
         return;
       }
       const {contents: str, path: fpath} = payload;
-      let obj;
+      let builder: ProtocolBuilder;
       try {
         const reader = new Reader(str, opts);
-        obj = reader.readProtocol();
+        builder = reader.readProtocol();
       } catch (err) {
         cb(Object.assign(err as Error, {path: fpath}));
         return;
       }
-      fetchImports(obj.protocol, obj.imports, fpath, cb);
+      fetchImports(builder, fpath, cb);
     });
   }
 
   function fetchImports(
-    protocol: ProtocolBuilder,
-    imports: Import[],
+    builder: ProtocolBuilder,
     fpath: string,
     cb: Callback
   ): void {
@@ -139,19 +174,19 @@ export function assembleProtocol(
     next();
 
     function next(): void {
-      const info = imports.shift();
+      const info = builder.imports.shift();
       if (!info) {
         // Prepend imports in reverse to preserve declaration order.
         importedProtocols.reverse();
         try {
           importedProtocols.forEach((imported) => {
-            mergeImport(protocol, imported);
+            builder.mergeImport(imported);
           });
         } catch (err) {
           cb(err as Error);
           return;
         }
-        cb(null, protocol);
+        cb(null, builder.build());
         return;
       }
       if (info.kind === 'idl') {
@@ -204,29 +239,6 @@ export function assembleProtocol(
       }
     }
   }
-
-  function mergeImport(protocol: ProtocolBuilder, imported: Protocol): void {
-    const schemas = imported.types ?? [];
-    for (let i = schemas.length - 1; i >= 0; i--) {
-      const schema = schemas[i]!;
-      if (!protocol.types) {
-        protocol.types = [];
-      }
-      if (typeof schema === 'object' && !('namespace' in schema)) {
-        Object.assign(schema, {namespace: protocolNamespace(imported) || ''});
-      }
-      protocol.types.unshift(schema);
-    }
-    Object.entries(imported.messages || {}).forEach(([name, message]) => {
-      if (!protocol.messages) {
-        protocol.messages = {};
-      }
-      if (protocol.messages[name]) {
-        throw new Error(`duplicate message: ${name}`);
-      }
-      protocol.messages[name] = message;
-    });
-  }
 }
 
 // Try JSON, then IDL. Fall back to the input text.
@@ -267,12 +279,12 @@ export function read(str: string): unknown {
 
 export function readProtocol(str: string, opts?: ReaderOptions): Protocol {
   const reader = new Reader(str, opts);
-  const protocol = reader.readProtocol();
-  if (protocol.imports.length) {
+  const builder = reader.readProtocol();
+  if (builder.imports.length) {
     // Resolving imports requires a file path.
     throw new Error('unresolvable import');
   }
-  return protocol.protocol;
+  return builder.build();
 }
 
 export function readSchema(str: string, opts?: ReaderOptions): Schema {
@@ -290,13 +302,15 @@ class Reader {
   private readonly _tk: Tokenizer;
   private readonly _ackVoidMessages: boolean;
   private readonly _implicitTags: boolean;
-  private readonly _typeRefs: NonNullable<ReaderOptions['typeRefs']>;
+  private readonly _typeRefs: ReadonlyMap<string, TypeRef>;
 
   constructor(str: string, opts: ReaderOptions = {}) {
     this._tk = new Tokenizer(str);
     this._ackVoidMessages = !!opts.ackVoidMessages;
     this._implicitTags = !opts.delimitedCollections;
-    this._typeRefs = opts.typeRefs || TYPE_REFS;
+    this._typeRefs = opts.typeRefs
+      ? new Map(Object.entries(opts.typeRefs))
+      : TYPE_REFS;
   }
 
   readSchema(): Schema {
@@ -306,17 +320,12 @@ class Reader {
     return schema;
   }
 
-  readProtocol(): {
-    readonly protocol: ProtocolBuilder;
-    readonly imports: Import[];
-  } {
+  readProtocol(): ProtocolBuilder {
     const tk = this._tk;
-    const imports: Import[] = [];
+    const builder = new ProtocolBuilder();
+    const {protocol: protocolSchema, imports} = builder;
     const types: Schema[] = [];
-    const messages: Record<string, Message> = {};
-
     this._readImports(imports);
-    const protocolSchema: ProtocolBuilder = {};
     const protocolJavadoc = this._readJavadoc();
     if (protocolJavadoc !== undefined) {
       protocolSchema.doc = protocolJavadoc;
@@ -354,10 +363,7 @@ class Reader {
               message.schema['one-way'] = true;
             }
           }
-          if (messages[message.name]) {
-            throw new Error(`duplicate message: ${message.name}`);
-          }
-          messages[message.name] = message.schema;
+          builder.addMessage(message.name, message.schema);
         } else {
           if (javadoc) {
             if (typeof typeSchema === 'string') {
@@ -377,10 +383,7 @@ class Reader {
     if (types.length) {
       protocolSchema.types = types;
     }
-    if (Object.keys(messages).length) {
-      protocolSchema.messages = messages;
-    }
-    return {protocol: protocolSchema, imports};
+    return builder;
   }
 
   private _readAnnotations(schema: Mutable<Attributes>): void {
@@ -488,7 +491,7 @@ class Reader {
         }
         return this._readUnion();
       default: {
-        const ref = this._typeRefs[type];
+        const ref = this._typeRefs.get(type);
         if (ref) {
           schema = {...ref, ...schema, type: ref.type};
         }
