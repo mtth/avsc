@@ -605,6 +605,52 @@ suite('containers', function () {
         decoder.end(block.slice(2));
       });
 
+      suite('null records', function () {
+        var header = new Header(MAGIC_BYTES, {
+          'avro.schema': utils.bufferFrom('["null","int"]')
+        }, SYNC);
+        var block = new Block(2, utils.bufferFrom([0, 2, 42]), SYNC);
+        var chunk = Buffer.concat([header.toBuffer(), block.toBuffer()]);
+
+        test('reject a top-level null before another record', function (cb) {
+          checkFailedWrite(new BlockDecoder(), chunk, /top-level null/, cb);
+        });
+
+        test('reject a single null record', function (cb) {
+          var header = new Header(MAGIC_BYTES, {
+            'avro.schema': utils.bufferFrom('"null"')
+          }, SYNC);
+          checkFailedWrite(new BlockDecoder(),
+            Buffer.concat([header.toBuffer(), emptyBlock(1)]), /top-level null/, cb);
+        });
+
+        test('preserve encoded nulls with noDecode', function (cb) {
+          var values = [];
+          new BlockDecoder({noDecode: true})
+            .on('data', function (buf) { values.push(buf); })
+            .on('end', function () {
+              assert.deepEqual(Buffer.concat(values), block.data);
+              cb();
+            })
+            .end(chunk);
+        });
+
+        test('allow nested nulls', function (cb) {
+          var header = new Header(MAGIC_BYTES, {
+            'avro.schema': utils.bufferFrom('{"type":"array","items":"null"}')
+          }, SYNC);
+          var block = new Block(1, utils.bufferFrom([2, 0]), SYNC);
+          var values = [];
+          new BlockDecoder()
+            .on('data', function (val) { values.push(val); })
+            .on('end', function () {
+              assert.deepEqual(values, [[null]]);
+              cb();
+            })
+            .end(Buffer.concat([header.toBuffer(), block.toBuffer()]));
+        });
+      });
+
       test('truncated block fails the pending write', function (cb) {
         var header = new Header(MAGIC_BYTES, {
           'avro.schema': utils.bufferFrom('"int"')
