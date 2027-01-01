@@ -1,20 +1,19 @@
-'use strict';
+import assert from 'assert';
 
-let types = require('../dist/types').internals,
-  utils = require('../lib/utils'),
-  assert = require('assert'),
-  buffer = require('buffer');
+import {internals as sut} from '../src/types.js';
+import * as utils from '../src/utils.js';
 
-let Buffer = buffer.Buffer;
-
-let LogicalType = types.builtins.LogicalType;
-let Tap = utils.Tap;
-let Type = types.RealType;
-let builtins = types.builtins;
+const LogicalType = sut.builtins.LogicalType;
+const Tap = utils.Tap;
+// Internal tests exercise schema-specific members outside the public Type API.
+const Type = sut.RealType as Omit<typeof sut.RealType, 'forSchema'> & {
+  forSchema(schema: unknown, options?: object): any;
+};
+const builtins = sut.builtins;
 
 suite('types', () => {
   suite('BooleanType', () => {
-    let data = [
+    const data = [
       {
         valid: [true, false],
         invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213],
@@ -24,28 +23,28 @@ suite('types', () => {
     testType(builtins.BooleanType, data);
 
     test('to JSON', () => {
-      let t = new builtins.BooleanType();
-      assert.equal(t.toJSON(), 'boolean');
+      const t = new builtins.BooleanType();
+      expect(t.toJSON()).toBe('boolean');
     });
 
     test('compare buffers', () => {
-      let t = new builtins.BooleanType();
-      let bt = t.binaryEncode(true);
-      let bf = t.binaryEncode(false);
-      assert.equal(t.binaryCompare(bt, bf), 1);
-      assert.equal(t.binaryCompare(bf, bt), -1);
-      assert.equal(t.binaryCompare(bt, bt), 0);
+      const t = new builtins.BooleanType();
+      const bt = t.binaryEncode(true);
+      const bf = t.binaryEncode(false);
+      expect(t.binaryCompare(bt, bf)).toBe(1);
+      expect(t.binaryCompare(bf, bt)).toBe(-1);
+      expect(t.binaryCompare(bt, bt)).toBe(0);
     });
 
     test('get name', () => {
-      let t = new builtins.BooleanType();
-      assert.strictEqual(t.name, undefined);
-      assert.equal(t.branchName, 'boolean');
+      const t = new builtins.BooleanType();
+      expect(t.name).toBe(undefined);
+      expect(t.branchName).toBe('boolean');
     });
   });
 
   suite('IntType', () => {
-    let data = [
+    const data = [
       {
         valid: [1, -3, 12314, 0, 1e9, -2147483648, 2147483647],
         invalid: [null, 'hi', undefined, 1.5, 1e28, 123124123123213],
@@ -57,77 +56,78 @@ suite('types', () => {
     test('reject oversized integers when reading and comparing', () => {
       const type = Type.forSchema('int');
       const buf = new Uint8Array([128, 128, 128, 128, 16]);
-      assert.throws(() => type.binaryDecode(buf), /invalid int encoding/);
-      assert.throws(() => type.binaryCompare(buf, buf), /invalid int encoding/);
+      expect(() => type.binaryDecode(buf)).toThrow(/invalid int encoding/);
+      expect(() => type.binaryCompare(buf, buf)).toThrow(
+        /invalid int encoding/
+      );
     });
 
     test('toBuffer int', () => {
-      let type = Type.forSchema('int');
-      assert.equal(type.binaryDecode(Buffer.from([0x80, 0x01])), 64);
-      assert(Buffer.from([0]).equals(type.binaryEncode(0)));
+      const type = Type.forSchema('int');
+      expect(type.binaryDecode(Buffer.from([0x80, 0x01]))).toBe(64);
+      expect(Buffer.from([0]).equals(type.binaryEncode(0))).toBeTruthy();
     });
 
     test('resolve int > long', () => {
-      let intType = Type.forSchema('int');
-      let longType = Type.forSchema('long');
-      let buf = intType.binaryEncode(123);
-      assert.equal(
-        longType.binaryDecode(buf, longType.createResolver(intType)),
+      const intType = Type.forSchema('int');
+      const longType = Type.forSchema('long');
+      const buf = intType.binaryEncode(123);
+      expect(longType.binaryDecode(buf, longType.createResolver(intType))).toBe(
         123
       );
     });
 
     test('resolve int > U[null, int]', () => {
-      let wt = Type.forSchema('int');
-      let rt = Type.forSchema(['null', 'int']);
-      let buf = wt.binaryEncode(123);
-      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), 123);
+      const wt = Type.forSchema('int');
+      const rt = Type.forSchema(['null', 'int']);
+      const buf = wt.binaryEncode(123);
+      expect(rt.binaryDecode(buf, rt.createResolver(wt))).toEqual(123);
     });
 
     test('resolve int > W[null, int]', () => {
-      let wt = Type.forSchema('int');
-      let rt = Type.forSchema(['null', 'int'], {wrapUnions: true});
-      let buf = wt.binaryEncode(123);
-      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), {int: 123});
+      const wt = Type.forSchema('int');
+      const rt = Type.forSchema(['null', 'int'], {wrapUnions: true});
+      const buf = wt.binaryEncode(123);
+      expect(rt.binaryDecode(buf, rt.createResolver(wt))).toEqual({int: 123});
     });
 
     test('resolve int > float', () => {
-      let wt = Type.forSchema('int');
-      let rt = Type.forSchema('float');
-      let buf = wt.binaryEncode(123);
-      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), 123);
+      const wt = Type.forSchema('int');
+      const rt = Type.forSchema('float');
+      const buf = wt.binaryEncode(123);
+      expect(rt.binaryDecode(buf, rt.createResolver(wt))).toEqual(123);
     });
 
     test('resolve int > double', () => {
-      let wt = Type.forSchema('int');
-      let rt = Type.forSchema('double');
-      let n = Math.pow(2, 30) + 1;
-      let buf = wt.binaryEncode(n);
-      assert.deepEqual(rt.binaryDecode(buf, rt.createResolver(wt)), n);
+      const wt = Type.forSchema('int');
+      const rt = Type.forSchema('double');
+      const n = Math.pow(2, 30) + 1;
+      const buf = wt.binaryEncode(n);
+      expect(rt.binaryDecode(buf, rt.createResolver(wt))).toEqual(n);
     });
 
     test('toString', () => {
-      assert.equal(Type.forSchema('int').toString(), '"int"');
+      expect(Type.forSchema('int').toString()).toBe('"int"');
     });
 
     test('clone', () => {
-      let t = Type.forSchema('int');
-      assert.equal(t.clone(123), 123);
-      assert.equal(t.clone(123, {}), 123);
-      assert.throws(() => {
+      const t = Type.forSchema('int');
+      expect(t.clone(123)).toBe(123);
+      expect(t.clone(123, {})).toBe(123);
+      expect(() => {
         t.clone('');
-      });
+      }).toThrow();
     });
 
     test('resolve invalid', () => {
-      assert.throws(() => {
+      expect(() => {
         getResolver('int', 'long');
-      });
+      }).toThrow();
     });
   });
 
   suite('LongType', () => {
-    let data = [
+    const data = [
       {
         valid: [1, -3, 12314, 4503599627370496],
         invalid: [null, 'hi', undefined, 9007199254740990, 1.3, 1e67],
@@ -137,38 +137,38 @@ suite('types', () => {
     testType(builtins.LongType, data);
 
     test('resolve invalid', () => {
-      assert.throws(() => {
+      expect(() => {
         getResolver('long', 'double');
-      });
+      }).toThrow();
     });
 
     test('resolve long > float', () => {
-      let t1 = Type.forSchema('long');
-      let t2 = Type.forSchema('float');
-      let n = 4503599627370496; // Number.MAX_SAFE_INTEGER / 2
-      let buf = t1.binaryEncode(n);
-      let f = t2.binaryDecode(buf, t2.createResolver(t1));
-      assert(Math.abs(f - n) / n < 1e-7);
-      assert(t2.isValid(f));
+      const t1 = Type.forSchema('long');
+      const t2 = Type.forSchema('float');
+      const n = 4503599627370496; // Number.MAX_SAFE_INTEGER / 2
+      const buf = t1.binaryEncode(n);
+      const f = t2.binaryDecode(buf, t2.createResolver(t1));
+      expect(Math.abs(f - n) / n < 1e-7).toBeTruthy();
+      expect(t2.isValid(f)).toBeTruthy();
     });
 
     test('resolve a large negative long to an exact double', () => {
       const reader = Type.forSchema('double');
       const resolver = reader.createResolver(Type.forSchema('long'));
       const buf = Buffer.from('8380808080808020', 'hex');
-      assert.strictEqual(reader.binaryDecode(buf, resolver), -(2 ** 53 + 2));
+      expect(reader.binaryDecode(buf, resolver)).toBe(-(2 ** 53 + 2));
     });
 
     test('large signed longs retain the zigzag sign bit', () => {
       const tap = Tap.withCapacity(10);
       const buf = Buffer.from('8180808080808010', 'hex');
-      assert.strictEqual(new Tap(buf).readLong(), -4503599627370497);
+      expect(new Tap(buf).readLong()).toBe(-4503599627370497);
       tap.writeLong(-4503599627370497);
-      assert.deepEqual(tap.toBuffer(), buf);
+      expect(tap.toBuffer()).toEqual(buf);
       [-9007199254740990, 9007199254740990].forEach((n) => {
         tap.pos = 0;
         tap.writeLong(n);
-        assert.strictEqual(new Tap(tap.toBuffer()).readLong(), n);
+        expect(new Tap(tap.toBuffer()).readLong()).toBe(n);
       });
     });
 
@@ -176,26 +176,26 @@ suite('types', () => {
       const type = Type.forSchema('long');
       const buf = new Uint8Array(9);
       buf.fill(0xff);
-      assert.strictEqual(type.binaryDecodeAt(buf).offset, -1);
+      expect(type.binaryDecodeAt(buf).offset).toBe(-1);
     });
 
     test('precision loss', () => {
-      let type = Type.forSchema('long');
-      let buf = Buffer.from([0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x20]);
-      assert.throws(() => {
+      const type = Type.forSchema('long');
+      const buf = Buffer.from([0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x20]);
+      expect(() => {
         type.binaryDecode(buf);
-      });
+      }).toThrow();
     });
 
     test('using missing methods', () => {
-      assert.throws(() => {
+      expect(() => {
         builtins.LongType.__with();
-      });
+      }).toThrow();
     });
   });
 
   suite('StringType', () => {
-    let data = [
+    const data = [
       {
         valid: [
           '',
@@ -214,45 +214,44 @@ suite('types', () => {
     testType(builtins.StringType, data);
 
     test('fromBuffer string', () => {
-      let type = Type.forSchema('string');
-      let buf = Buffer.from([0x06, 0x68, 0x69, 0x21]);
-      let s = 'hi!';
-      assert.equal(type.binaryDecode(buf), s);
-      assert(buf.equals(type.binaryEncode(s)));
+      const type = Type.forSchema('string');
+      const buf = Buffer.from([0x06, 0x68, 0x69, 0x21]);
+      const s = 'hi!';
+      expect(type.binaryDecode(buf)).toBe(s);
+      expect(buf.equals(type.binaryEncode(s))).toBeTruthy();
     });
 
     test('toBuffer string', () => {
-      let type = Type.forSchema('string');
-      let buf = Buffer.from([0x06, 0x68, 0x69, 0x21]);
-      assert(buf.equals(type.binaryEncode('hi!', 1)));
+      const type = Type.forSchema('string');
+      const buf = Buffer.from([0x06, 0x68, 0x69, 0x21]);
+      expect(buf.equals(type.binaryEncode('hi!', 1))).toBeTruthy();
     });
 
     test('resolve string > bytes', () => {
-      let stringT = Type.forSchema('string');
-      let bytesT = Type.forSchema('bytes');
-      let buf = stringT.binaryEncode('\x00\x01');
-      assert.deepEqual(
-        bytesT.binaryDecode(buf, bytesT.createResolver(stringT)),
+      const stringT = Type.forSchema('string');
+      const bytesT = Type.forSchema('bytes');
+      const buf = stringT.binaryEncode('\x00\x01');
+      expect(bytesT.binaryDecode(buf, bytesT.createResolver(stringT))).toEqual(
         Buffer.from([0, 1])
       );
     });
 
     test('encode resize', () => {
-      let t = Type.forSchema('string');
-      let s = 'hello';
+      const t = Type.forSchema('string');
+      const s = 'hello';
       let b, pos;
       b = Buffer.alloc(2);
       pos = t.binaryEncodeAt(s, b);
-      assert(pos < 0);
+      expect(pos < 0).toBeTruthy();
       b = Buffer.alloc(b.length - pos);
       pos = t.binaryEncodeAt(s, b);
-      assert(pos >= 0);
-      assert.equal(s, t.binaryDecode(b)); // Also checks exact length match.
+      expect(pos >= 0).toBeTruthy();
+      expect(s).toBe(t.binaryDecode(b)); // Also checks exact length match.
     });
   });
 
   suite('NullType', () => {
-    let data = [
+    const data = [
       {
         schema: 'null',
         valid: [null],
@@ -263,18 +262,18 @@ suite('types', () => {
     testType(builtins.NullType, data);
 
     test('wrap', () => {
-      let t = Type.forSchema('null');
-      assert.strictEqual(t.wrap(null), null);
+      const t = Type.forSchema('null');
+      expect(t.wrap(null)).toBe(null);
     });
   });
 
   suite('FloatType', () => {
-    let data = [
+    const data = [
       {
         valid: [1, -3, 123e7],
         invalid: [null, 'hi', undefined],
-        check: function (a, b) {
-          assert(floatEquals(a, b));
+        check(a, b) {
+          expect(floatEquals(a, b)).toBeTruthy();
         },
       },
     ];
@@ -282,49 +281,48 @@ suite('types', () => {
     testType(builtins.FloatType, data);
 
     test('compare buffer', () => {
-      let t = Type.forSchema('float');
-      let b1 = t.binaryEncode(0.5);
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = t.binaryEncode(-0.75);
-      assert.equal(t.binaryCompare(b1, b2), 1);
-      let b3 = t.binaryEncode(175);
-      assert.equal(t.binaryCompare(b1, b3), -1);
+      const t = Type.forSchema('float');
+      const b1 = t.binaryEncode(0.5);
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = t.binaryEncode(-0.75);
+      expect(t.binaryCompare(b1, b2)).toBe(1);
+      const b3 = t.binaryEncode(175);
+      expect(t.binaryCompare(b1, b3)).toBe(-1);
     });
 
     test('resolver float > float', () => {
-      assert.doesNotThrow(() => {
+      expect(() => {
         getResolver('float', 'float');
-      });
+      }).not.toThrow();
     });
 
     test('resolver double > float', () => {
-      assert.throws(() => {
+      expect(() => {
         getResolver('float', 'double');
-      });
+      }).toThrow();
     });
 
     test('jsonDecode', () => {
-      let t = Type.forSchema('float');
-      let f = t.jsonDecode(JSON.parse('3.1'));
-      assert(t.isValid(f));
+      const t = Type.forSchema('float');
+      const f = t.jsonDecode(JSON.parse('3.1'));
+      expect(t.isValid(f)).toBeTruthy();
     });
 
     test('clone from double', () => {
-      let t = Type.forSchema('float');
-      let d = 3.1;
-      let f;
-      f = t.clone(d);
-      assert(t.isValid(f));
+      const t = Type.forSchema('float');
+      const d = 3.1;
+      const f = t.clone(d);
+      expect(t.isValid(f)).toBeTruthy();
     });
   });
 
   suite('DoubleType', () => {
-    let data = [
+    const data = [
       {
         valid: [1, -3.4, 12314e31, 5e37],
         invalid: [null, 'hi', undefined],
-        check: function (a, b) {
-          assert(floatEquals(a, b), '' + [a, b]);
+        check(a, b) {
+          expect(floatEquals(a, b), '' + [a, b]).toBeTruthy();
         },
       },
     ];
@@ -332,24 +330,24 @@ suite('types', () => {
     testType(builtins.DoubleType, data);
 
     test('resolver string > double', () => {
-      assert.throws(() => {
+      expect(() => {
         getResolver('double', 'string');
-      });
+      }).toThrow();
     });
 
     test('compare buffer', () => {
-      let t = Type.forSchema('double');
-      let b1 = t.binaryEncode(0.5);
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = t.binaryEncode(-0.75);
-      assert.equal(t.binaryCompare(b1, b2), 1);
-      let b3 = t.binaryEncode(175);
-      assert.equal(t.binaryCompare(b1, b3), -1);
+      const t = Type.forSchema('double');
+      const b1 = t.binaryEncode(0.5);
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = t.binaryEncode(-0.75);
+      expect(t.binaryCompare(b1, b2)).toBe(1);
+      const b3 = t.binaryEncode(175);
+      expect(t.binaryCompare(b1, b3)).toBe(-1);
     });
   });
 
   suite('BytesType', () => {
-    let data = [
+    const data = [
       {
         valid: [Buffer.alloc(1), Buffer.from('abc')],
         invalid: [null, 'hi', undefined, 1, 0, -3.5],
@@ -363,71 +361,70 @@ suite('types', () => {
       const fixed = Type.forSchema({type: 'fixed', name: 'Pair', size: 2});
       const invalid = new Uint8Array(10);
       invalid.fill(0x80);
-      assert.throws(() => {
+      expect(() => {
         bytes.binaryDecode(invalid);
-      }, /long encoding/);
+      }).toThrow(/long encoding/);
       const buf = Buffer.from([4, 1, 2]);
-      assert.strictEqual(bytes.binaryDecodeAt(buf.slice(0, 2)).offset, -1);
-      assert.deepEqual(bytes.binaryDecode(buf), Buffer.from([1, 2]));
+      expect(bytes.binaryDecodeAt(buf.slice(0, 2)).offset).toBe(-1);
+      expect(bytes.binaryDecode(buf)).toEqual(Buffer.from([1, 2]));
       const pair = Buffer.from([3, 4]);
-      assert.deepEqual(fixed.binaryDecode(pair), pair);
+      expect(fixed.binaryDecode(pair)).toEqual(pair);
     });
 
     test('resolve string > bytes', () => {
-      let bytesT = Type.forSchema('bytes');
-      let stringT = Type.forSchema('string');
-      let buf = Buffer.from([4, 0, 1]);
-      assert.deepEqual(
-        stringT.binaryDecode(buf, stringT.createResolver(bytesT)),
+      const bytesT = Type.forSchema('bytes');
+      const stringT = Type.forSchema('string');
+      const buf = Buffer.from([4, 0, 1]);
+      expect(stringT.binaryDecode(buf, stringT.createResolver(bytesT))).toEqual(
         '\x00\x01'
       );
     });
 
     test('clone', () => {
-      let t = Type.forSchema('bytes');
-      let s = '\x01\x02';
-      let buf = Buffer.from(s);
+      const t = Type.forSchema('bytes');
+      const s = '\x01\x02';
+      const buf = Buffer.from(s);
       let clone;
       clone = t.clone(buf);
-      assert.deepEqual(clone, buf);
+      expect(clone).toEqual(buf);
       clone = t.clone(buf, {});
-      assert.deepEqual(clone, buf);
+      expect(clone).toEqual(buf);
       clone[0] = 0;
-      assert.equal(buf[0], 1);
-      assert.throws(() => {
+      expect(buf[0]).toBe(1);
+      expect(() => {
         t.clone(s);
-      });
+      }).toThrow();
       clone = t.clone(buf.toJSON(), {coerceBuffers: true});
-      assert.deepEqual(clone, buf);
-      assert.throws(() => {
+      expect(clone).toEqual(buf);
+      expect(() => {
         t.clone(1, {coerceBuffers: true});
-      });
+      }).toThrow();
     });
 
     test('jsonDecode', () => {
-      let t = Type.forSchema('bytes');
-      let s = '\x01\x02';
-      let buf = Buffer.from(s);
+      const t = Type.forSchema('bytes');
+      const s = '\x01\x02';
+      const buf = Buffer.from(s);
       let clone;
       clone = t.jsonDecode(JSON.parse(JSON.stringify(s)));
-      assert.deepEqual(clone, buf);
+      expect(clone).toEqual(buf);
       clone = t.jsonDecode(s);
-      assert.deepEqual(clone, buf);
+      expect(clone).toEqual(buf);
     });
 
     test('compare', () => {
-      let t = Type.forSchema('bytes');
-      let b1 = t.binaryEncode(Buffer.from([0, 2]));
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = t.binaryEncode(Buffer.from([0, 2, 3]));
-      assert.equal(t.binaryCompare(b1, b2), -1);
-      let b3 = t.binaryEncode(Buffer.from([1]));
-      assert.equal(t.binaryCompare(b3, b1), 1);
+      const t = Type.forSchema('bytes');
+      const b1 = t.binaryEncode(Buffer.from([0, 2]));
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = t.binaryEncode(Buffer.from([0, 2, 3]));
+      expect(t.binaryCompare(b1, b2)).toBe(-1);
+      const b3 = t.binaryEncode(Buffer.from([1]));
+      expect(t.binaryCompare(b3, b1)).toBe(1);
     });
   });
 
   suite('UnwrappedUnionType', () => {
-    let data = [
+    const data = [
       {
         name: 'null & string',
         schema: ['null', 'string'],
@@ -458,7 +455,7 @@ suite('types', () => {
       },
     ];
 
-    let schemas = [
+    const schemas = [
       {},
       [],
       ['null', 'null'],
@@ -472,163 +469,162 @@ suite('types', () => {
     testType(builtins.UnwrappedUnionType, data, schemas);
 
     test('getTypes', () => {
-      let t = new builtins.UnwrappedUnionType(['null', 'int']);
-      let ts = t.types;
-      assert(ts[0].equals(Type.forSchema('null')));
-      assert(ts[1].equals(Type.forSchema('int')));
+      const t = new builtins.UnwrappedUnionType(['null', 'int']);
+      const ts = t.types;
+      expect(ts[0].equals(Type.forSchema('null'))).toBeTruthy();
+      expect(ts[1].equals(Type.forSchema('int'))).toBeTruthy();
     });
 
     test('getTypeName', () => {
-      let t = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.strictEqual(t.name, undefined);
-      assert.strictEqual(t.branchName, undefined);
-      assert.equal(t.typeName, 'union:unwrapped');
+      const t = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(t.name).toBe(undefined);
+      expect(t.branchName).toBe(undefined);
+      expect(t.typeName).toBe('union:unwrapped');
     });
 
     test('invalid read', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => {
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(() => {
         type.binaryDecode(Buffer.from([4]));
-      });
+      }).toThrow();
     });
 
     test('missing bucket write', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => {
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(() => {
         type.binaryEncode('hi');
-      });
+      }).toThrow();
     });
 
     test('invalid bucket write', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => {
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(() => {
         type.binaryEncode(2.5);
-      });
+      }).toThrow();
     });
 
     test('jsonDecode', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.strictEqual(type.jsonDecode(JSON.parse('null')), null);
-      assert.deepEqual(type.jsonDecode(JSON.parse('{"int": 48}')), 48);
-      assert.throws(() => {
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(type.jsonDecode(JSON.parse('null'))).toBe(null);
+      expect(type.jsonDecode(JSON.parse('{"int": 48}'))).toEqual(48);
+      expect(() => {
         type.jsonDecode(JSON.parse('48'));
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         type.jsonDecode(JSON.parse('{"long": 48}'));
-      });
+      }).toThrow();
     });
 
     test('toString', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.strictEqual(JSON.stringify(type.jsonEncode(null)), 'null');
-      assert.deepEqual(JSON.stringify(type.jsonEncode(48)), '{"int":48}');
-      assert.throws(() => {
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(JSON.stringify(type.jsonEncode(null))).toBe('null');
+      expect(JSON.stringify(type.jsonEncode(48))).toEqual('{"int":48}');
+      expect(() => {
         JSON.stringify(type.jsonEncode(2.5));
-      });
+      }).toThrow();
     });
 
     test('non wrapped write', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.deepEqual(type.binaryEncode(23), Buffer.from([2, 46]));
-      assert.deepEqual(type.binaryEncode(null), Buffer.from([0]));
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(type.binaryEncode(23)).toEqual(Buffer.from([2, 46]));
+      expect(type.binaryEncode(null)).toEqual(Buffer.from([0]));
     });
 
     test('coerce buffers', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'bytes']);
-      let obj = {type: 'Buffer', data: [1, 2]};
-      assert.throws(() => {
+      const type = new builtins.UnwrappedUnionType(['null', 'bytes']);
+      const obj = {type: 'Buffer', data: [1, 2]};
+      expect(() => {
         type.clone(obj);
-      });
-      assert.deepEqual(
-        type.clone(obj, {coerceBuffers: true}),
+      }).toThrow();
+      expect(type.clone(obj, {coerceBuffers: true})).toEqual(
         Buffer.from([1, 2])
       );
-      assert.deepEqual(type.clone(null, {coerceBuffers: true}), null);
+      expect(type.clone(null, {coerceBuffers: true})).toEqual(null);
     });
 
     test('wrapped write', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.throws(() => {
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(() => {
         type.binaryEncode({int: 1});
-      });
+      }).toThrow();
     });
 
     test('to JSON', () => {
-      let type = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.equal(JSON.stringify(type), '["null","int"]');
-      assert.equal(type.inspect(), '<UnwrappedUnionType ["null","int"]>');
+      const type = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(JSON.stringify(type)).toBe('["null","int"]');
+      expect(type.inspect()).toBe('<UnwrappedUnionType ["null","int"]>');
     });
 
     test('resolve int to [string, long]', () => {
-      let t1 = Type.forSchema('int');
-      let t2 = new builtins.UnwrappedUnionType(['string', 'long']);
-      let a = t2.createResolver(t1);
-      let buf = t1.binaryEncode(23);
-      assert.deepEqual(t2.binaryDecode(buf, a), 23);
+      const t1 = Type.forSchema('int');
+      const t2 = new builtins.UnwrappedUnionType(['string', 'long']);
+      const a = t2.createResolver(t1);
+      const buf = t1.binaryEncode(23);
+      expect(t2.binaryDecode(buf, a)).toEqual(23);
     });
 
     test('resolve null to [null, int]', () => {
-      let t1 = Type.forSchema('null');
-      let t2 = new builtins.UnwrappedUnionType(['null', 'int']);
-      let a = t2.createResolver(t1);
-      assert.deepEqual(t2.binaryDecode(Buffer.alloc(0), a), null);
+      const t1 = Type.forSchema('null');
+      const t2 = new builtins.UnwrappedUnionType(['null', 'int']);
+      const a = t2.createResolver(t1);
+      expect(t2.binaryDecode(Buffer.alloc(0), a)).toEqual(null);
     });
 
     test('resolve [string, int] to unwrapped [float, bytes]', () => {
-      let t1 = new builtins.WrappedUnionType(['string', 'int']);
-      let t2 = new builtins.UnwrappedUnionType(['float', 'bytes']);
-      let a = t2.createResolver(t1);
+      const t1 = new builtins.WrappedUnionType(['string', 'int']);
+      const t2 = new builtins.UnwrappedUnionType(['float', 'bytes']);
+      const a = t2.createResolver(t1);
       let buf;
       buf = t1.binaryEncode({string: 'hi'});
-      assert.deepEqual(t2.binaryDecode(buf, a), Buffer.from('hi'));
+      expect(t2.binaryDecode(buf, a)).toEqual(Buffer.from('hi'));
       buf = t1.binaryEncode({int: 1});
-      assert.deepEqual(t2.binaryDecode(buf, a), 1);
+      expect(t2.binaryDecode(buf, a)).toEqual(1);
     });
 
     test('clone', () => {
-      let t = new builtins.UnwrappedUnionType([
+      const t = new builtins.UnwrappedUnionType([
         'null',
         {type: 'map', values: 'int'},
       ]);
-      let o = {int: 1};
-      assert.strictEqual(t.clone(null), null);
+      const o = {int: 1};
+      expect(t.clone(null)).toBe(null);
       let c;
       c = t.clone(o);
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c = t.clone(o, {});
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c.int = 2;
-      assert.equal(o.int, 1);
-      assert.throws(() => {
+      expect(o.int).toBe(1);
+      expect(() => {
         t.clone([]);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone([], {});
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(undefined);
-      });
+      }).toThrow();
     });
 
     test('invalid null', () => {
-      let t = new builtins.UnwrappedUnionType(['string', 'int']);
-      assert.throws(() => {
-        t.jsonDecode(JSON.parse(null));
-      }, /invalid/);
+      const t = new builtins.UnwrappedUnionType(['string', 'int']);
+      expect(() => {
+        t.jsonDecode(JSON.parse('null'));
+      }).toThrow(/invalid/);
     });
 
     test('invalid multiple keys', () => {
-      let t = new builtins.UnwrappedUnionType(['null', 'int']);
-      let o = {int: 2};
-      assert.equal(t.jsonDecode(JSON.parse(JSON.stringify(o))), 2);
+      const t = new builtins.UnwrappedUnionType(['null', 'int']);
+      const o: Record<string, number> = {int: 2};
+      expect(t.jsonDecode(JSON.parse(JSON.stringify(o)))).toBe(2);
       o.foo = 3;
-      assert.throws(() => {
+      expect(() => {
         t.jsonDecode(JSON.parse(JSON.stringify(o)));
-      });
+      }).toThrow();
     });
 
     test('clone named type', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           name: 'Person',
           type: 'record',
@@ -639,45 +635,44 @@ suite('types', () => {
         },
         {wrapUnions: false}
       );
-      let b = Buffer.from([0]);
-      let o = {id1: b, id2: b};
-      assert.deepEqual(t.clone(o), o);
+      const b = Buffer.from([0]);
+      const o = {id1: b, id2: b};
+      expect(t.clone(o)).toEqual(o);
     });
 
     test('compare buffers', () => {
-      let t = new builtins.UnwrappedUnionType(['null', 'double']);
-      let b1 = t.binaryEncode(null);
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = t.binaryEncode(4);
-      assert.equal(t.binaryCompare(b2, b1), 1);
-      assert.equal(t.binaryCompare(b1, b2), -1);
-      let b3 = t.binaryEncode(6);
-      assert.equal(t.binaryCompare(b3, b2), 1);
+      const t = new builtins.UnwrappedUnionType(['null', 'double']);
+      const b1 = t.binaryEncode(null);
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = t.binaryEncode(4);
+      expect(t.binaryCompare(b2, b1)).toBe(1);
+      expect(t.binaryCompare(b1, b2)).toBe(-1);
+      const b3 = t.binaryEncode(6);
+      expect(t.binaryCompare(b3, b2)).toBe(1);
     });
 
     test('compare', () => {
-      let t;
-      t = new builtins.UnwrappedUnionType(['null', 'int']);
-      assert.equal(t.compare(null, 3), -1);
-      assert.equal(t.compare(null, null), 0);
-      assert.throws(() => {
+      const t = new builtins.UnwrappedUnionType(['null', 'int']);
+      expect(t.compare(null, 3)).toBe(-1);
+      expect(t.compare(null, null)).toBe(0);
+      expect(() => {
         t.compare('hi', 2);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.compare(null, 'hey');
-      });
+      }).toThrow();
     });
 
     test('wrap', () => {
-      let t = new builtins.UnwrappedUnionType(['null', 'double']);
-      assert.throws(() => {
+      const t = new builtins.UnwrappedUnionType(['null', 'double']);
+      expect(() => {
         t.wrap(1.0);
-      }, /directly/);
+      }).toThrow(/directly/);
     });
   });
 
   suite('WrappedUnionType', () => {
-    let data = [
+    const data = [
       {
         name: 'null & string',
         schema: ['null', 'string'],
@@ -708,7 +703,7 @@ suite('types', () => {
       },
     ];
 
-    let schemas = [
+    const schemas = [
       {},
       [],
       ['null', 'null'],
@@ -719,144 +714,144 @@ suite('types', () => {
     testType(builtins.WrappedUnionType, data, schemas);
 
     test('getTypes', () => {
-      let t = Type.forSchema(['null', 'int']);
-      let ts = t.types;
-      assert(ts[0].equals(Type.forSchema('null')));
-      assert(ts[1].equals(Type.forSchema('int')));
+      const t = Type.forSchema(['null', 'int']);
+      const ts = t.types;
+      expect(ts[0].equals(Type.forSchema('null'))).toBeTruthy();
+      expect(ts[1].equals(Type.forSchema('int'))).toBeTruthy();
     });
 
     test('get branch type', () => {
-      let type = new builtins.WrappedUnionType(['null', 'int']);
-      let buf = type.binaryEncode({int: 48});
-      let branchType = type.binaryDecode(buf).constructor.type;
-      assert(branchType instanceof builtins.IntType);
+      const type = new builtins.WrappedUnionType(['null', 'int']);
+      const buf = type.binaryEncode({int: 48});
+      const branchType = type.binaryDecode(buf).constructor.type;
+      expect(branchType instanceof builtins.IntType).toBeTruthy();
     });
 
     test('missing name write', () => {
-      let type = new builtins.WrappedUnionType(['null', 'int']);
-      assert.throws(() => {
+      const type = new builtins.WrappedUnionType(['null', 'int']);
+      expect(() => {
         type.binaryEncode({b: 'a'});
-      });
+      }).toThrow();
     });
 
     test('read invalid index', () => {
-      let type = new builtins.WrappedUnionType(['null', 'int']);
-      let buf = Buffer.from([1, 0]);
-      assert.throws(() => {
+      const type = new builtins.WrappedUnionType(['null', 'int']);
+      const buf = Buffer.from([1, 0]);
+      expect(() => {
         type.binaryDecode(buf);
-      });
+      }).toThrow();
     });
 
     test('non wrapped write', () => {
-      let type = new builtins.WrappedUnionType(['null', 'int']);
-      assert.throws(() => {
+      const type = new builtins.WrappedUnionType(['null', 'int']);
+      expect(() => {
         type.binaryEncode(1, true);
-      }, Error);
+      }).toThrow(Error);
     });
 
     test('to JSON', () => {
-      let type = new builtins.WrappedUnionType(['null', 'int']);
-      assert.equal(JSON.stringify(type), '["null","int"]');
+      const type = new builtins.WrappedUnionType(['null', 'int']);
+      expect(JSON.stringify(type)).toBe('["null","int"]');
     });
 
     test('resolve int to [long, int]', () => {
-      let t1 = Type.forSchema('int');
-      let t2 = new builtins.WrappedUnionType(['long', 'int']);
-      let a = t2.createResolver(t1);
-      let buf = t1.binaryEncode(23);
-      assert.deepEqual(t2.binaryDecode(buf, a), {long: 23});
+      const t1 = Type.forSchema('int');
+      const t2 = new builtins.WrappedUnionType(['long', 'int']);
+      const a = t2.createResolver(t1);
+      const buf = t1.binaryEncode(23);
+      expect(t2.binaryDecode(buf, a)).toEqual({long: 23});
     });
 
     test('resolve null to [null, int]', () => {
-      let t1 = Type.forSchema('null');
-      let t2 = new builtins.WrappedUnionType(['null', 'int']);
-      let a = t2.createResolver(t1);
-      assert.deepEqual(t2.binaryDecode(Buffer.alloc(0), a), null);
+      const t1 = Type.forSchema('null');
+      const t2 = new builtins.WrappedUnionType(['null', 'int']);
+      const a = t2.createResolver(t1);
+      expect(t2.binaryDecode(Buffer.alloc(0), a)).toEqual(null);
     });
 
     test('resolve [string, int] to [long, bytes]', () => {
-      let t1 = new builtins.WrappedUnionType(['string', 'int']);
-      let t2 = new builtins.WrappedUnionType(['long', 'bytes']);
-      let a = t2.createResolver(t1);
+      const t1 = new builtins.WrappedUnionType(['string', 'int']);
+      const t2 = new builtins.WrappedUnionType(['long', 'bytes']);
+      const a = t2.createResolver(t1);
       let buf;
       buf = t1.binaryEncode({string: 'hi'});
-      assert.deepEqual(t2.binaryDecode(buf, a), {bytes: Buffer.from('hi')});
+      expect(t2.binaryDecode(buf, a)).toEqual({bytes: Buffer.from('hi')});
       buf = t1.binaryEncode({int: 1});
-      assert.deepEqual(t2.binaryDecode(buf, a), {long: 1});
+      expect(t2.binaryDecode(buf, a)).toEqual({long: 1});
     });
 
     test('resolve unwrapped [string, int] to [long, bytes]', () => {
-      let t1 = new builtins.UnwrappedUnionType(['string', 'int']);
-      let t2 = new builtins.WrappedUnionType(['long', 'bytes']);
-      let a = t2.createResolver(t1);
+      const t1 = new builtins.UnwrappedUnionType(['string', 'int']);
+      const t2 = new builtins.WrappedUnionType(['long', 'bytes']);
+      const a = t2.createResolver(t1);
       let buf;
       buf = t1.binaryEncode('hi');
-      assert.deepEqual(t2.binaryDecode(buf, a), {bytes: Buffer.from('hi')});
+      expect(t2.binaryDecode(buf, a)).toEqual({bytes: Buffer.from('hi')});
       buf = t1.binaryEncode(1);
-      assert.deepEqual(t2.binaryDecode(buf, a), {long: 1});
+      expect(t2.binaryDecode(buf, a)).toEqual({long: 1});
     });
 
     test('clone', () => {
-      let t = new builtins.WrappedUnionType(['null', 'int']);
-      let o = {int: 1};
-      assert.strictEqual(t.clone(null), null);
+      const t = new builtins.WrappedUnionType(['null', 'int']);
+      const o = {int: 1};
+      expect(t.clone(null)).toBe(null);
       let c;
       c = t.clone(o);
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c = t.clone(o, {});
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c.int = 2;
-      assert.equal(o.int, 1);
-      assert.throws(() => {
+      expect(o.int).toBe(1);
+      expect(() => {
         t.clone([]);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone([], {});
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(undefined);
-      });
+      }).toThrow();
     });
 
     test('clone and wrap', () => {
-      let t = new builtins.WrappedUnionType(['string', 'int']);
+      const t = new builtins.WrappedUnionType(['string', 'int']);
       let o;
       o = t.clone('hi', {wrapUnions: true});
-      assert.deepEqual(o, {string: 'hi'});
+      expect(o).toEqual({string: 'hi'});
       o = t.clone(3, {wrapUnions: true});
-      assert.deepEqual(o, {int: 3});
-      assert.throws(() => {
+      expect(o).toEqual({int: 3});
+      expect(() => {
         t.clone(null, {wrapUnions: 2});
-      });
+      }).toThrow();
     });
 
     test('unwrap', () => {
-      let t = new builtins.WrappedUnionType(['string', 'int']);
-      let v = t.clone({string: 'hi'});
-      assert.equal(v.unwrap(), 'hi');
+      const t = new builtins.WrappedUnionType(['string', 'int']);
+      const v = t.clone({string: 'hi'});
+      expect(v.unwrap()).toBe('hi');
     });
 
     test('invalid multiple keys', () => {
-      let t = new builtins.WrappedUnionType(['null', 'int']);
-      let o = {int: 2};
-      assert(t.isValid(o));
+      const t = new builtins.WrappedUnionType(['null', 'int']);
+      const o: Record<string, number> = {int: 2};
+      expect(t.isValid(o)).toBeTruthy();
       o.foo = 3;
-      assert(!t.isValid(o));
+      expect(!t.isValid(o)).toBeTruthy();
     });
 
     test('clone multiple keys', () => {
-      let t = new builtins.WrappedUnionType(['null', 'int']);
-      let o = {int: 2, foo: 3};
-      assert.throws(() => {
+      const t = new builtins.WrappedUnionType(['null', 'int']);
+      const o = {int: 2, foo: 3};
+      expect(() => {
         t.clone(o);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(o, {});
-      });
+      }).toThrow();
     });
 
     test('clone qualify names', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           name: 'Person',
           type: 'record',
@@ -867,17 +862,17 @@ suite('types', () => {
         },
         {wrapUnions: true}
       );
-      let b = Buffer.from([0]);
-      let o = {id1: b, id2: {Id: b}};
-      let c = {id1: b, id2: {'an.Id': b}};
-      assert.throws(() => {
+      const b = Buffer.from([0]);
+      const o = {id1: b, id2: {Id: b}};
+      const c = {id1: b, id2: {'an.Id': b}};
+      expect(() => {
         t.clone(o, {});
-      });
-      assert.deepEqual(t.clone(o, {qualifyNames: true}), c);
+      }).toThrow();
+      expect(t.clone(o, {qualifyNames: true})).toEqual(c);
     });
 
     test('clone invalid qualified names', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           name: 'Person',
           type: 'record',
@@ -888,45 +883,45 @@ suite('types', () => {
         },
         {wrapUnions: true}
       );
-      let b = Buffer.from([0]);
-      let o = {id1: b, id2: {'an.Id': b}};
-      assert.throws(() => {
+      const b = Buffer.from([0]);
+      const o = {id1: b, id2: {'an.Id': b}};
+      expect(() => {
         t.clone(o);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(o, {});
-      });
+      }).toThrow();
     });
 
     test('compare buffers', () => {
-      let t = new builtins.WrappedUnionType(['null', 'double']);
-      let b1 = t.binaryEncode(null);
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = t.binaryEncode({double: 4});
-      assert.equal(t.binaryCompare(b2, b1), 1);
-      assert.equal(t.binaryCompare(b1, b2), -1);
-      let b3 = t.binaryEncode({double: 6});
-      assert.equal(t.binaryCompare(b3, b2), 1);
+      const t = new builtins.WrappedUnionType(['null', 'double']);
+      const b1 = t.binaryEncode(null);
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = t.binaryEncode({double: 4});
+      expect(t.binaryCompare(b2, b1)).toBe(1);
+      expect(t.binaryCompare(b1, b2)).toBe(-1);
+      const b3 = t.binaryEncode({double: 6});
+      expect(t.binaryCompare(b3, b2)).toBe(1);
     });
 
     test('compare', () => {
       let t;
       t = new builtins.WrappedUnionType(['null', 'int']);
-      assert.equal(t.compare(null, {int: 3}), -1);
-      assert.equal(t.compare(null, null), 0);
+      expect(t.compare(null, {int: 3})).toBe(-1);
+      expect(t.compare(null, null)).toBe(0);
       t = new builtins.WrappedUnionType(['int', 'float']);
-      assert.equal(t.compare({int: 2}, {float: 0.5}), -1);
-      assert.equal(t.compare({int: 20}, {int: 5}), 1);
+      expect(t.compare({int: 2}, {float: 0.5})).toBe(-1);
+      expect(t.compare({int: 20}, {int: 5})).toBe(1);
     });
 
     test('isValid hook', () => {
-      let t = new builtins.WrappedUnionType(['null', 'int']);
-      let paths = [];
-      assert(t.isValid(null, {errorHook: hook}));
-      assert(t.isValid({int: 1}, {errorHook: hook}));
-      assert(!paths.length);
-      assert(!t.isValid({int: 'hi'}, {errorHook: hook}));
-      assert.deepEqual(paths, [['int']]);
+      const t = new builtins.WrappedUnionType(['null', 'int']);
+      const paths: unknown[] = [];
+      expect(t.isValid(null, {errorHook: hook})).toBeTruthy();
+      expect(t.isValid({int: 1}, {errorHook: hook})).toBeTruthy();
+      expect(!paths.length).toBeTruthy();
+      expect(!t.isValid({int: 'hi'}, {errorHook: hook})).toBeTruthy();
+      expect(paths).toEqual([['int']]);
 
       function hook(path) {
         paths.push(path);
@@ -936,7 +931,7 @@ suite('types', () => {
     // via https://github.com/mtth/avsc/pull/469
     test('synthetic constructor', () => {
       const name = 'Foo';
-      const type = types.RealType.forSchema([
+      const type = Type.forSchema([
         'null',
         {
           type: 'record',
@@ -947,13 +942,13 @@ suite('types', () => {
 
       const data = {id: 'abc'};
       const roundtripped = type.binaryDecode(type.binaryEncode(data));
-      assert.equal(roundtripped.constructor.name, name);
-      assert.deepEqual(roundtripped, data);
+      expect(roundtripped.constructor.name).toBe(name);
+      expect(roundtripped).toEqual(data);
     });
   });
 
   suite('EnumType', () => {
-    let data = [
+    const data = [
       {
         name: 'single symbol',
         schema: {name: 'Foo', symbols: ['HI']},
@@ -968,7 +963,7 @@ suite('types', () => {
       },
     ];
 
-    let schemas = [
+    const schemas = [
       {name: 'Foo', symbols: []},
       {name: 'Foo'},
       {name: 'G', symbols: ['0']},
@@ -977,73 +972,73 @@ suite('types', () => {
     testType(builtins.EnumType, data, schemas);
 
     test('get full name', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'enum',
         symbols: ['A', 'B'],
         name: 'Letter',
         namespace: 'latin',
       });
-      assert.equal(t.name, 'latin.Letter');
-      assert.equal(t.branchName, 'latin.Letter');
+      expect(t.name).toBe('latin.Letter');
+      expect(t.branchName).toBe('latin.Letter');
     });
 
     test('get aliases', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'enum',
         symbols: ['A', 'B'],
         name: 'Letter',
         namespace: 'latin',
         aliases: ['Character', 'alphabet.Letter'],
       });
-      let aliases = t.aliases;
-      assert.deepEqual(aliases, ['latin.Character', 'alphabet.Letter']);
+      const aliases = t.aliases;
+      expect(aliases).toEqual(['latin.Character', 'alphabet.Letter']);
       aliases.push('Char');
-      assert.equal(t.aliases.length, 3);
+      expect(t.aliases.length).toBe(3);
     });
 
     test('get symbols', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'enum',
         symbols: ['A', 'B'],
         name: 'Letter',
       });
-      let symbols = t.symbols;
-      assert.deepEqual(symbols, ['A', 'B']);
+      const symbols = t.symbols;
+      expect(symbols).toEqual(['A', 'B']);
     });
 
     test('duplicate symbol', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({type: 'enum', symbols: ['A', 'B', 'A'], name: 'B'});
-      });
+      }).toThrow();
     });
 
     test('missing name', () => {
-      let schema = {type: 'enum', symbols: ['A', 'B']};
-      let t = Type.forSchema(schema);
-      assert.strictEqual(t.name, undefined);
-      assert.strictEqual(t.branchName, 'enum');
-      assert.throws(() => {
+      const schema = {type: 'enum', symbols: ['A', 'B']};
+      const t = Type.forSchema(schema);
+      expect(t.name).toBe(undefined);
+      expect(t.branchName).toBe('enum');
+      expect(() => {
         Type.forSchema(schema, {noAnonymousTypes: true});
-      });
+      }).toThrow();
     });
 
     test('write invalid', () => {
-      let type = Type.forSchema({type: 'enum', symbols: ['A'], name: 'a'});
-      assert.throws(() => {
+      const type = Type.forSchema({type: 'enum', symbols: ['A'], name: 'a'});
+      expect(() => {
         type.binaryEncode('B');
-      });
+      }).toThrow();
     });
 
     test('read invalid index', () => {
-      let type = new builtins.EnumType({
+      const type = new builtins.EnumType({
         type: 'enum',
         symbols: ['A'],
         name: 'a',
       });
-      let buf = Buffer.from([2]);
-      assert.throws(() => {
+      const buf = Buffer.from([2]);
+      expect(() => {
         type.binaryDecode(buf);
-      });
+      }).toThrow();
     });
 
     test('resolve', () => {
@@ -1052,26 +1047,26 @@ suite('types', () => {
       t2 = newEnum('Foo', ['bar', 'baz']);
       resolver = t1.createResolver(t2);
       buf = t2.binaryEncode('bar');
-      assert.equal(t1.binaryDecode(buf, resolver), 'bar');
+      expect(t1.binaryDecode(buf, resolver)).toBe('bar');
       t2 = newEnum('Foo', ['baz', 'bar']);
       buf = t2.binaryEncode('bar');
       resolver = t1.createResolver(t2);
-      assert.notEqual(t1.binaryDecode(buf), 'bar');
-      assert.equal(t1.binaryDecode(buf, resolver), 'bar');
+      expect(t1.binaryDecode(buf)).not.toBe('bar');
+      expect(t1.binaryDecode(buf, resolver)).toBe('bar');
       t1 = newEnum('Foo2', ['foo', 'baz', 'bar'], ['Foo']);
       resolver = t1.createResolver(t2);
-      assert.equal(t1.binaryDecode(buf, resolver), 'bar');
-      assert.throws(() => {
+      expect(t1.binaryDecode(buf, resolver)).toBe('bar');
+      expect(() => {
         t1.createResolver(newEnum('Foo2', ['bar', 'baz', 'bax']));
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t1.createResolver(newEnum('Foo3', ['foo', 'bar']));
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t1.createResolver(Type.forSchema('int'));
-      });
-      function newEnum(name, symbols, aliases, namespace) {
-        let obj = {type: 'enum', name, symbols};
+      }).toThrow();
+      function newEnum(name, symbols, aliases?, namespace?) {
+        const obj: Record<string, unknown> = {type: 'enum', name, symbols};
         if (aliases !== undefined) {
           obj.aliases = aliases;
         }
@@ -1083,76 +1078,80 @@ suite('types', () => {
     });
 
     test('resolve with default', () => {
-      let wt = new builtins.EnumType({name: 'W', symbols: ['A', 'B']});
-      let rt = new builtins.EnumType({
+      const wt = new builtins.EnumType({name: 'W', symbols: ['A', 'B']});
+      const rt = new builtins.EnumType({
         name: 'W',
         symbols: ['D', 'A', 'C'],
         default: 'D',
       });
-      let resolver = rt.createResolver(wt);
-      assert.equal(rt.binaryDecode(wt.binaryEncode('A'), resolver), 'A');
-      assert.equal(rt.binaryDecode(wt.binaryEncode('B'), resolver), 'D');
+      const resolver = rt.createResolver(wt);
+      expect(rt.binaryDecode(wt.binaryEncode('A'), resolver)).toBe('A');
+      expect(rt.binaryDecode(wt.binaryEncode('B'), resolver)).toBe('D');
     });
 
     test('invalid default', () => {
-      assert.throws(() => {
+      expect(() => {
         new builtins.EnumType({
           name: 'W',
           symbols: ['A', 'B'],
           default: 'D',
         });
-      });
+      }).toThrow();
     });
 
     test('clone', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'enum',
         name: 'Foo',
         symbols: ['bar', 'baz'],
       });
-      assert.equal(t.clone('bar'), 'bar');
-      assert.equal(t.clone('bar', {}), 'bar');
-      assert.throws(() => {
+      expect(t.clone('bar')).toBe('bar');
+      expect(t.clone('bar', {})).toBe('bar');
+      expect(() => {
         t.clone('BAR');
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(null);
-      });
+      }).toThrow();
     });
 
     test('compare buffers', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'enum',
         name: 'Foo',
         symbols: ['bar', 'baz'],
       });
-      let b1 = t.binaryEncode('bar');
-      let b2 = t.binaryEncode('baz');
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      assert.equal(t.binaryCompare(b2, b1), 1);
+      const b1 = t.binaryEncode('bar');
+      const b2 = t.binaryEncode('baz');
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      expect(t.binaryCompare(b2, b1)).toBe(1);
     });
 
     test('compare', () => {
-      let t = Type.forSchema({type: 'enum', name: 'Foo', symbols: ['b', 'a']});
-      assert.equal(t.compare('b', 'a'), -1);
-      assert.equal(t.compare('a', 'a'), 0);
+      const t = Type.forSchema({
+        type: 'enum',
+        name: 'Foo',
+        symbols: ['b', 'a'],
+      });
+      expect(t.compare('b', 'a')).toBe(-1);
+      expect(t.compare('a', 'a')).toBe(0);
     });
   });
 
   suite('FixedType', () => {
-    let data = [
+    const data = [
       {
         name: 'size 1',
         schema: {name: 'Foo', size: 2},
         valid: [Buffer.from([1, 2]), Buffer.from([2, 3])],
         invalid: ['HEY', null, undefined, 0, Buffer.alloc(1), Buffer.alloc(3)],
-        check: function (a, b) {
-          assert(Buffer.compare(a, b) === 0);
+        check(a, b) {
+          expect(Buffer.compare(a, b) === 0).toBeTruthy();
         },
       },
     ];
 
-    let invalidSchemas = [
+    const invalidSchemas = [
       {name: 'Foo', size: NaN},
       {name: 'Foo', size: -2},
       {name: 'Foo'},
@@ -1162,104 +1161,104 @@ suite('types', () => {
     testType(builtins.FixedType, data, invalidSchemas);
 
     test('get full name', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'fixed',
         size: 2,
         name: 'Id',
         namespace: 'id',
       });
-      assert.equal(t.name, 'id.Id');
-      assert.equal(t.branchName, 'id.Id');
+      expect(t.name).toBe('id.Id');
+      expect(t.branchName).toBe('id.Id');
     });
 
     test('get aliases', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'fixed',
         size: 3,
         name: 'Id',
       });
-      let aliases = t.aliases;
-      assert.deepEqual(aliases, []);
+      const aliases = t.aliases;
+      expect(aliases).toEqual([]);
       aliases.push('ID');
-      assert.equal(t.aliases.length, 1);
+      expect(t.aliases.length).toBe(1);
     });
 
     test('get size', () => {
-      let t = Type.forSchema({type: 'fixed', size: 5, name: 'Id'});
-      assert.equal(t.size, 5);
+      const t = Type.forSchema({type: 'fixed', size: 5, name: 'Id'});
+      expect(t.size).toBe(5);
     });
 
     test('get zero size', () => {
-      let t = Type.forSchema({type: 'fixed', size: 0, name: 'Id'});
-      assert.equal(t.size, 0);
+      const t = Type.forSchema({type: 'fixed', size: 0, name: 'Id'});
+      expect(t.size).toBe(0);
     });
 
     test('resolve', () => {
-      let t1 = new builtins.FixedType({name: 'Id', size: 4});
+      const t1 = new builtins.FixedType({name: 'Id', size: 4});
       let t2 = new builtins.FixedType({name: 'Id', size: 4});
-      assert.doesNotThrow(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).not.toThrow();
       t2 = new builtins.FixedType({name: 'Id2', size: 4});
-      assert.throws(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
       t2 = new builtins.FixedType({name: 'Id2', size: 4, aliases: ['Id']});
-      assert.doesNotThrow(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).not.toThrow();
       t2 = new builtins.FixedType({name: 'Id2', size: 5, aliases: ['Id']});
-      assert.throws(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
     });
 
     test('clone', () => {
-      let t = new builtins.FixedType({name: 'Id', size: 2});
-      let s = '\x01\x02';
-      let buf = Buffer.from(s);
+      const t = new builtins.FixedType({name: 'Id', size: 2});
+      const s = '\x01\x02';
+      const buf = Buffer.from(s);
       let clone;
       clone = t.clone(buf);
-      assert.deepEqual(clone, buf);
+      expect(clone).toEqual(buf);
       clone = t.clone(buf, {});
-      assert.deepEqual(clone, buf);
+      expect(clone).toEqual(buf);
       clone[0] = 0;
-      assert.equal(buf[0], 1);
-      assert.throws(() => {
+      expect(buf[0]).toBe(1);
+      expect(() => {
         t.clone(s);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(s, {});
-      });
+      }).toThrow();
       clone = t.clone(buf.toJSON(), {coerceBuffers: true});
-      assert.deepEqual(clone, buf);
-      assert.throws(() => {
+      expect(clone).toEqual(buf);
+      expect(() => {
         t.clone(1, {coerceBuffers: true});
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(Buffer.from([2]));
-      });
+      }).toThrow();
     });
 
     test('jsonDecode', () => {
-      let t = new builtins.FixedType({name: 'Id', size: 2});
-      let s = '\x01\x02';
-      let buf = Buffer.from(s);
-      let clone = t.jsonDecode(JSON.parse(JSON.stringify(s)));
-      assert.deepEqual(clone, buf);
+      const t = new builtins.FixedType({name: 'Id', size: 2});
+      const s = '\x01\x02';
+      const buf = Buffer.from(s);
+      const clone = t.jsonDecode(JSON.parse(JSON.stringify(s)));
+      expect(clone).toEqual(buf);
     });
 
     test('compare buffers', () => {
-      let t = Type.forSchema({type: 'fixed', name: 'Id', size: 2});
-      let b1 = Buffer.from([1, 2]);
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = Buffer.from([2, 2]);
-      assert.equal(t.binaryCompare(b1, b2), -1);
+      const t = Type.forSchema({type: 'fixed', name: 'Id', size: 2});
+      const b1 = Buffer.from([1, 2]);
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = Buffer.from([2, 2]);
+      expect(t.binaryCompare(b1, b2)).toBe(-1);
     });
   });
 
   suite('MapType', () => {
-    let data = [
+    const data = [
       {
         name: 'int',
         schema: {values: 'int'},
@@ -1283,35 +1282,35 @@ suite('types', () => {
       },
     ];
 
-    let schemas = [{}, {values: ''}, {values: {type: 'array'}}];
+    const schemas = [{}, {values: ''}, {values: {type: 'array'}}];
 
     testType(builtins.MapType, data, schemas);
 
     test('get values type', () => {
-      let t = new builtins.MapType({type: 'map', values: 'int'});
-      assert(t.valuesType.equals(Type.forSchema('int')));
+      const t = new builtins.MapType({type: 'map', values: 'int'});
+      expect(t.valuesType.equals(Type.forSchema('int'))).toBeTruthy();
     });
 
     test('write int', () => {
-      let t = new builtins.MapType({type: 'map', values: 'int'});
-      let buf = t.binaryEncode({'\x01': 3, '\x02': 4});
-      assert.deepEqual(buf, Buffer.from([4, 2, 1, 6, 2, 2, 8, 0]));
+      const t = new builtins.MapType({type: 'map', values: 'int'});
+      const buf = t.binaryEncode({'\x01': 3, '\x02': 4});
+      expect(buf).toEqual(Buffer.from([4, 2, 1, 6, 2, 2, 8, 0]));
     });
 
     test('read long', () => {
-      let t = new builtins.MapType({type: 'map', values: 'long'});
-      let buf = Buffer.from([4, 2, 1, 6, 2, 2, 8, 0]);
-      assert.deepEqual(t.binaryDecode(buf), {'\x01': 3, '\x02': 4});
+      const t = new builtins.MapType({type: 'map', values: 'long'});
+      const buf = Buffer.from([4, 2, 1, 6, 2, 2, 8, 0]);
+      expect(t.binaryDecode(buf)).toEqual({'\x01': 3, '\x02': 4});
     });
 
     test('read with sizes', () => {
-      let t = new builtins.MapType({type: 'map', values: 'int'});
-      let buf = Buffer.from([1, 6, 2, 97, 2, 0]);
-      assert.deepEqual(t.binaryDecode(buf), {a: 1});
+      const t = new builtins.MapType({type: 'map', values: 'int'});
+      const buf = Buffer.from([1, 6, 2, 97, 2, 0]);
+      expect(t.binaryDecode(buf)).toEqual({a: 1});
     });
 
     test('skip', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         name: 'Foo',
         type: 'record',
         fields: [
@@ -1319,53 +1318,53 @@ suite('types', () => {
           {name: 'val', type: 'int'},
         ],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         name: 'Foo',
         type: 'record',
         fields: [{name: 'val', type: 'int'}],
       });
-      let b1 = Buffer.from([2, 2, 97, 2, 0, 6]); // Without sizes.
-      let b2 = Buffer.from([1, 6, 2, 97, 2, 0, 6]); // With sizes.
-      let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.binaryDecode(b1, resolver), {val: 3});
-      assert.deepEqual(v2.binaryDecode(b2, resolver), {val: 3});
+      const b1 = Buffer.from([2, 2, 97, 2, 0, 6]); // Without sizes.
+      const b2 = Buffer.from([1, 6, 2, 97, 2, 0, 6]); // With sizes.
+      const resolver = v2.createResolver(v1);
+      expect(v2.binaryDecode(b1, resolver)).toEqual({val: 3});
+      expect(v2.binaryDecode(b2, resolver)).toEqual({val: 3});
     });
 
     test('resolve int > long', () => {
-      let t1 = new builtins.MapType({type: 'map', values: 'int'});
-      let t2 = new builtins.MapType({type: 'map', values: 'long'});
-      let resolver = t2.createResolver(t1);
-      let obj = {one: 1, two: 2};
-      let buf = t1.binaryEncode(obj);
-      assert.deepEqual(t2.binaryDecode(buf, resolver), obj);
+      const t1 = new builtins.MapType({type: 'map', values: 'int'});
+      const t2 = new builtins.MapType({type: 'map', values: 'long'});
+      const resolver = t2.createResolver(t1);
+      const obj = {one: 1, two: 2};
+      const buf = t1.binaryEncode(obj);
+      expect(t2.binaryDecode(buf, resolver)).toEqual(obj);
     });
 
     test('resolve double > double', () => {
-      let t = new builtins.MapType({type: 'map', values: 'double'});
-      let resolver = t.createResolver(t);
-      let obj = {one: 1, two: 2};
-      let buf = t.binaryEncode(obj);
-      assert.deepEqual(t.binaryDecode(buf, resolver), obj);
+      const t = new builtins.MapType({type: 'map', values: 'double'});
+      const resolver = t.createResolver(t);
+      const obj = {one: 1, two: 2};
+      const buf = t.binaryEncode(obj);
+      expect(t.binaryDecode(buf, resolver)).toEqual(obj);
     });
 
     test('resolve invalid', () => {
-      let t1 = new builtins.MapType({type: 'map', values: 'int'});
+      const t1 = new builtins.MapType({type: 'map', values: 'int'});
       let t2 = new builtins.MapType({type: 'map', values: 'string'});
-      assert.throws(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
       t2 = new builtins.ArrayType({type: 'array', items: 'string'});
-      assert.throws(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
     });
 
     test('resolve fixed', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'map',
         values: {name: 'Id', type: 'fixed', size: 2},
       });
-      let t2 = Type.forSchema({
+      const t2 = Type.forSchema({
         type: 'map',
         values: {
           name: 'Id2',
@@ -1374,69 +1373,69 @@ suite('types', () => {
           size: 2,
         },
       });
-      let resolver = t2.createResolver(t1);
-      let obj = {one: Buffer.from([1, 2])};
-      let buf = t1.binaryEncode(obj);
-      assert.deepEqual(t2.binaryDecode(buf, resolver), obj);
+      const resolver = t2.createResolver(t1);
+      const obj = {one: Buffer.from([1, 2])};
+      const buf = t1.binaryEncode(obj);
+      expect(t2.binaryDecode(buf, resolver)).toEqual(obj);
     });
 
     test('clone', () => {
-      let t = new builtins.MapType({type: 'map', values: 'int'});
-      let o = {one: 1, two: 2};
+      const t = new builtins.MapType({type: 'map', values: 'int'});
+      const o = {one: 1, two: 2};
       let c;
       c = t.clone(o);
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c = t.clone(o, {});
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c.one = 3;
-      assert.equal(o.one, 1);
-      assert.throws(() => {
+      expect(o.one).toBe(1);
+      expect(() => {
         t.clone(undefined);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(undefined, {});
-      });
+      }).toThrow();
     });
 
     test('clone coerce buffers', () => {
-      let t = new builtins.MapType({type: 'map', values: 'bytes'});
-      let o = {one: {type: 'Buffer', data: [1]}};
-      assert.throws(() => {
+      const t = new builtins.MapType({type: 'map', values: 'bytes'});
+      const o = {one: {type: 'Buffer', data: [1]}};
+      expect(() => {
         t.clone(o, {});
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(o);
-      });
-      let c = t.clone(o, {coerceBuffers: true});
-      assert.deepEqual(c, {one: Buffer.from([1])});
+      }).toThrow();
+      const c = t.clone(o, {coerceBuffers: true});
+      expect(c).toEqual({one: Buffer.from([1])});
     });
 
     test('compare buffers', () => {
-      let t = new builtins.MapType({type: 'map', values: 'bytes'});
-      let b1 = t.binaryEncode({});
-      assert.throws(() => {
+      const t = new builtins.MapType({type: 'map', values: 'bytes'});
+      const b1 = t.binaryEncode({});
+      expect(() => {
         t.binaryCompare(b1, b1);
-      });
+      }).toThrow();
     });
 
     test('isValid hook', () => {
-      let t = new builtins.MapType({type: 'map', values: 'int'});
-      let o = {one: 1, two: 'deux', three: null, four: 4};
-      let errs = {};
-      assert(!t.isValid(o, {errorHook: hook}));
-      assert.deepEqual(errs, {two: 'deux', three: null});
+      const t = new builtins.MapType({type: 'map', values: 'int'});
+      const o = {one: 1, two: 'deux', three: null, four: 4};
+      const errs = {};
+      expect(!t.isValid(o, {errorHook: hook})).toBeTruthy();
+      expect(errs).toEqual({two: 'deux', three: null});
 
       function hook(path, obj, type) {
-        assert.strictEqual(type, t.valuesType);
-        assert.equal(path.length, 1);
+        expect(type).toBe(t.valuesType);
+        expect(path.length).toBe(1);
         errs[path[0]] = obj;
       }
     });
 
     test('getName', () => {
-      let t = new builtins.MapType({type: 'map', values: 'int'});
-      assert.strictEqual(t.name, undefined);
-      assert.strictEqual(t.branchName, 'map');
+      const t = new builtins.MapType({type: 'map', values: 'int'});
+      expect(t.name).toBe(undefined);
+      expect(t.branchName).toBe('map');
     });
   });
 
@@ -1453,19 +1452,19 @@ suite('types', () => {
       const buf = t.binaryEncode([null]);
       const tap = new Tap(buf);
       Type.__setMaxCollectionItems(0);
-      assert.deepEqual(t._read(tap), [null]);
+      expect(t._read(tap)).toEqual([null]);
       tap.resetCollectionLimit();
-      assert.strictEqual(tap.remainingItems, 0);
-      assert.throws(() => {
+      expect(tap.remainingItems).toBe(0);
+      expect(() => {
         t.binaryDecode(buf);
-      }, limit);
+      }).toThrow(limit);
     });
 
     test('invalid limits', () => {
       [-1, 1.5, NaN, Infinity, 9007199254740992, '1'].forEach((n) => {
-        assert.throws(() => {
-          Type.__setMaxCollectionItems(n);
-        });
+        expect(() => {
+          Type.__setMaxCollectionItems(n as number);
+        }).toThrow();
       });
     });
 
@@ -1474,19 +1473,19 @@ suite('types', () => {
       const t = Type.forSchema({type: 'array', items: 'null'});
       // Two items with a block size of zero, then one more item.
       const buf = Buffer.from([3, 0, 2, 0]);
-      assert.deepEqual(t.binaryDecode(buf), [null, null, null]);
+      expect(t.binaryDecode(buf)).toEqual([null, null, null]);
       Type.__setMaxCollectionItems(2);
-      assert.throws(() => {
+      expect(() => {
         t.binaryDecode(buf);
-      }, limit);
+      }).toThrow(limit);
       const records = Type.forSchema({
         type: 'array',
         items: {type: 'record', name: 'Empty', fields: []},
       });
-      assert.equal(records.binaryDecode(Buffer.from([4, 0])).length, 2);
-      assert.throws(() => {
+      expect(records.binaryDecode(Buffer.from([4, 0])).length).toBe(2);
+      expect(() => {
         records.binaryDecode(buf);
-      }, limit);
+      }).toThrow(limit);
     });
 
     test('nested collections with a resolver', () => {
@@ -1502,21 +1501,21 @@ suite('types', () => {
       const val = {a: [1], b: [2]};
       const buf = t.binaryEncode(val);
       Type.__setMaxCollectionItems(4);
-      assert.deepEqual(reader.binaryDecode(buf, resolver), val);
+      expect(reader.binaryDecode(buf, resolver)).toEqual(val);
       Type.__setMaxCollectionItems(3);
-      assert.throws(() => {
+      expect(() => {
         reader.binaryDecode(buf, resolver);
-      }, limit);
+      }).toThrow(limit);
     });
 
     test('map block limit', () => {
       const t = Type.forSchema({type: 'map', values: 'null'});
       Type.__setMaxCollectionItems(0);
-      assert.deepEqual(t.binaryDecode(t.binaryEncode({})), {});
+      expect(t.binaryDecode(t.binaryEncode({}))).toEqual({});
       const buf = t.binaryEncode({a: null});
-      assert.throws(() => {
+      expect(() => {
         t.binaryDecode(buf);
-      }, limit);
+      }).toThrow(limit);
     });
 
     test('array comparisons count each side across blocks', () => {
@@ -1524,13 +1523,13 @@ suite('types', () => {
       const split = Buffer.from([1, 0, 2, 0]);
       const single = t.binaryEncode([null, null]);
       Type.__setMaxCollectionItems(2);
-      assert.equal(t.binaryCompare(split, single), 0);
-      assert.equal(t.binaryCompare(single, split), 0);
+      expect(t.binaryCompare(split, single)).toBe(0);
+      expect(t.binaryCompare(single, split)).toBe(0);
       Type.__setMaxCollectionItems(1);
       const one = t.binaryEncode([null]);
       [single, split].forEach((buf) => {
-        assert.throws(() => t.binaryCompare(buf, one), limit);
-        assert.throws(() => t.binaryCompare(one, buf), limit);
+        expect(() => t.binaryCompare(buf, one)).toThrow(limit);
+        expect(() => t.binaryCompare(one, buf)).toThrow(limit);
       });
     });
 
@@ -1540,12 +1539,10 @@ suite('types', () => {
         const full = Buffer.from([...prefix, 0]);
         for (const suffix of [[], [128], [1], [1, 128]]) {
           const partial = Buffer.from([...prefix, ...suffix]);
-          assert.throws(
-            () => t.binaryCompare(partial, full),
+          expect(() => t.binaryCompare(partial, full)).toThrow(
             /truncated buffer/
           );
-          assert.throws(
-            () => t.binaryCompare(full, partial),
+          expect(() => t.binaryCompare(full, partial)).toThrow(
             /truncated buffer/
           );
         }
@@ -1557,16 +1554,13 @@ suite('types', () => {
       const valid = Buffer.from([4, 0, 0, 0]); // Two empty items.
       for (const items of ['bytes', 'string']) {
         const t = Type.forSchema({type: 'array', items});
-        assert.throws(
-          () => t.binaryCompare(invalid, valid),
+        expect(() => t.binaryCompare(invalid, valid)).toThrow(
           /truncated buffer/
         );
-        assert.throws(
-          () => t.binaryCompare(valid, invalid),
+        expect(() => t.binaryCompare(valid, invalid)).toThrow(
           /truncated buffer/
         );
-        assert.throws(
-          () => t.binaryCompare(invalid, invalid),
+        expect(() => t.binaryCompare(invalid, invalid)).toThrow(
           /truncated buffer/
         );
       }
@@ -1581,18 +1575,18 @@ suite('types', () => {
         [full, partial],
         [partial, partial],
       ]) {
-        assert.throws(() => t.binaryCompare(...pair), /truncated buffer/);
+        expect(() => t.binaryCompare(...pair)).toThrow(/truncated buffer/);
       }
     });
 
     test('partial count and block size', () => {
       Type.__setMaxCollectionItems(1);
       const t = Type.forSchema({type: 'array', items: 'int'});
-      assert.equal(t.binaryDecodeAt(Buffer.from([132])).offset, -1);
-      assert.equal(t.binaryDecodeAt(Buffer.from([3])).offset, -1);
-      assert.throws(() => {
+      expect(t.binaryDecodeAt(Buffer.from([132])).offset).toBe(-1);
+      expect(t.binaryDecodeAt(Buffer.from([3])).offset).toBe(-1);
+      expect(() => {
         t.binaryDecodeAt(Buffer.from([4]));
-      }, limit);
+      }).toThrow(limit);
     });
 
     test('sized blocks skip items without visiting them', () => {
@@ -1603,8 +1597,8 @@ suite('types', () => {
         },
       };
       builtins.ArrayType.prototype._skip.call({itemsType: items}, tap);
-      assert.equal(tap.pos, tap.length);
-      assert.equal(tap.remainingItems, defaultLimit - 2);
+      expect(tap.pos).toBe(tap.length);
+      expect(tap.remainingItems).toBe(defaultLimit - 2);
     });
 
     test('zero-byte items across skipped blocks', () => {
@@ -1613,12 +1607,12 @@ suite('types', () => {
       Type.__setMaxCollectionItems(3);
       const tap = new Tap(buf);
       t._skip(tap);
-      assert.equal(tap.pos, buf.length);
-      assert.equal(tap.remainingItems, 0);
+      expect(tap.pos).toBe(buf.length);
+      expect(tap.remainingItems).toBe(0);
       Type.__setMaxCollectionItems(2);
-      assert.throws(() => {
+      expect(() => {
         t._skip(new Tap(buf));
-      }, limit);
+      }).toThrow(limit);
     });
 
     test('nested skips count only blocks visited', () => {
@@ -1629,12 +1623,12 @@ suite('types', () => {
       Type.__setMaxCollectionItems(1);
       const tap = new Tap(Buffer.from([1, 4, 4, 0, 0]));
       t._skip(tap);
-      assert.equal(tap.remainingItems, 0);
-      assert.equal(tap.pos, tap.length);
+      expect(tap.remainingItems).toBe(0);
+      expect(tap.pos).toBe(tap.length);
       const buf = t.binaryEncode([[null]]);
-      assert.throws(() => {
+      expect(() => {
         t._skip(new Tap(buf));
-      }, limit);
+      }).toThrow(limit);
     });
 
     test('truncated skips stop at the first incomplete item', () => {
@@ -1647,7 +1641,7 @@ suite('types', () => {
       function check(type, bytes) {
         const tap = new Tap(Buffer.from(bytes));
         type._skip(tap);
-        assert.equal(tap.pos, bytes.length + 1);
+        expect(tap.pos).toBe(bytes.length + 1);
       }
     });
 
@@ -1675,17 +1669,16 @@ suite('types', () => {
             : [1, 6, 2, 97, 6, 2, 2, 98, 8, 0];
         const buf = Buffer.from(bytes.concat([2, 10, 0]));
         Type.__setMaxCollectionItems(3);
-        assert.deepEqual(reader.binaryDecode(buf, resolver).keep, [5]);
+        expect(reader.binaryDecode(buf, resolver).keep).toEqual([5]);
         for (let i = 0; i < buf.length; i++) {
-          assert.equal(
-            reader.binaryDecodeAt(buf.slice(0, i), 0, resolver).offset,
-            -1
-          );
+          expect(
+            reader.binaryDecodeAt(buf.slice(0, i), 0, resolver).offset
+          ).toBe(-1);
         }
         Type.__setMaxCollectionItems(2);
-        assert.throws(() => {
+        expect(() => {
           reader.binaryDecode(buf, resolver);
-        }, limit);
+        }).toThrow(limit);
       });
 
       test('invalid ' + schema.type + ' sizes on reads and skips', () => {
@@ -1693,18 +1686,18 @@ suite('types', () => {
         const invalid = /invalid collection block size/;
         [[132], [1, 129]].forEach((bytes) => {
           const partial = Buffer.from(bytes);
-          assert.equal(type.binaryDecodeAt(partial).offset, -1);
-          assert.equal(reader.binaryDecodeAt(partial, 0, resolver).offset, -1);
+          expect(type.binaryDecodeAt(partial).offset).toBe(-1);
+          expect(reader.binaryDecodeAt(partial, 0, resolver).offset).toBe(-1);
         });
         [-1, Math.pow(2, 53)].forEach((len) => {
           const tap = new Tap(new Uint8Array(16));
           tap.writeLong(-1);
           tap.writeLong(len);
           const buf = tap.arr.slice(0, tap.pos);
-          assert.throws(() => type.binaryDecode(buf), invalid);
-          assert.throws(() => reader.binaryDecode(buf, resolver), invalid);
+          expect(() => type.binaryDecode(buf)).toThrow(invalid);
+          expect(() => reader.binaryDecode(buf, resolver)).toThrow(invalid);
           if (schema.type === 'array') {
-            assert.throws(() => type.binaryCompare(buf, buf), invalid);
+            expect(() => type.binaryCompare(buf, buf)).toThrow(invalid);
           }
         });
       });
@@ -1713,31 +1706,31 @@ suite('types', () => {
     test('truncated arrays stop on the first incomplete item', () => {
       const t = Type.forSchema({type: 'array', items: 'int'});
       const buf = Buffer.from([64, 2]);
-      assert.throws(() => {
+      expect(() => {
         t.binaryDecode(buf);
-      }, /truncated buffer/);
-      assert.equal(t.binaryDecodeAt(buf).offset, -1);
+      }).toThrow(/truncated buffer/);
+      expect(t.binaryDecodeAt(buf).offset).toBe(-1);
       const tap = new Tap(buf);
-      assert.equal(t._read(tap).length, 2);
-      assert.equal(tap.pos, buf.length + 1);
+      expect(t._read(tap).length).toBe(2);
+      expect(tap.pos).toBe(buf.length + 1);
     });
 
     test('truncated map keys and values', () => {
       const t = Type.forSchema({type: 'map', values: 'int'});
       const bufs = [Buffer.from([64]), Buffer.from([64, 0])];
       bufs.forEach((buf) => {
-        assert.throws(() => {
+        expect(() => {
           t.binaryDecode(buf);
-        }, /truncated buffer/);
+        }).toThrow(/truncated buffer/);
         const tap = new Tap(buf);
         t._read(tap);
-        assert.equal(tap.pos, buf.length + 1);
+        expect(tap.pos).toBe(buf.length + 1);
       });
     });
   });
 
   suite('ArrayType', () => {
-    let data = [
+    const data = [
       {
         name: 'int',
         schema: {items: 'int'},
@@ -1747,23 +1740,23 @@ suite('types', () => {
       },
     ];
 
-    let schemas = [{}, {items: ''}];
+    const schemas = [{}, {items: ''}];
 
     testType(builtins.ArrayType, data, schemas);
 
     test('get items type', () => {
-      let t = new builtins.ArrayType({type: 'array', items: 'int'});
-      assert(t.itemsType.equals(Type.forSchema('int')));
+      const t = new builtins.ArrayType({type: 'array', items: 'int'});
+      expect(t.itemsType.equals(Type.forSchema('int'))).toBeTruthy();
     });
 
     test('read with sizes', () => {
-      let t = new builtins.ArrayType({type: 'array', items: 'int'});
-      let buf = Buffer.from([1, 2, 2, 0]);
-      assert.deepEqual(t.binaryDecode(buf), [1]);
+      const t = new builtins.ArrayType({type: 'array', items: 'int'});
+      const buf = Buffer.from([1, 2, 2, 0]);
+      expect(t.binaryDecode(buf)).toEqual([1]);
     });
 
     test('skip', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         name: 'Foo',
         type: 'record',
         fields: [
@@ -1771,163 +1764,161 @@ suite('types', () => {
           {name: 'val', type: 'int'},
         ],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         name: 'Foo',
         type: 'record',
         fields: [{name: 'val', type: 'int'}],
       });
-      let b1 = Buffer.from([2, 2, 0, 6]); // Without sizes.
-      let b2 = Buffer.from([1, 2, 2, 0, 6]); // With sizes.
-      let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.binaryDecode(b1, resolver), {val: 3});
-      assert.deepEqual(v2.binaryDecode(b2, resolver), {val: 3});
+      const b1 = Buffer.from([2, 2, 0, 6]); // Without sizes.
+      const b2 = Buffer.from([1, 2, 2, 0, 6]); // With sizes.
+      const resolver = v2.createResolver(v1);
+      expect(v2.binaryDecode(b1, resolver)).toEqual({val: 3});
+      expect(v2.binaryDecode(b2, resolver)).toEqual({val: 3});
     });
 
     test('resolve string items to bytes items', () => {
-      let t1 = new builtins.ArrayType({type: 'array', items: 'string'});
-      let t2 = new builtins.ArrayType({type: 'array', items: 'bytes'});
-      let resolver = t2.createResolver(t1);
-      let obj = ['\x01\x02'];
-      let buf = t1.binaryEncode(obj);
-      assert.deepEqual(t2.binaryDecode(buf, resolver), [Buffer.from([1, 2])]);
+      const t1 = new builtins.ArrayType({type: 'array', items: 'string'});
+      const t2 = new builtins.ArrayType({type: 'array', items: 'bytes'});
+      const resolver = t2.createResolver(t1);
+      const obj = ['\x01\x02'];
+      const buf = t1.binaryEncode(obj);
+      expect(t2.binaryDecode(buf, resolver)).toEqual([Buffer.from([1, 2])]);
     });
 
     test('resolve invalid', () => {
-      let t1 = new builtins.ArrayType({type: 'array', items: 'string'});
+      const t1 = new builtins.ArrayType({type: 'array', items: 'string'});
       let t2 = new builtins.ArrayType({type: 'array', items: 'long'});
-      assert.throws(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
       t2 = new builtins.MapType({type: 'map', values: 'string'});
-      assert.throws(() => {
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
     });
 
     test('clone', () => {
-      let t = new builtins.ArrayType({type: 'array', items: 'int'});
-      let o = [1, 2];
+      const t = new builtins.ArrayType({type: 'array', items: 'int'});
+      const o = [1, 2];
       let c;
       c = t.clone(o);
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c = t.clone(o, {});
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c.one = 3;
-      assert.equal(o[0], 1);
-      assert.throws(() => {
+      expect(o[0]).toBe(1);
+      expect(() => {
         t.clone({});
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone({}, {});
-      });
+      }).toThrow();
     });
 
     test('clone coerce buffers', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'array',
         items: {type: 'fixed', name: 'Id', size: 2},
       });
-      let o = [{type: 'Buffer', data: [1, 2]}];
-      assert.throws(() => {
+      const o = [{type: 'Buffer', data: [1, 2]}];
+      expect(() => {
         t.clone(o);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.clone(o, {});
-      });
-      let c = t.clone(o, {coerceBuffers: true});
-      assert.deepEqual(c, [Buffer.from([1, 2])]);
+      }).toThrow();
+      const c = t.clone(o, {coerceBuffers: true});
+      expect(c).toEqual([Buffer.from([1, 2])]);
     });
 
     test('compare buffers', () => {
-      let t = Type.forSchema({type: 'array', items: 'int'});
-      assert.equal(t.binaryCompare(t.binaryEncode([]), t.binaryEncode([])), 0);
-      assert.equal(
-        t.binaryCompare(t.binaryEncode([1, 2]), t.binaryEncode([])),
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      expect(t.binaryCompare(t.binaryEncode([]), t.binaryEncode([]))).toBe(0);
+      expect(t.binaryCompare(t.binaryEncode([1, 2]), t.binaryEncode([]))).toBe(
         1
       );
-      assert.equal(
-        t.binaryCompare(t.binaryEncode([1]), t.binaryEncode([1, -1])),
+      expect(
+        t.binaryCompare(t.binaryEncode([1]), t.binaryEncode([1, -1]))
+      ).toBe(-1);
+      expect(t.binaryCompare(t.binaryEncode([1]), t.binaryEncode([2]))).toBe(
         -1
       );
-      assert.equal(
-        t.binaryCompare(t.binaryEncode([1]), t.binaryEncode([2])),
-        -1
-      );
-      assert.equal(
-        t.binaryCompare(t.binaryEncode([1, 2]), t.binaryEncode([1])),
+      expect(t.binaryCompare(t.binaryEncode([1, 2]), t.binaryEncode([1]))).toBe(
         1
       );
     });
 
     test('compare', () => {
-      let t = Type.forSchema({type: 'array', items: 'int'});
-      assert.equal(t.compare([], []), 0);
-      assert.equal(t.compare([], [-1]), -1);
-      assert.equal(t.compare([1], [1]), 0);
-      assert.equal(t.compare([2], [1, 2]), 1);
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      expect(t.compare([], [])).toBe(0);
+      expect(t.compare([], [-1])).toBe(-1);
+      expect(t.compare([1], [1])).toBe(0);
+      expect(t.compare([2], [1, 2])).toBe(1);
     });
 
     test('isValid hook invalid array', () => {
-      let t = Type.forSchema({type: 'array', items: 'int'});
+      const t = Type.forSchema({type: 'array', items: 'int'});
       let hookCalled = false;
-      assert(!t.isValid({}, {errorHook: hook}));
-      assert(hookCalled);
+      expect(!t.isValid({}, {errorHook: hook})).toBeTruthy();
+      expect(hookCalled).toBeTruthy();
 
-      function hook(path, obj, type) {
-        assert.strictEqual(type, t);
-        assert.deepEqual(path, []);
+      function hook(path, _obj, type) {
+        expect(type).toBe(t);
+        expect(path).toEqual([]);
         hookCalled = true;
       }
     });
 
     test('isValid hook invalid elems', () => {
-      let t = Type.forSchema({type: 'array', items: 'int'});
-      let paths = [];
-      assert(!t.isValid([0, 3, 'hi', 5, 'hey'], {errorHook: hook}));
-      assert.deepEqual(paths, [['2'], ['4']]);
+      const t = Type.forSchema({type: 'array', items: 'int'});
+      const paths: unknown[] = [];
+      expect(
+        !t.isValid([0, 3, 'hi', 5, 'hey'], {errorHook: hook})
+      ).toBeTruthy();
+      expect(paths).toEqual([['2'], ['4']]);
 
       function hook(path, obj, type) {
-        assert.strictEqual(type, t.itemsType);
-        assert.equal(typeof obj, 'string');
+        expect(type).toBe(t.itemsType);
+        expect(typeof obj).toBe('string');
         paths.push(path);
       }
     });
 
     test('isValid hook reentrant', () => {
-      let t = new builtins.ArrayType({
+      const t = new builtins.ArrayType({
         items: new builtins.ArrayType({items: 'int'}),
       });
-      let a1 = [
+      const a1 = [
         [1, 3],
         ['a', 2, 'c'],
         [3, 'b'],
       ];
-      let a2 = [[1, 3]];
-      let paths = [];
-      assert(!t.isValid(a1, {errorHook: hook}));
-      assert.deepEqual(paths, [
+      const a2 = [[1, 3]];
+      const paths: unknown[] = [];
+      expect(!t.isValid(a1, {errorHook: hook})).toBeTruthy();
+      expect(paths).toEqual([
         ['1', '0'],
         ['1', '2'],
         ['2', '1'],
       ]);
 
-      function hook(path, any, type, val) {
+      function hook(path, _any, _type, val) {
         paths.push(path);
-        assert.strictEqual(val, a1);
-        assert(t.isValid(a2, {errorHook: hook}));
+        expect(val).toBe(a1);
+        expect(t.isValid(a2, {errorHook: hook})).toBeTruthy();
       }
     });
 
     test('round-trip multi-block array', () => {
-      let tap = Tap.withCapacity(64);
+      const tap = Tap.withCapacity(64);
       tap.writeLong(2);
       tap.writeString('hi');
       tap.writeString('hey');
       tap.writeLong(1);
       tap.writeString('hello');
       tap.writeLong(0);
-      let t = new builtins.ArrayType({items: 'string'});
-      assert.deepEqual(t.binaryDecode(tap.subarray(0, tap.pos)), [
+      const t = new builtins.ArrayType({items: 'string'});
+      expect(t.binaryDecode(tap.subarray(0, tap.pos))).toEqual([
         'hi',
         'hey',
         'hello',
@@ -1936,7 +1927,7 @@ suite('types', () => {
   });
 
   suite('RecordType', () => {
-    let data = [
+    const data = [
       {
         name: 'union field null and string with default',
         schema: {
@@ -1950,7 +1941,7 @@ suite('types', () => {
       },
     ];
 
-    let schemas = [
+    const schemas = [
       {type: 'record', name: 'a', fields: ['null', 'string']},
       {type: 'record', name: 'a', fields: [{type: ['null', 'string']}]},
       {
@@ -1964,7 +1955,7 @@ suite('types', () => {
     testType(builtins.RecordType, data, schemas);
 
     test('duplicate field names', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
@@ -1973,59 +1964,59 @@ suite('types', () => {
             {name: 'age', type: 'float'},
           ],
         });
-      });
+      }).toThrow();
     });
 
     test('invalid name', () => {
-      let schema = {
+      const schema = {
         name: 'foo-bar.Bar',
         type: 'record',
         fields: [{name: 'id', type: 'int'}],
       };
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema(schema);
-      }, /invalid name/);
+      }).toThrow(/invalid name/);
     });
 
     test('reserved name', () => {
-      let schema = {
+      const schema = {
         name: 'case',
         type: 'record',
         fields: [{name: 'id', type: 'int'}],
       };
-      let Case = Type.forSchema(schema).recordConstructor;
-      let c = new Case(123);
-      assert.equal(c.id, 123);
+      const Case = Type.forSchema(schema).recordConstructor;
+      const c = new Case(123);
+      expect(c.id).toBe(123);
     });
 
     test('default constructor', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'age', type: 'int', default: 25}],
       });
-      let Person = type.recordConstructor;
-      let p = new Person();
-      assert.equal(p.age, 25);
-      assert.strictEqual(p.constructor, Person);
+      const Person = type.recordConstructor;
+      const p = new Person();
+      expect(p.age).toBe(25);
+      expect(p.constructor).toBe(Person);
     });
 
     test('wrap values', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         namespace: 'id',
         type: 'record',
         name: 'Id',
         fields: [{name: 'n', type: 'int'}],
       });
-      let Id = type.recordConstructor;
-      let id = new Id(12);
-      let wrappedId = {'id.Id': id};
-      assert.deepEqual(type.wrap(id), wrappedId);
-      assert.equal(id.wrap, undefined);
+      const Id = type.recordConstructor;
+      const id = new Id(12);
+      const wrappedId = {'id.Id': id};
+      expect(type.wrap(id)).toEqual(wrappedId);
+      expect(id.wrap).toBe(undefined);
     });
 
     test('default check & write', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2033,13 +2024,13 @@ suite('types', () => {
           {name: 'name', type: 'string', default: '\x01'},
         ],
       });
-      assert.deepEqual(type.binaryEncode({}), Buffer.from([50, 2, 1]));
+      expect(type.binaryEncode({})).toEqual(Buffer.from([50, 2, 1]));
     });
 
     test('fixed string default', () => {
-      let s = '\x01\x04';
-      let b = Buffer.from(s);
-      let type = Type.forSchema({
+      const s = '\x01\x04';
+      const b = Buffer.from(s);
+      const type = Type.forSchema({
         type: 'record',
         name: 'Object',
         fields: [
@@ -2050,13 +2041,13 @@ suite('types', () => {
           },
         ],
       });
-      let obj = new type.recordConstructor();
-      assert.deepEqual(obj.id, Buffer.from([1, 4]));
-      assert.deepEqual(type.binaryEncode({}), b);
+      const obj = new type.recordConstructor();
+      expect(obj.id).toEqual(Buffer.from([1, 4]));
+      expect(type.binaryEncode({})).toEqual(b);
     });
 
     test('fixed buffer invalid default', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({
           type: 'record',
           name: 'Object',
@@ -2068,22 +2059,22 @@ suite('types', () => {
             },
           ],
         });
-      });
+      }).toThrow();
     });
 
     test('union invalid default', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
           fields: [{name: 'name', type: ['null', 'string'], default: ''}],
         });
-      }, /incompatible.*first branch/);
+      }).toThrow(/incompatible.*first branch/);
     });
 
     test('record default', () => {
-      let d = {street: null, zip: 123};
-      let schema = {
+      const d = {street: null, zip: 123};
+      const schema = {
         name: 'Person',
         type: 'record',
         fields: [
@@ -2107,50 +2098,50 @@ suite('types', () => {
         wrapUnions: true,
       }).recordConstructor;
       person = new Person();
-      assert.deepEqual(person.address, {street: null, zip: {int: 123}});
+      expect(person.address).toEqual({street: null, zip: {int: 123}});
       // Unwrapped.
       Person = Type.forSchema(schema).recordConstructor;
       person = new Person();
-      assert.deepEqual(person.address, {street: null, zip: 123});
+      expect(person.address).toEqual({street: null, zip: 123});
     });
 
     test('record keyword field name', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'null', type: 'int'}],
       });
-      let Person = type.recordConstructor;
-      assert.deepEqual(new Person(2), {null: 2});
+      const Person = type.recordConstructor;
+      expect(new Person(2)).toEqual({null: 2});
     });
 
     test('record isValid', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let Person = type.recordConstructor;
-      assert(type.isValid(new Person(20)));
-      assert(!type.isValid(new Person()));
-      assert(!type.isValid(new Person('a')));
+      const Person = type.recordConstructor;
+      expect(type.isValid(new Person(20))).toBeTruthy();
+      expect(!type.isValid(new Person())).toBeTruthy();
+      expect(!type.isValid(new Person('a'))).toBeTruthy();
     });
 
     test('record toBuffer', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let Person = type.recordConstructor;
-      assert.deepEqual(type.binaryEncode(new Person(48)), Buffer.from([96]));
-      assert.throws(() => {
+      const Person = type.recordConstructor;
+      expect(type.binaryEncode(new Person(48))).toEqual(Buffer.from([96]));
+      expect(() => {
         type.binaryEncode(new Person());
-      });
+      }).toThrow();
     });
 
     test('record compare', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2159,27 +2150,27 @@ suite('types', () => {
         ],
       });
       const P = type.recordConstructor;
-      let p1 = new P({}, 1);
-      let p2 = new P({}, 2);
-      assert.equal(type.compare(p1, p2), -1);
-      assert.equal(type.compare(p2, p2), 0);
-      assert.equal(type.compare(p2, p1), 1);
+      const p1 = new P({}, 1);
+      const p2 = new P({}, 2);
+      expect(type.compare(p1, p2)).toBe(-1);
+      expect(type.compare(p2, p2)).toBe(0);
+      expect(type.compare(p2, p1)).toBe(1);
     });
 
     test('Record type', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let Person = type.recordConstructor;
-      assert.deepEqual(Object.getOwnPropertyNames(Person.prototype), [
+      const Person = type.recordConstructor;
+      expect(Object.getOwnPropertyNames(Person.prototype)).toEqual([
         'constructor',
       ]);
     });
 
     test('mutable defaults', () => {
-      let Person = Type.forSchema({
+      const Person = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2190,68 +2181,68 @@ suite('types', () => {
           },
         ],
       }).recordConstructor;
-      let p1 = new Person(undefined);
-      assert.deepEqual(p1.friends, []);
+      const p1 = new Person(undefined);
+      expect(p1.friends).toEqual([]);
       p1.friends.push('ann');
-      let p2 = new Person(undefined);
-      assert.deepEqual(p2.friends, []);
+      const p2 = new Person(undefined);
+      expect(p2.friends).toEqual([]);
     });
 
     test('resolve alias', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'name', type: 'string'}],
       });
-      let p = v1.random();
-      let buf = v1.binaryEncode(p);
-      let v2 = Type.forSchema({
+      const p = v1.random();
+      const buf = v1.binaryEncode(p);
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Human',
         aliases: ['Person'],
         fields: [{name: 'name', type: 'string'}],
       });
-      let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.binaryDecode(buf, resolver), p);
-      let v3 = Type.forSchema({
+      const resolver = v2.createResolver(v1);
+      expect(v2.binaryDecode(buf, resolver)).toEqual(p);
+      const v3 = Type.forSchema({
         type: 'record',
         name: 'Human',
         fields: [{name: 'name', type: 'string'}],
       });
-      assert.throws(() => {
+      expect(() => {
         v3.createResolver(v1);
-      });
+      }).toThrow();
     });
 
     test('resolve alias with namespace', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         namespace: 'earth',
         fields: [{name: 'name', type: 'string'}],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Human',
         aliases: ['Person'],
         fields: [{name: 'name', type: 'string'}],
       });
-      assert.throws(() => {
+      expect(() => {
         v2.createResolver(v1);
-      });
-      let v3 = Type.forSchema({
+      }).toThrow();
+      const v3 = Type.forSchema({
         type: 'record',
         name: 'Human',
         aliases: ['earth.Person'],
         fields: [{name: 'name', type: 'string'}],
       });
-      assert.doesNotThrow(() => {
+      expect(() => {
         v3.createResolver(v1);
-      });
+      }).not.toThrow();
     });
 
     test('resolve skip field', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2259,26 +2250,26 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      let p = {age: 25, name: 'Ann'};
-      let buf = v1.binaryEncode(p);
-      let v2 = Type.forSchema({
+      const p = {age: 25, name: 'Ann'};
+      const buf = v1.binaryEncode(p);
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'name', type: 'string'}],
       });
-      let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.binaryDecode(buf, resolver), {name: 'Ann'});
+      const resolver = v2.createResolver(v1);
+      expect(v2.binaryDecode(buf, resolver)).toEqual({name: 'Ann'});
     });
 
     test('resolve new field', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'name', type: 'string'}],
       });
-      let p = {name: 'Ann'};
-      let buf = v1.binaryEncode(p);
-      let v2 = Type.forSchema({
+      const p = {name: 'Ann'};
+      const buf = v1.binaryEncode(p);
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2286,34 +2277,34 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.binaryDecode(buf, resolver), {name: 'Ann', age: 25});
+      const resolver = v2.createResolver(v1);
+      expect(v2.binaryDecode(buf, resolver)).toEqual({name: 'Ann', age: 25});
     });
 
     test('resolve field with javascript keyword as name', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'void', type: 'string'}],
       });
-      let p = {void: 'Ann'};
-      let buf = v1.binaryEncode(p);
-      let v2 = Type.forSchema({
+      const p = {void: 'Ann'};
+      const buf = v1.binaryEncode(p);
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'void', type: 'string'}],
       });
-      let resolver = v2.createResolver(v1);
-      assert.deepEqual(v2.binaryDecode(buf, resolver), {void: 'Ann'});
+      const resolver = v2.createResolver(v1);
+      expect(v2.binaryDecode(buf, resolver)).toEqual({void: 'Ann'});
     });
 
     test('resolve new field no default', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'name', type: 'string'}],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2321,35 +2312,35 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      assert.throws(() => {
+      expect(() => {
         v2.createResolver(v1);
-      });
+      }).toThrow();
     });
 
     test('resolve from recursive schema', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'age', type: 'int', default: -1}],
       });
-      let resolver = v2.createResolver(v1);
-      let p1 = {friends: [{friends: []}]};
-      let p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
-      assert.deepEqual(p2, {age: -1});
+      const resolver = v2.createResolver(v1);
+      const p1 = {friends: [{friends: []}]};
+      const p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
+      expect(p2).toEqual({age: -1});
     });
 
     test('resolve to recursive schema', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'age', type: 'int', default: -1}],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2360,14 +2351,14 @@ suite('types', () => {
           },
         ],
       });
-      let resolver = v2.createResolver(v1);
-      let p1 = {age: 25};
-      let p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
-      assert.deepEqual(p2, {friends: []});
+      const resolver = v2.createResolver(v1);
+      const p1 = {age: 25};
+      const p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
+      expect(p2).toEqual({friends: []});
     });
 
     test('resolve from both recursive schema', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2375,19 +2366,19 @@ suite('types', () => {
           {name: 'age', type: 'int'},
         ],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       });
-      let resolver = v2.createResolver(v1);
-      let p1 = {friends: [{age: 1, friends: []}], age: 10};
-      let p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
-      assert.deepEqual(p2, {friends: [{friends: []}]});
+      const resolver = v2.createResolver(v1);
+      const p1 = {friends: [{age: 1, friends: []}], age: 10};
+      const p2 = v2.binaryDecode(v1.binaryEncode(p1), resolver);
+      expect(p2).toEqual({friends: [{friends: []}]});
     });
 
     test('resolve multiple matching aliases', () => {
-      let v1 = Type.forSchema({
+      const v1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2395,23 +2386,23 @@ suite('types', () => {
           {name: 'number', type: 'string'},
         ],
       });
-      let v2 = Type.forSchema({
+      const v2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'number', type: 'string', aliases: ['phone']}],
       });
-      assert.throws(() => {
+      expect(() => {
         v2.createResolver(v1);
-      });
+      }).toThrow();
     });
 
     test('resolve consolidated reads same type', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'phone', type: 'int'}],
       });
-      let t2 = Type.forSchema({
+      const t2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2420,9 +2411,9 @@ suite('types', () => {
           {name: 'phone', type: 'int'},
         ],
       });
-      let rsv = t2.createResolver(t1);
-      let buf = t1.binaryEncode({phone: 123});
-      assert.deepEqual(t2.binaryDecode(buf, rsv), {
+      const rsv = t2.createResolver(t1);
+      const buf = t1.binaryEncode({phone: 123});
+      expect(t2.binaryDecode(buf, rsv)).toEqual({
         number1: 123,
         number2: 123,
         phone: 123,
@@ -2430,12 +2421,12 @@ suite('types', () => {
     });
 
     test('resolve consolidated reads different types', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'phone', type: 'int'}],
       });
-      let t2 = Type.forSchema({
+      const t2 = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2444,9 +2435,9 @@ suite('types', () => {
           {name: 'phone', type: 'int'},
         ],
       });
-      let rsv = t2.createResolver(t1);
-      let buf = t1.binaryEncode({phone: 123});
-      assert.deepEqual(t2.binaryDecode(buf, rsv), {
+      const rsv = t2.createResolver(t1);
+      const buf = t1.binaryEncode({phone: 123});
+      expect(t2.binaryDecode(buf, rsv)).toEqual({
         phoneLong: 123,
         phoneDouble: 123,
         phone: 123,
@@ -2454,7 +2445,7 @@ suite('types', () => {
     });
 
     test('getName', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         doc: 'Hi!',
@@ -2465,13 +2456,13 @@ suite('types', () => {
           {name: 'age', aliases: ['years'], type: {type: 'int'}},
         ],
       });
-      assert.strictEqual(t.name, 'earth.Person');
-      assert.strictEqual(t.branchName, 'earth.Person');
-      assert.equal(t.typeName, 'record');
+      expect(t.name).toBe('earth.Person');
+      expect(t.branchName).toBe('earth.Person');
+      expect(t.typeName).toBe('record');
     });
 
     test('getSchema', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         doc: 'Hi!',
@@ -2489,11 +2480,12 @@ suite('types', () => {
           },
         ],
       });
-      let schemaStr =
-        '{"name":"earth.Person","type":"record","fields":[{"name":"friends","type":{"type":"array","items":"string"}},{"name":"age","type":"int"}]}';
-      assert.equal(JSON.stringify(t.schema()), schemaStr);
-      assert.deepEqual(t.schema(), JSON.parse(schemaStr));
-      assert.deepEqual(t.schema({exportAttrs: true}), {
+      const schemaStr =
+        '{"name":"earth.Person","type":"record","fields":[{"name":"friends"' +
+        ',"type":{"type":"array","items":"string"}},{"name":"age","type":"int"}]}';
+      expect(JSON.stringify(t.schema())).toBe(schemaStr);
+      expect(t.schema()).toEqual(JSON.parse(schemaStr));
+      expect(t.schema({exportAttrs: true})).toEqual({
         type: 'record',
         name: 'earth.Person',
         aliases: ['earth.Human'],
@@ -2509,25 +2501,25 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(t.schema({noDeref: true}), 'earth.Person');
+      expect(t.schema({noDeref: true})).toBe('earth.Person');
     });
 
     test('getSchema recursive schema', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         namespace: 'earth',
         fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       });
-      assert.equal(
-        JSON.stringify(t.schema()),
-        '{"name":"earth.Person","type":"record","fields":[{"name":"friends","type":{"type":"array","items":"earth.Person"}}]}'
+      expect(JSON.stringify(t.schema())).toBe(
+        '{"name":"earth.Person","type":"record","fields":[{"name":"friends"' +
+          ',"type":{"type":"array","items":"earth.Person"}}]}'
       );
-      assert.equal(JSON.stringify(t.schema({noDeref: true})), '"earth.Person"');
+      expect(JSON.stringify(t.schema({noDeref: true}))).toBe('"earth.Person"');
     });
 
     test('jsonDecode', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2535,27 +2527,27 @@ suite('types', () => {
           {name: 'name', type: 'string', default: 'UNKNOWN'},
         ],
       });
-      assert.deepEqual(t.jsonDecode(JSON.parse('{"age": 23}')), {
+      expect(t.jsonDecode(JSON.parse('{"age": 23}'))).toEqual({
         age: 23,
         name: 'UNKNOWN',
       });
-      assert.throws(() => {
+      expect(() => {
         t.jsonDecode(JSON.parse('{}'));
-      });
+      }).toThrow();
     });
 
     test('toString record', () => {
-      let T = Type.forSchema({
+      const T = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'pwd', type: 'bytes'}],
       }).recordConstructor;
-      let r = new T(Buffer.from([1, 2]));
-      assert.equal(r.toString(), '[object Object]');
+      const r = new T(Buffer.from([1, 2]));
+      expect(r.toString()).toBe('[object Object]');
     });
 
     test('clone', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2563,21 +2555,21 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      let Person = t.recordConstructor;
-      let o = {age: 25, name: 'Ann'};
+      const Person = t.recordConstructor;
+      const o = {age: 25, name: 'Ann'};
       let c;
       c = t.clone(o);
-      assert.deepEqual(c, o);
+      expect(c).toEqual(o);
       c = t.clone(o, {});
-      assert.deepEqual(c, o);
-      assert(c instanceof Person);
+      expect(c).toEqual(o);
+      expect(c instanceof Person).toBeTruthy();
       c.age = 26;
-      assert.equal(o.age, 25);
-      assert.deepEqual(t.clone(c), c);
+      expect(o.age).toBe(25);
+      expect(t.clone(c)).toEqual(c);
     });
 
     test('clone field default', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'record',
           name: 'Person',
@@ -2589,32 +2581,31 @@ suite('types', () => {
         },
         {wrapUnions: true}
       );
-      assert.deepEqual(t.clone({id: 1, name: 'Ann'}), {
+      expect(t.clone({id: 1, name: 'Ann'})).toEqual({
         id: 1,
         name: 'Ann',
         age: null,
       });
-      assert.deepEqual(t.clone({id: 1, name: 'Ann', age: {int: 21}}), {
+      expect(t.clone({id: 1, name: 'Ann', age: {int: 21}})).toEqual({
         id: 1,
         name: 'Ann',
         age: {int: 21},
       });
-      assert.deepEqual(t.clone({id: 1, name: 'Ann', age: {int: 21}}, {}), {
+      expect(t.clone({id: 1, name: 'Ann', age: {int: 21}}, {})).toEqual({
         id: 1,
         name: 'Ann',
         age: {int: 21},
       });
-      assert.deepEqual(
-        t.clone({id: 1, name: 'Ann', age: 21}, {wrapUnions: true}),
-        {id: 1, name: 'Ann', age: {int: 21}}
-      );
-      assert.throws(() => {
+      expect(
+        t.clone({id: 1, name: 'Ann', age: 21}, {wrapUnions: true})
+      ).toEqual({id: 1, name: 'Ann', age: {int: 21}});
+      expect(() => {
         t.clone({});
-      });
+      }).toThrow();
     });
 
     test('clone field hook', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2622,18 +2613,18 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      let o = {name: 'Ann', age: 25};
-      let c = t.clone(o, {
-        fieldHook: function (f, o, r) {
-          assert.strictEqual(r, t);
+      const o = {name: 'Ann', age: 25};
+      const c = t.clone(o, {
+        fieldHook(f, o, r) {
+          expect(r).toBe(t);
           return f.type instanceof builtins.StringType ? o.toUpperCase() : o;
         },
       });
-      assert.deepEqual(c, {name: 'ANN', age: 25});
+      expect(c).toEqual({name: 'ANN', age: 25});
     });
 
     test('clone missing fields', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2642,10 +2633,10 @@ suite('types', () => {
           {name: 'age', type: ['null', 'int'], default: null},
         ],
       });
-      assert.throws(() => {
+      expect(() => {
         t.clone({id: 1});
-      }, /invalid/);
-      assert.deepEqual(t.clone({id: 1}, {skipMissingFields: true}), {
+      }).toThrow(/invalid/);
+      expect(t.clone({id: 1}, {skipMissingFields: true})).toEqual({
         id: 1,
         name: undefined,
         age: null,
@@ -2653,7 +2644,7 @@ suite('types', () => {
     });
 
     test('unwrapped union field default', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema(
           {
             type: 'record',
@@ -2662,25 +2653,24 @@ suite('types', () => {
           },
           {wrapUnions: false}
         );
-      });
-      let schema = {
+      }).toThrow();
+      const schema = {
         type: 'record',
         name: 'Person',
         fields: [{name: 'name', type: ['string', 'null'], default: 'Bob'}],
       };
-      let t = Type.forSchema(schema, {wrapUnions: false});
-      let o = {name: 'Ann'};
-      assert.deepEqual(t.clone(o), o);
-      assert.deepEqual(t.clone({}), {name: 'Bob'});
-      assert.deepEqual(
-        JSON.stringify(t.jsonEncode({})),
+      const t = Type.forSchema(schema, {wrapUnions: false});
+      const o = {name: 'Ann'};
+      expect(t.clone(o)).toEqual(o);
+      expect(t.clone({})).toEqual({name: 'Bob'});
+      expect(JSON.stringify(t.jsonEncode({}))).toEqual(
         '{"name":{"string":"Bob"}}'
       );
-      assert.deepEqual(t.schema({exportAttrs: true}), schema);
+      expect(t.schema({exportAttrs: true})).toEqual(schema);
     });
 
     test('wrapped union field default', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema(
           {
             type: 'record',
@@ -2689,23 +2679,23 @@ suite('types', () => {
           },
           {wrapUnions: true}
         );
-      });
-      let schema = {
+      }).toThrow();
+      const schema = {
         type: 'record',
         name: 'Person',
         fields: [
           {name: 'name', type: ['string', 'null'], default: 'Bob', doc: ''},
         ],
       };
-      let t = Type.forSchema(schema, {wrapUnions: true});
-      let o = {name: {string: 'Ann'}};
-      assert.deepEqual(t.clone(o), o);
-      assert.deepEqual(t.clone({}), {name: {string: 'Bob'}});
-      assert.deepEqual(t.schema({exportAttrs: true}), schema);
+      const t = Type.forSchema(schema, {wrapUnions: true});
+      const o = {name: {string: 'Ann'}};
+      expect(t.clone(o)).toEqual(o);
+      expect(t.clone({})).toEqual({name: {string: 'Bob'}});
+      expect(t.schema({exportAttrs: true})).toEqual(schema);
     });
 
     test('get full name & aliases', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         namespace: 'a',
@@ -2714,12 +2704,12 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      assert.equal(t.name, 'a.Person');
-      assert.deepEqual(t.aliases, []);
+      expect(t.name).toBe('a.Person');
+      expect(t.aliases).toEqual([]);
     });
 
     test('field getters', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         namespace: 'a',
@@ -2728,28 +2718,28 @@ suite('types', () => {
           {name: 'name', type: 'string', aliases: ['word'], namespace: 'b'},
         ],
       });
-      assert.equal(t.field('age').name, 'age');
-      assert.strictEqual(t.field('foo'), undefined);
-      let fields = t.fields;
-      assert.deepEqual(fields[0].aliases, []);
-      assert.deepEqual(fields[1].aliases, ['word']);
-      assert.equal(fields[1].name, 'name'); // Namespaces are ignored.
-      assert(fields[1].type.equals(Type.forSchema('string')));
+      expect(t.field('age').name).toBe('age');
+      expect(t.field('foo')).toBe(undefined);
+      const fields = t.fields;
+      expect(fields[0].aliases).toEqual([]);
+      expect(fields[1].aliases).toEqual(['word']);
+      expect(fields[1].name).toBe('name'); // Namespaces are ignored.
+      expect(fields[1].type.equals(Type.forSchema('string'))).toBeTruthy();
     });
 
     test('field order', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      let field = t.fields[0];
-      assert.equal(field.order, 'ascending'); // Default.
-      assert.equal(field.order, 'ascending'); // Default.
+      const field = t.fields[0];
+      expect(field.order).toBe('ascending'); // Default.
+      expect(field.order).toBe('ascending'); // Default.
     });
 
     test('compare buffers default order', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2758,16 +2748,16 @@ suite('types', () => {
           {name: 'weight', type: 'float'},
         ],
       });
-      let b1 = t.binaryEncode({age: 20, name: 'Ann', weight: 0.5});
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = t.binaryEncode({age: 20, name: 'Bob', weight: 0});
-      assert.equal(t.binaryCompare(b1, b2), -1);
-      let b3 = t.binaryEncode({age: 19, name: 'Carrie', weight: 0});
-      assert.equal(t.binaryCompare(b1, b3), 1);
+      const b1 = t.binaryEncode({age: 20, name: 'Ann', weight: 0.5});
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = t.binaryEncode({age: 20, name: 'Bob', weight: 0});
+      expect(t.binaryCompare(b1, b2)).toBe(-1);
+      const b3 = t.binaryEncode({age: 19, name: 'Carrie', weight: 0});
+      expect(t.binaryCompare(b1, b3)).toBe(1);
     });
 
     test('compare buffers custom order', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2775,37 +2765,37 @@ suite('types', () => {
           {name: 'name', type: 'string', order: 'descending'},
         ],
       });
-      let b1 = t.binaryEncode({meta: {}, name: 'Ann'});
-      assert.equal(t.binaryCompare(b1, b1), 0);
-      let b2 = t.binaryEncode({meta: {foo: 1}, name: 'Bob'});
-      assert.equal(t.binaryCompare(b1, b2), 1);
-      let b3 = t.binaryEncode({meta: {foo: 0}, name: 'Alex'});
-      assert.equal(t.binaryCompare(b1, b3), -1);
+      const b1 = t.binaryEncode({meta: {}, name: 'Ann'});
+      expect(t.binaryCompare(b1, b1)).toBe(0);
+      const b2 = t.binaryEncode({meta: {foo: 1}, name: 'Bob'});
+      expect(t.binaryCompare(b1, b2)).toBe(1);
+      const b3 = t.binaryEncode({meta: {foo: 0}, name: 'Alex'});
+      expect(t.binaryCompare(b1, b3)).toBe(-1);
     });
 
     test('compare buffers invalid order', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
           fields: [{name: 'age', type: 'int', order: 'up'}],
         });
-      });
+      }).toThrow();
     });
 
     test('error type', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'error',
         name: 'Ouch',
         fields: [{name: 'name', type: 'string'}],
       });
-      let E = t.recordConstructor;
-      let err = new E('MyError');
-      assert(err instanceof Error);
+      const E = t.recordConstructor;
+      const err = new E('MyError');
+      expect(err instanceof Error).toBeTruthy();
     });
 
     test('error stack field not overwritten', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'error',
           name: 'Ouch',
@@ -2816,14 +2806,14 @@ suite('types', () => {
         },
         {errorStackTraces: true}
       );
-      let E = t.recordConstructor;
-      let err = new E('MyError', 'my amazing stack');
-      assert(err instanceof Error);
-      assert(err.stack === 'my amazing stack');
+      const E = t.recordConstructor;
+      const err = new E('MyError', 'my amazing stack');
+      expect(err instanceof Error).toBeTruthy();
+      expect(err.stack === 'my amazing stack').toBeTruthy();
     });
 
     test('error stack trace', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'error',
           name: 'Ouch',
@@ -2834,28 +2824,28 @@ suite('types', () => {
         },
         {errorStackTraces: true}
       );
-      let E = t.recordConstructor;
-      let err = new E('MyError');
-      assert(err instanceof Error);
+      const E = t.recordConstructor;
+      const err = new E('MyError');
+      expect(err instanceof Error).toBeTruthy();
       if (supportsErrorStacks()) {
-        assert(typeof err.stack === 'string');
+        expect(typeof err.stack === 'string').toBeTruthy();
       }
     });
 
     test('no stack trace by default', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'error',
         name: 'Ouch',
         fields: [{name: 'name', type: 'string'}],
       });
-      let E = t.recordConstructor;
-      let err = new E('MyError');
-      assert(err instanceof Error);
-      assert(err.stack === undefined);
+      const E = t.recordConstructor;
+      const err = new E('MyError');
+      expect(err instanceof Error).toBeTruthy();
+      expect(err.stack === undefined).toBeTruthy();
     });
 
     test('no stack when no matching field', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'error',
           name: 'Ouch',
@@ -2863,14 +2853,14 @@ suite('types', () => {
         },
         {errorStackTraces: true}
       );
-      let E = t.recordConstructor;
-      let err = new E('MyError');
-      assert(err instanceof Error);
-      assert(err.stack === undefined);
+      const E = t.recordConstructor;
+      const err = new E('MyError');
+      expect(err instanceof Error).toBeTruthy();
+      expect(err.stack === undefined).toBeTruthy();
     });
 
     test('no stack when non-string stack field', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'error',
           name: 'Ouch',
@@ -2881,41 +2871,41 @@ suite('types', () => {
         },
         {errorStackTraces: true}
       );
-      let E = t.recordConstructor;
-      let err = new E('MyError');
-      assert(err instanceof Error);
-      assert(err.stack === undefined);
+      const E = t.recordConstructor;
+      const err = new E('MyError');
+      expect(err instanceof Error).toBeTruthy();
+      expect(err.stack === undefined).toBeTruthy();
     });
 
     test('anonymous error type', () => {
-      assert.doesNotThrow(() => {
+      expect(() => {
         Type.forSchema({
           type: 'error',
           fields: [{name: 'name', type: 'string'}],
         });
-      });
+      }).not.toThrow();
     });
 
     test('resolve error type', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'error',
         name: 'Ouch',
         fields: [{name: 'name', type: 'string'}],
       });
-      let t2 = Type.forSchema({
+      const t2 = Type.forSchema({
         type: 'error',
         name: 'OuchAgain',
         aliases: ['Ouch'],
         fields: [{name: 'code', type: 'int', default: -1}],
       });
-      let res = t2.createResolver(t1);
-      let err1 = t1.random();
-      let err2 = t2.binaryDecode(t1.binaryEncode(err1), res);
-      assert.deepEqual(err2, {code: -1});
+      const res = t2.createResolver(t1);
+      const err1 = t1.random();
+      const err2 = t2.binaryDecode(t1.binaryEncode(err1), res);
+      expect(err2).toEqual({code: -1});
     });
 
     test('isValid hook', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2925,45 +2915,49 @@ suite('types', () => {
       });
       let hasErr = false;
       try {
-        assert(!t.isValid({age: 23, names: ['ann', null]}, {errorHook: hook}));
-      } catch (err) {
+        expect(
+          !t.isValid({age: 23, names: ['ann', null]}, {errorHook: hook})
+        ).toBeTruthy();
+      } catch {
         hasErr = true;
       }
-      assert(hasErr);
+      expect(hasErr).toBeTruthy();
       hasErr = false;
       try {
         // Again to make sure `PATH` was correctly reset.
-        assert(!t.isValid({age: 23, names: ['ann', null]}, {errorHook: hook}));
-      } catch (err) {
+        expect(
+          !t.isValid({age: 23, names: ['ann', null]}, {errorHook: hook})
+        ).toBeTruthy();
+      } catch {
         hasErr = true;
       }
-      assert(hasErr);
+      expect(hasErr).toBeTruthy();
 
-      function hook(path, obj, type) {
-        assert.strictEqual(type, t.fields[1].type.itemsType);
-        assert.deepEqual(path, ['names', '1']);
+      function hook(path, _obj, type) {
+        expect(type).toBe(t.fields[1].type.itemsType);
+        expect(path).toEqual(['names', '1']);
         throw new Error();
       }
     });
 
     test('isValid empty record', () => {
-      let t = Type.forSchema({type: 'record', name: 'Person', fields: []});
-      assert(t.isValid({}));
+      const t = Type.forSchema({type: 'record', name: 'Person', fields: []});
+      expect(t.isValid({})).toBeTruthy();
     });
 
     test('isValid no undeclared fields', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         fields: [{name: 'foo', type: 'int'}],
       });
-      let obj = {foo: 1, bar: 'bar'};
-      assert(t.isValid(obj));
-      assert(!t.isValid(obj, {noUndeclaredFields: true}));
-      assert(t.isValid({foo: 23}, {noUndeclaredFields: true}));
+      const obj = {foo: 1, bar: 'bar'};
+      expect(t.isValid(obj)).toBeTruthy();
+      expect(!t.isValid(obj, {noUndeclaredFields: true})).toBeTruthy();
+      expect(t.isValid({foo: 23}, {noUndeclaredFields: true})).toBeTruthy();
     });
 
     test('qualified name namespacing', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'record',
           name: '.Foo',
@@ -2973,30 +2967,30 @@ suite('types', () => {
         },
         {namespace: 'bar'}
       );
-      assert.equal(t.field('id').type.name, 'Bar');
+      expect(t.field('id').type.name).toBe('Bar');
     });
 
     test('records have no convenience methods', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         name: 'Foo',
         fields: [{name: 'id', type: 'string'}],
       });
-      let Foo = t.recordConstructor;
-      assert.strictEqual(Foo.type, undefined);
-      let v = t.clone({id: 'abc'});
-      assert.strictEqual(v.binaryEncode, undefined);
+      const Foo = t.recordConstructor;
+      expect(Foo.type).toBe(undefined);
+      const v = t.clone({id: 'abc'});
+      expect(v.binaryEncode).toBe(undefined);
     });
   });
 
   suite('AbstractLongType', () => {
-    let fastLongType = new builtins.LongType();
+    const fastLongType = new builtins.LongType();
 
     suite('unpacked', () => {
-      let slowLongType = builtins.LongType.__with({
-        fromBuffer: function (buf) {
-          let dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-          let neg = buf[7] >> 7;
+      const slowLongType = builtins.LongType.__with({
+        fromBuffer(buf) {
+          const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+          const neg = buf[7] >> 7;
           if (neg) {
             // Negative number.
             invert(buf);
@@ -3008,44 +3002,43 @@ suite('types', () => {
           }
           return n;
         },
-        toBuffer: function (n) {
-          let buf = new Uint8Array(8);
-          let dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-          let neg = n < 0;
+        toBuffer(n) {
+          const buf = new Uint8Array(8);
+          const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+          const neg = n < 0;
           if (neg) {
             invert(buf);
             n = -n - 1;
           }
           dv.setInt32(0, n | 0, true);
-          let h = (n / Math.pow(2, 32)) | 0;
-          dv.setInt32(4, h ? h : n >= 0 ? 0 : -1, true);
+          const h = (n / Math.pow(2, 32)) | 0;
+          dv.setInt32(4, h || (n >= 0 ? 0 : -1), true);
           if (neg) {
             invert(buf);
           }
           return buf;
         },
-        isValid: function (n) {
+        isValid(n) {
           return typeof n == 'number' && n % 1 === 0;
         },
-        fromJSON: function (n) {
+        fromJSON(n) {
           return n;
         },
-        toJSON: function (n) {
+        toJSON(n) {
           return n;
         },
-        compare: function (n1, n2) {
+        compare(n1, n2) {
           return n1 === n2 ? 0 : n1 < n2 ? -1 : 1;
         },
       });
 
       test('schema', () => {
-        assert.equal(slowLongType.schema(), 'long');
+        expect(slowLongType.schema()).toBe('long');
       });
 
       test('encode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          assert.deepEqual(
-            slowLongType.binaryEncode(n),
+          expect(slowLongType.binaryEncode(n)).toEqual(
             fastLongType.binaryEncode(n)
           );
         });
@@ -3053,91 +3046,89 @@ suite('types', () => {
 
       test('decode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          let buf = fastLongType.binaryEncode(n);
-          assert.deepEqual(slowLongType.binaryDecode(buf), n);
+          const buf = fastLongType.binaryEncode(n);
+          expect(slowLongType.binaryDecode(buf)).toEqual(n);
         });
       });
 
       test('clone', () => {
-        assert.equal(slowLongType.clone(123), 123);
-        assert.equal(slowLongType.clone(123, {}), 123);
-        assert.equal(slowLongType.jsonDecode(JSON.parse('-1')), -1);
-        assert.equal(JSON.stringify(slowLongType.jsonEncode(-1)), '-1');
+        expect(slowLongType.clone(123)).toBe(123);
+        expect(slowLongType.clone(123, {})).toBe(123);
+        expect(slowLongType.jsonDecode(JSON.parse('-1'))).toBe(-1);
+        expect(JSON.stringify(slowLongType.jsonEncode(-1))).toBe('-1');
       });
 
       test('random', () => {
-        assert(slowLongType.isValid(slowLongType.random()));
+        expect(slowLongType.isValid(slowLongType.random())).toBeTruthy();
       });
 
       test('isValid hook', () => {
-        let s = 'hi';
-        let errs = [];
-        assert(!slowLongType.isValid(s, {errorHook: hook}));
-        assert.deepEqual(errs, [s]);
-        assert.throws(() => {
+        const s = 'hi';
+        const errs: unknown[] = [];
+        expect(!slowLongType.isValid(s, {errorHook: hook})).toBeTruthy();
+        expect(errs).toEqual([s]);
+        expect(() => {
           slowLongType.binaryEncode(s);
-        });
+        }).toThrow();
 
         function hook(path, obj, type) {
-          assert.strictEqual(type, slowLongType);
-          assert.equal(path.length, 0);
+          expect(type).toBe(slowLongType);
+          expect(path.length).toBe(0);
           errs.push(obj);
         }
       });
 
       test('resolve between long', () => {
-        let b = fastLongType.binaryEncode(123);
-        let fastToSlow = slowLongType.createResolver(fastLongType);
-        assert.equal(slowLongType.binaryDecode(b, fastToSlow), 123);
-        let slowToFast = fastLongType.createResolver(slowLongType);
-        assert.equal(fastLongType.binaryDecode(b, slowToFast), 123);
+        const b = fastLongType.binaryEncode(123);
+        const fastToSlow = slowLongType.createResolver(fastLongType);
+        expect(slowLongType.binaryDecode(b, fastToSlow)).toBe(123);
+        const slowToFast = fastLongType.createResolver(slowLongType);
+        expect(fastLongType.binaryDecode(b, slowToFast)).toBe(123);
       });
 
       test('resolve from int', () => {
-        let intType = Type.forSchema('int');
-        let b = intType.binaryEncode(123);
-        let r = slowLongType.createResolver(intType);
-        assert.equal(slowLongType.binaryDecode(b, r), 123);
+        const intType = Type.forSchema('int');
+        const b = intType.binaryEncode(123);
+        const r = slowLongType.createResolver(intType);
+        expect(slowLongType.binaryDecode(b, r)).toBe(123);
       });
 
       test('resolve to double and float', () => {
-        let b = slowLongType.binaryEncode(123);
-        let floatType = Type.forSchema('float');
-        let doubleType = Type.forSchema('double');
-        assert.equal(
-          floatType.binaryDecode(b, floatType.createResolver(slowLongType)),
-          123
-        );
-        assert.equal(
-          doubleType.binaryDecode(b, doubleType.createResolver(slowLongType)),
-          123
-        );
+        const b = slowLongType.binaryEncode(123);
+        const floatType = Type.forSchema('float');
+        const doubleType = Type.forSchema('double');
+        expect(
+          floatType.binaryDecode(b, floatType.createResolver(slowLongType))
+        ).toBe(123);
+        expect(
+          doubleType.binaryDecode(b, doubleType.createResolver(slowLongType))
+        ).toBe(123);
       });
     });
 
     suite('packed', () => {
-      let slowLongType = builtins.LongType.__with(
+      const slowLongType = builtins.LongType.__with(
         {
-          fromBuffer: function (buf) {
-            let tap = Tap.fromBuffer(buf);
+          fromBuffer(buf) {
+            const tap = Tap.fromBuffer(buf);
             return tap.readLong();
           },
-          toBuffer: function (n) {
-            let buf = Buffer.alloc(10);
-            let tap = Tap.fromBuffer(buf);
+          toBuffer(n) {
+            const buf = Buffer.alloc(10);
+            const tap = Tap.fromBuffer(buf);
             tap.writeLong(n);
             return buf.subarray(0, tap.pos);
           },
-          fromJSON: function (n) {
+          fromJSON(n) {
             return n;
           },
-          toJSON: function (n) {
+          toJSON(n) {
             return n;
           },
-          isValid: function (n) {
+          isValid(n) {
             return typeof n == 'number' && n % 1 === 0;
           },
-          compare: function (n1, n2) {
+          compare(n1, n2) {
             return n1 === n2 ? 0 : n1 < n2 ? -1 : 1;
           },
         },
@@ -3146,8 +3137,7 @@ suite('types', () => {
 
       test('encode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          assert.deepEqual(
-            slowLongType.binaryEncode(n),
+          expect(slowLongType.binaryEncode(n)).toEqual(
             fastLongType.binaryEncode(n)
           );
         });
@@ -3155,23 +3145,23 @@ suite('types', () => {
 
       test('decode', () => {
         [123, -1, 321414, 900719925474090].forEach((n) => {
-          let buf = fastLongType.binaryEncode(n);
-          assert.deepEqual(slowLongType.binaryDecode(buf), n);
+          const buf = fastLongType.binaryEncode(n);
+          expect(slowLongType.binaryDecode(buf)).toEqual(n);
         });
       });
 
       test('clone', () => {
-        assert.equal(slowLongType.clone(123), 123);
-        assert.equal(slowLongType.jsonDecode(JSON.parse('-1')), -1);
-        assert.equal(JSON.stringify(slowLongType.jsonEncode(-1)), '-1');
+        expect(slowLongType.clone(123)).toBe(123);
+        expect(slowLongType.jsonDecode(JSON.parse('-1'))).toBe(-1);
+        expect(JSON.stringify(slowLongType.jsonEncode(-1))).toBe('-1');
       });
 
       test('random', () => {
-        assert(slowLongType.isValid(slowLongType.random()));
+        expect(slowLongType.isValid(slowLongType.random())).toBeTruthy();
       });
 
       test('evolution to/from', () => {
-        let t1 = Type.forSchema(
+        const t1 = Type.forSchema(
           {
             type: 'record',
             name: 'Foo',
@@ -3179,7 +3169,7 @@ suite('types', () => {
           },
           {registry: {long: slowLongType}}
         );
-        let t2 = Type.forSchema(
+        const t2 = Type.forSchema(
           {
             type: 'record',
             name: 'Foo',
@@ -3187,48 +3177,48 @@ suite('types', () => {
           },
           {registry: {long: slowLongType}}
         );
-        let rsv = t2.createResolver(t1);
-        let buf = t1.binaryEncode({foo: 2});
-        assert.deepEqual(t2.binaryDecode(buf, rsv), {bar: 2});
+        const rsv = t2.createResolver(t1);
+        const buf = t1.binaryEncode({foo: 2});
+        expect(t2.binaryDecode(buf, rsv)).toEqual({bar: 2});
       });
     });
 
     test('within unwrapped union', () => {
-      let longType = builtins.LongType.__with(
+      const longType = builtins.LongType.__with(
         {
-          fromBuffer: function (buf) {
+          fromBuffer(buf) {
             return {value: buf};
           },
-          toBuffer: function (obj) {
+          toBuffer(obj) {
             return obj.value;
           },
-          fromJSON: function () {
+          fromJSON() {
             throw new Error();
           },
-          toJSON: function () {
+          toJSON() {
             throw new Error();
           },
-          isValid: function (obj) {
+          isValid(obj) {
             return obj && Buffer.isBuffer(obj.value);
           },
-          compare: function () {
+          compare() {
             throw new Error();
           },
         },
         true
       );
-      let t = Type.forSchema(['null', 'long'], {registry: {long: longType}});
-      let v = {value: Buffer.from([4])}; // Long encoding of 2.
+      const t = Type.forSchema(['null', 'long'], {registry: {long: longType}});
+      const v = {value: Buffer.from([4])}; // Long encoding of 2.
 
-      assert(t.isValid(null));
-      assert(t.isValid(v));
-      assert.deepEqual(t.binaryDecode(t.binaryEncode(v)), v);
+      expect(t.isValid(null)).toBeTruthy();
+      expect(t.isValid(v)).toBeTruthy();
+      expect(t.binaryDecode(t.binaryEncode(v))).toEqual(v);
     });
 
     test('incomplete buffer', () => {
       // Check that `fromBuffer` doesn't get called.
-      let slowLongType = builtins.LongType.__with({
-        fromBuffer: function () {
+      const slowLongType = builtins.LongType.__with({
+        fromBuffer() {
           throw new Error('no');
         },
         toBuffer: null,
@@ -3237,8 +3227,8 @@ suite('types', () => {
         isValid: null,
         compare: null,
       });
-      let buf = fastLongType.binaryEncode(12314);
-      assert.deepEqual(slowLongType.binaryDecodeAt(buf.subarray(0, 1)), {
+      const buf = fastLongType.binaryEncode(12314);
+      expect(slowLongType.binaryDecodeAt(buf.subarray(0, 1))).toEqual({
         value: undefined,
         offset: -1,
       });
@@ -3249,7 +3239,7 @@ suite('types', () => {
     class DateType extends LogicalType {
       constructor(schema, opts) {
         super(schema, opts);
-        if (!types.RealType.isType(this.underlyingType, 'long', 'string')) {
+        if (!sut.RealType.isType(this.underlyingType, 'long', 'string')) {
           throw new Error('invalid underlying date type');
         }
       }
@@ -3264,16 +3254,16 @@ suite('types', () => {
         }
         if (this.underlyingType.typeName === 'long') {
           return +date;
-        } else {
-          // String.
-          return '' + date;
         }
+        // String.
+        return '' + date;
       }
 
       _resolve(type) {
-        if (types.RealType.isType(type, 'long', 'string')) {
+        if (sut.RealType.isType(type, 'long', 'string')) {
           return this._fromValue;
         }
+        return undefined;
       }
     }
 
@@ -3286,72 +3276,74 @@ suite('types', () => {
         if (typeof any == 'number' && any >= 0) {
           return any;
         }
+        return undefined;
       }
 
       _resolve(type) {
-        if (types.RealType.isType(type, 'logical:age')) {
+        if (sut.RealType.isType(type, 'logical:age')) {
           return this._fromValue;
         }
+        return undefined;
       }
     }
 
-    let logicalTypes = {age: AgeType, date: DateType};
+    const logicalTypes = {age: AgeType, date: DateType};
 
     test('valid type', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'long',
           logicalType: 'date',
         },
         {logicalTypes}
       );
-      assert(t instanceof DateType);
-      assert(/<(Date|Logical)Type {.+}>/.test(t.inspect())); // IE.
-      assert(t.underlyingType instanceof builtins.LongType);
-      assert(t.isValid(t.random()));
-      let d = new Date(123);
-      assert.equal(JSON.stringify(t.jsonEncode(d)), '123');
-      assert.deepEqual(t.wrap(d), {long: d});
-      assert.strictEqual(t.name, undefined);
-      assert.equal(t.branchName, 'long');
-      assert.equal(t.typeName, 'logical:date');
-      assert.deepEqual(t.jsonDecode(JSON.parse('123')), d);
-      assert.deepEqual(t.clone(d), d);
-      assert.equal(t.compare(d, d), 0);
-      assert.equal(t.schema(), 'long');
+      expect(t instanceof DateType).toBeTruthy();
+      expect(/<(Date|Logical)Type {.+}>/.test(t.inspect())).toBeTruthy(); // IE.
+      expect(t.underlyingType instanceof builtins.LongType).toBeTruthy();
+      expect(t.isValid(t.random())).toBeTruthy();
+      const d = new Date(123);
+      expect(JSON.stringify(t.jsonEncode(d))).toBe('123');
+      expect(t.wrap(d)).toEqual({long: d});
+      expect(t.name).toBe(undefined);
+      expect(t.branchName).toBe('long');
+      expect(t.typeName).toBe('logical:date');
+      expect(t.jsonDecode(JSON.parse('123'))).toEqual(d);
+      expect(t.clone(d)).toEqual(d);
+      expect(t.compare(d, d)).toBe(0);
+      expect(t.schema()).toBe('long');
     });
 
     test('invalid type', () => {
-      let schema = {
+      const schema = {
         type: 'int',
         logicalType: 'date',
       };
       let t;
       t = Type.forSchema(schema); // Missing.
-      assert(t instanceof builtins.IntType);
+      expect(t instanceof builtins.IntType).toBeTruthy();
       t = Type.forSchema(schema, {logicalTypes}); // Invalid.
-      assert(t instanceof builtins.IntType);
-      assert.throws(() => {
+      expect(t instanceof builtins.IntType).toBeTruthy();
+      expect(() => {
         Type.forSchema(schema, {
           logicalTypes,
           assertLogicalTypes: true,
         });
-      });
+      }).toThrow();
     });
 
     test('missing type', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'long',
           logicalType: 'date',
         },
         {logicalTypes: {}}
       );
-      assert(t.typeName, 'long');
+      expect(t.typeName, 'long').toBeTruthy();
     });
 
     test('nested types', () => {
-      let schema = {
+      const schema = {
         name: 'Person',
         type: 'record',
         fields: [
@@ -3359,42 +3351,41 @@ suite('types', () => {
           {name: 'time', type: {type: 'long', logicalType: 'date'}},
         ],
       };
-      let base = Type.forSchema(schema);
-      let derived = Type.forSchema(schema, {logicalTypes});
-      let fields = derived.fields;
-      let ageType = fields[0].type;
+      const base = Type.forSchema(schema);
+      const derived = Type.forSchema(schema, {logicalTypes});
+      const fields = derived.fields;
+      const ageType = fields[0].type;
       ageType.constructor = undefined; // Mimic missing constructor name.
-      assert(ageType instanceof AgeType);
-      assert.equal(
-        ageType.inspect(),
+      expect(ageType instanceof AgeType).toBeTruthy();
+      expect(ageType.inspect()).toBe(
         '<LogicalType {"type":"int","logicalType":"age"}>'
       );
-      assert(fields[1].type instanceof DateType);
-      let date = new Date(Date.now());
-      let buf = base.binaryEncode({age: 12, time: +date});
-      let person = derived.binaryDecode(buf);
-      assert.deepEqual(person.age, 12);
-      assert.deepEqual(person.time, date);
+      expect(fields[1].type instanceof DateType).toBeTruthy();
+      const date = new Date(Date.now());
+      const buf = base.binaryEncode({age: 12, time: +date});
+      const person = derived.binaryDecode(buf);
+      expect(person.age).toEqual(12);
+      expect(person.time).toEqual(date);
 
-      let invalid = {age: -1, time: date};
-      assert.throws(() => {
+      const invalid = {age: -1, time: date};
+      expect(() => {
         derived.binaryEncode(invalid);
-      });
+      }).toThrow();
       let hasError = false;
       derived.isValid(invalid, {
-        errorHook: function (path, any, type) {
+        errorHook(path, any, type) {
           hasError = true;
-          assert.deepEqual(path, ['age']);
-          assert.equal(any, -1);
-          assert(type instanceof AgeType);
+          expect(path).toEqual(['age']);
+          expect(any).toBe(-1);
+          expect(type instanceof AgeType).toBeTruthy();
         },
       });
-      assert(hasError);
+      expect(hasError).toBeTruthy();
     });
 
     test('recursive', () => {
-      function Person(friends) {
-        this.friends = friends || [];
+      class Person {
+        constructor(readonly friends: Person[] = []) {}
       }
 
       class PersonType extends LogicalType {
@@ -3407,21 +3398,21 @@ suite('types', () => {
         }
       }
 
-      let schema = {
+      const schema = {
         type: 'record',
         name: 'Person',
         logicalType: 'person',
         fields: [{name: 'friends', type: {type: 'array', items: 'Person'}}],
       };
-      let t = Type.forSchema(schema, {logicalTypes: {person: PersonType}});
+      const t = Type.forSchema(schema, {logicalTypes: {person: PersonType}});
 
-      let p1 = new Person([new Person()]);
-      let buf = t.binaryEncode(p1);
-      let p2 = t.binaryDecode(buf);
-      assert(p2 instanceof Person);
-      assert(p2.friends[0] instanceof Person);
-      assert.deepEqual(p2, p1);
-      assert.deepEqual(t.schema({exportAttrs: true}), schema);
+      const p1 = new Person([new Person()]);
+      const buf = t.binaryEncode(p1);
+      const p2 = t.binaryDecode(buf);
+      expect(p2 instanceof Person).toBeTruthy();
+      expect(p2.friends[0] instanceof Person).toBeTruthy();
+      expect(p2).toEqual(p1);
+      expect(t.schema({exportAttrs: true})).toEqual(schema);
     });
 
     test('recursive dereferencing name', () => {
@@ -3434,7 +3425,7 @@ suite('types', () => {
         }
       }
 
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           name: 'BoxedMap',
           type: 'record',
@@ -3449,15 +3440,15 @@ suite('types', () => {
         {logicalTypes: {box: BoxType}}
       );
 
-      let v = {foo: 'hi', bar: {baz: {}}};
-      assert(t.isValid({}));
-      assert(t.isValid(v));
-      assert.deepEqual(t.binaryDecode(t.binaryEncode(v)), v);
+      const v = {foo: 'hi', bar: {baz: {}}};
+      expect(t.isValid({})).toBeTruthy();
+      expect(t.isValid(v)).toBeTruthy();
+      expect(t.binaryDecode(t.binaryEncode(v))).toEqual(v);
     });
 
     test('resolve underlying > logical', () => {
-      let t1 = Type.forSchema({type: 'string'});
-      let t2 = Type.forSchema(
+      const t1 = Type.forSchema({type: 'string'});
+      const t2 = Type.forSchema(
         {
           type: 'long',
           logicalType: 'date',
@@ -3465,37 +3456,37 @@ suite('types', () => {
         {logicalTypes}
       );
 
-      let d1 = new Date(Date.now());
-      let buf = t1.binaryEncode('' + d1);
-      let res = t2.createResolver(t1);
-      assert.throws(() => {
+      const d1 = new Date(Date.now());
+      const buf = t1.binaryEncode('' + d1);
+      const res = t2.createResolver(t1);
+      expect(() => {
         t2.createResolver(Type.forSchema('float'));
-      });
-      let d2 = t2.binaryDecode(buf, res);
-      assert.deepEqual('' + d2, '' + d1); // Rounding error on date objects.
+      }).toThrow();
+      const d2 = t2.binaryDecode(buf, res);
+      expect('' + d2).toEqual('' + d1); // Rounding error on date objects.
     });
 
     test('resolve logical > underlying', () => {
-      let t1 = Type.forSchema(
+      const t1 = Type.forSchema(
         {
           type: 'long',
           logicalType: 'date',
         },
         {logicalTypes}
       );
-      let t2 = Type.forSchema({type: 'double'}); // Note long > double too.
+      const t2 = Type.forSchema({type: 'double'}); // Note long > double too.
 
-      let d = new Date(Date.now());
-      let buf = t1.binaryEncode(d);
-      let res = t2.createResolver(t1);
-      assert.throws(() => {
+      const d = new Date(Date.now());
+      const buf = t1.binaryEncode(d);
+      const res = t2.createResolver(t1);
+      expect(() => {
         Type.forSchema('int').createResolver(t1);
-      });
-      assert.equal(t2.binaryDecode(buf, res), +d);
+      }).toThrow();
+      expect(t2.binaryDecode(buf, res)).toBe(+d);
     });
 
     test('resolve logical type into a schema without the field', () => {
-      let t1 = Type.forSchema(
+      const t1 = Type.forSchema(
         {
           name: 'Person',
           type: 'record',
@@ -3506,7 +3497,7 @@ suite('types', () => {
         },
         {logicalTypes}
       );
-      let t2 = Type.forSchema(
+      const t2 = Type.forSchema(
         {
           name: 'Person',
           type: 'record',
@@ -3515,22 +3506,22 @@ suite('types', () => {
         {logicalTypes}
       );
 
-      let buf = t1.binaryEncode({age: 12, time: new Date()});
+      const buf = t1.binaryEncode({age: 12, time: new Date()});
 
-      let res = t2.createResolver(t1);
-      let decoded = t2.binaryDecode(buf, res);
-      assert.equal(decoded.age, 12);
-      assert.equal(decoded.time, undefined);
+      const res = t2.createResolver(t1);
+      const decoded = t2.binaryDecode(buf, res);
+      expect(decoded.age).toBe(12);
+      expect(decoded.time).toBe(undefined);
     });
 
     test('resolve union of logical > union of logical', () => {
-      let t = types.RealType.forSchema(
-        ['null', {type: 'int', logicalType: 'age'}],
-        {logicalTypes, wrapUnions: true}
-      );
-      let resolver = t.createResolver(t);
-      let v = {int: 34};
-      assert.deepEqual(t.binaryDecode(t.binaryEncode(v), resolver), v);
+      const t = Type.forSchema(['null', {type: 'int', logicalType: 'age'}], {
+        logicalTypes,
+        wrapUnions: true,
+      });
+      const resolver = t.createResolver(t);
+      const v = {int: 34};
+      expect(t.binaryDecode(t.binaryEncode(v), resolver)).toEqual(v);
     });
 
     test('even integer', () => {
@@ -3547,38 +3538,40 @@ suite('types', () => {
         }
       }
 
-      let opts = {logicalTypes: {'even-integer': EvenIntType}};
-      let t = Type.forSchema({type: 'long', logicalType: 'even-integer'}, opts);
-      assert(t.isValid(2));
-      assert(!t.isValid(3));
-      assert(!t.isValid('abc'));
-      assert.equal(t.binaryDecode(Buffer.from([4])), 2);
-      assert.equal(t.clone(4), 4);
-      assert.equal(t.jsonDecode(JSON.parse('6')), 6);
-      assert.equal(t.schema(), 'long');
-      assert.deepEqual(
-        JSON.stringify(t.schema({exportAttrs: true})),
+      const opts = {logicalTypes: {'even-integer': EvenIntType}};
+      const t = Type.forSchema(
+        {type: 'long', logicalType: 'even-integer'},
+        opts
+      );
+      expect(t.isValid(2)).toBeTruthy();
+      expect(!t.isValid(3)).toBeTruthy();
+      expect(!t.isValid('abc')).toBeTruthy();
+      expect(t.binaryDecode(Buffer.from([4]))).toBe(2);
+      expect(t.clone(4)).toBe(4);
+      expect(t.jsonDecode(JSON.parse('6'))).toBe(6);
+      expect(t.schema()).toBe('long');
+      expect(JSON.stringify(t.schema({exportAttrs: true}))).toEqual(
         '{"type":"long","logicalType":"even-integer"}'
       );
-      assert(types.RealType.isType(t));
-      assert(!types.RealType.isType(t, 'int'));
-      assert(types.RealType.isType(t, 'logical'));
-      assert.throws(() => {
+      expect(sut.RealType.isType(t)).toBeTruthy();
+      expect(!sut.RealType.isType(t, 'int')).toBeTruthy();
+      expect(sut.RealType.isType(t, 'logical')).toBeTruthy();
+      expect(() => {
         t.clone(3);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.jsonDecode(JSON.parse('5'));
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.binaryEncode(3);
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         t.binaryDecode(Buffer.from([2]));
-      });
+      }).toThrow();
     });
 
     test('inside unwrapped union', () => {
-      let t = types.RealType.forSchema(
+      const t = Type.forSchema(
         [
           'null',
           {type: 'long', logicalType: 'age'},
@@ -3586,31 +3579,30 @@ suite('types', () => {
         ],
         {logicalTypes}
       );
-      assert(t.isValid(new Date()));
-      assert(t.isValid(34));
-      assert(t.isValid(null));
-      assert(!t.isValid(-123));
+      expect(t.isValid(new Date())).toBeTruthy();
+      expect(t.isValid(34)).toBeTruthy();
+      expect(t.isValid(null)).toBeTruthy();
+      expect(!t.isValid(-123)).toBeTruthy();
     });
 
     test('inside unwrapped union ambiguous conversion', () => {
-      let t = types.RealType.forSchema(
-        ['long', {type: 'int', logicalType: 'age'}],
-        {logicalTypes}
-      );
-      assert(t.isValid(-34));
-      assert.throws(() => {
+      const t = Type.forSchema(['long', {type: 'int', logicalType: 'age'}], {
+        logicalTypes,
+      });
+      expect(t.isValid(-34)).toBeTruthy();
+      expect(() => {
         t.isValid(32);
-      }, /ambiguous/);
+      }).toThrow(/ambiguous/);
     });
 
     test('inside unwrapped union with duplicate underlying type', () => {
       class FooType extends LogicalType {}
-      assert.throws(() => {
-        types.RealType.forSchema(['int', {type: 'int', logicalType: 'foo'}], {
+      expect(() => {
+        Type.forSchema(['int', {type: 'int', logicalType: 'foo'}], {
           logicalTypes: {foo: FooType},
           wrapUnions: false,
         });
-      }, /duplicate/);
+      }).toThrow(/duplicate/);
     });
 
     test('inside wrapped union', () => {
@@ -3627,12 +3619,12 @@ suite('types', () => {
         }
       }
 
-      let t = types.RealType.forSchema([{type: 'int', logicalType: 'even'}], {
+      const t = Type.forSchema([{type: 'int', logicalType: 'even'}], {
         logicalTypes: {even: EvenIntType},
         wrapUnions: true,
       });
-      assert(t.isValid({int: 2}));
-      assert(!t.isValid({int: 3}));
+      expect(t.isValid({int: 2})).toBeTruthy();
+      expect(!t.isValid({int: 3})).toBeTruthy();
     });
 
     test('of records inside wrapped union', () => {
@@ -3645,7 +3637,7 @@ suite('types', () => {
         }
       }
 
-      let t = types.RealType.forSchema(
+      const t = Type.forSchema(
         [
           {
             type: 'record',
@@ -3662,15 +3654,15 @@ suite('types', () => {
         ],
         {logicalTypes: {pt: PassThroughType}, wrapUnions: true}
       );
-      assert(t.isValid({A: {a: 123}}));
-      assert(t.isValid({B: {b: 456}}));
-      assert(!t.isValid({B: {a: 456}}));
+      expect(t.isValid({A: {a: 123}})).toBeTruthy();
+      expect(t.isValid({B: {b: 456}})).toBeTruthy();
+      expect(!t.isValid({B: {a: 456}})).toBeTruthy();
     });
 
     // Unions are slightly tricky to override with logical types since their
     // schemas aren't represented as objects.
     suite('union logical types', () => {
-      let schema = [
+      const schema = [
         'null',
         {
           name: 'Person',
@@ -3683,12 +3675,13 @@ suite('types', () => {
       ];
 
       function createUnionTypeHook(Type) {
-        let visited = [];
+        const visited: unknown[] = [];
         return function (schema, opts) {
           if (Array.isArray(schema) && !~visited.indexOf(schema)) {
             visited.push(schema);
             return new Type(schema, opts);
           }
+          return undefined;
         };
       }
 
@@ -3703,7 +3696,7 @@ suite('types', () => {
        */
       class UnwrappedUnionType extends LogicalType {
         _fromValue(val) {
-          return val === null ? null : val[Object.keys(val)[0]];
+          return val === null ? null : val[Object.keys(val)[0]!];
         }
 
         _toValue(any) {
@@ -3712,21 +3705,21 @@ suite('types', () => {
       }
 
       test('unwrapped', () => {
-        let t1 = Type.forSchema(schema, {
+        const t1 = Type.forSchema(schema, {
           typeHook: createUnionTypeHook(UnwrappedUnionType),
           wrapUnions: true,
         });
-        let obj = {name: 'Ann', age: 23};
-        assert(t1.isValid(obj));
-        let buf = t1.binaryEncode(obj);
-        let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(t2.binaryDecode(buf), {
+        const obj = {name: 'Ann', age: 23};
+        expect(t1.isValid(obj)).toBeTruthy();
+        const buf = t1.binaryEncode(obj);
+        const t2 = Type.forSchema(schema, {wrapUnions: true});
+        expect(t2.binaryDecode(buf)).toEqual({
           Person: {name: 'Ann', age: {int: 23}},
         });
       });
 
       test('unwrapped with nested logical types', () => {
-        let schema = [
+        const schema = [
           'null',
           {
             type: 'record',
@@ -3739,16 +3732,16 @@ suite('types', () => {
             ],
           },
         ];
-        let t1 = Type.forSchema(schema, {
+        const t1 = Type.forSchema(schema, {
           logicalTypes: {'timestamp-millis': DateType},
           typeHook: createUnionTypeHook(UnwrappedUnionType),
           wrapUnions: true,
         });
-        let obj = {date: new Date(1234)};
-        assert(t1.isValid(obj));
-        let buf = t1.binaryEncode(obj);
-        let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(t2.binaryDecode(buf), {Foo: {date: {long: 1234}}});
+        const obj = {date: new Date(1234)};
+        expect(t1.isValid(obj)).toBeTruthy();
+        const buf = t1.binaryEncode(obj);
+        const t2 = Type.forSchema(schema, {wrapUnions: true});
+        expect(t2.binaryDecode(buf)).toEqual({Foo: {date: {long: 1234}}});
       });
 
       test('optional', () => {
@@ -3768,7 +3761,7 @@ suite('types', () => {
         class OptionalType extends LogicalType {
           constructor(schema, opts) {
             super(schema, opts);
-            let type = this.underlyingType.types[1];
+            const type = this.underlyingType.types[1];
             this.name = type.branchName;
           }
 
@@ -3780,21 +3773,21 @@ suite('types', () => {
             if (any === null) {
               return null;
             }
-            let obj = {};
+            const obj = {};
             obj[this.name] = any;
             return obj;
           }
         }
 
-        let t1 = Type.forSchema(schema, {
+        const t1 = Type.forSchema(schema, {
           typeHook: createUnionTypeHook(OptionalType),
           wrapUnions: true,
         });
-        let obj = {name: 'Ann', age: 23};
-        assert(t1.isValid(obj));
-        let buf = t1.binaryEncode(obj);
-        let t2 = Type.forSchema(schema, {wrapUnions: true});
-        assert.deepEqual(t2.binaryDecode(buf), {
+        const obj = {name: 'Ann', age: 23};
+        expect(t1.isValid(obj)).toBeTruthy();
+        const buf = t1.binaryEncode(obj);
+        const t2 = Type.forSchema(schema, {wrapUnions: true});
+        expect(t2.binaryDecode(buf)).toEqual({
           Person: {name: 'Ann', age: {int: 23}},
         });
       });
@@ -3803,22 +3796,22 @@ suite('types', () => {
 
   suite('Type.forSchema', () => {
     test('null type', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema(null);
-      });
+      }).toThrow();
     });
 
     test('unknown types', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema('a');
-      });
-      assert.throws(() => {
+      }).toThrow();
+      expect(() => {
         Type.forSchema({type: 'b'});
-      });
+      }).toThrow();
     });
 
     test('namespaced type', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Human',
         namespace: 'earth',
@@ -3841,13 +3834,13 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(type.name, 'earth.Human');
-      assert.equal(type.fields[0].type.name, 'all.Id');
-      assert.equal(type.fields[1].type.name, 'all.Alien');
+      expect(type.name).toBe('earth.Human');
+      expect(type.fields[0].type.name).toBe('all.Id');
+      expect(type.fields[1].type.name).toBe('all.Alien');
     });
 
     test('namespace scope', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Human',
         namespace: 'earth',
@@ -3862,13 +3855,13 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(type.name, 'earth.Human');
-      assert.equal(type.fields[0].type.name, 'all.Id');
-      assert.equal(type.fields[1].type.name, 'earth.Id');
+      expect(type.name).toBe('earth.Human');
+      expect(type.fields[0].type.name).toBe('all.Id');
+      expect(type.fields[1].type.name).toBe('earth.Id');
     });
 
     test('namespace reset', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Human',
         namespace: 'earth',
@@ -3883,24 +3876,24 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(type.name, 'earth.Human');
-      assert.equal(type.fields[0].type.name, 'earth.Id');
-      assert.equal(type.fields[1].type.name, 'Id');
+      expect(type.name).toBe('earth.Human');
+      expect(type.fields[0].type.name).toBe('earth.Id');
+      expect(type.fields[1].type.name).toBe('Id');
     });
 
     test('namespace reset with qualified name', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'earth.Human',
         namespace: '',
         fields: [{name: 'id', type: {type: 'fixed', name: 'Id', size: 2}}],
       });
-      assert.equal(type.name, 'earth.Human');
-      assert.equal(type.fields[0].type.name, 'Id');
+      expect(type.name).toBe('earth.Human');
+      expect(type.fields[0].type.name).toBe('Id');
     });
 
     test('absolute reference', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         namespace: 'earth',
         name: 'Human',
@@ -3913,65 +3906,65 @@ suite('types', () => {
           {name: 'id3', type: '.string'}, // Also works with primitives.
         ],
       });
-      assert.equal(type.name, 'earth.Human');
-      assert.equal(type.fields[1].type.name, 'Id');
+      expect(type.name).toBe('earth.Human');
+      expect(type.fields[1].type.name).toBe('Id');
     });
 
     test('wrapped primitive', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'nothing', type: {type: 'null'}}],
       });
-      assert.strictEqual(type.fields[0].type.constructor, builtins.NullType);
+      expect(type.fields[0].type.constructor).toBe(builtins.NullType);
     });
 
     test('fromBuffer truncated', () => {
-      let type = Type.forSchema('int');
-      assert.throws(() => {
+      const type = Type.forSchema('int');
+      expect(() => {
         type.binaryDecode(Buffer.from([128]));
-      });
+      }).toThrow();
     });
 
     test('fromBuffer bad resolver', () => {
-      let type = Type.forSchema('int');
-      assert.throws(() => {
+      const type = Type.forSchema('int');
+      expect(() => {
         type.binaryDecode(Buffer.from([0]), 123, {});
-      });
+      }).toThrow();
     });
 
     test('fromBuffer trailing', () => {
-      let type = Type.forSchema('int');
-      assert.throws(() => {
+      const type = Type.forSchema('int');
+      expect(() => {
         type.binaryDecode(Buffer.from([0, 2]));
-      });
+      }).toThrow();
     });
 
     test('fromBuffer trailing with resolver', () => {
-      let type = Type.forSchema('int');
-      let resolver = type.createResolver(Type.forSchema(['int']));
-      assert.equal(type.binaryDecode(Buffer.from([0, 2]), resolver), 1);
+      const type = Type.forSchema('int');
+      const resolver = type.createResolver(Type.forSchema(['int']));
+      expect(type.binaryDecode(Buffer.from([0, 2]), resolver)).toBe(1);
     });
 
     test('toBuffer', () => {
-      let type = Type.forSchema('int');
-      assert.throws(() => {
+      const type = Type.forSchema('int');
+      expect(() => {
         type.binaryEncode('abc');
-      });
-      assert.doesNotThrow(() => {
+      }).toThrow();
+      expect(() => {
         type.binaryEncode(123);
-      });
+      }).not.toThrow();
     });
 
     test('toBuffer and resize', () => {
-      let type = Type.forSchema('string');
-      assert.deepEqual(type.binaryEncode('\x01', 1), Buffer.from([2, 1]));
+      const type = Type.forSchema('string');
+      expect(type.binaryEncode('\x01', 1)).toEqual(Buffer.from([2, 1]));
     });
 
     test('type hook', () => {
-      let refs = [];
-      let ts = [];
-      let o = {
+      const refs: unknown[] = [];
+      const ts: {name: string}[] = [];
+      const o = {
         type: 'record',
         name: 'Human',
         fields: [
@@ -3980,17 +3973,17 @@ suite('types', () => {
         ],
       };
       Type.forSchema(o, {typeHook: hook});
-      assert.equal(ts.length, 1);
-      assert.equal(ts[0].name, 'Human');
+      expect(ts.length).toBe(1);
+      expect(ts[0]!.name).toBe('Human');
 
       function hook(schema, opts) {
         if (~refs.indexOf(schema)) {
           // Already seen this schema.
-          return;
+          return undefined;
         }
         refs.push(schema);
 
-        let type = Type.forSchema(schema, opts);
+        const type = Type.forSchema(schema, opts);
         if (type instanceof builtins.RecordType) {
           ts.push(type);
         }
@@ -3999,9 +3992,9 @@ suite('types', () => {
     });
 
     test('type hook invalid return value', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({type: 'int'}, {typeHook: hook});
-      });
+      }).toThrow();
 
       function hook() {
         return 'int';
@@ -4009,36 +4002,37 @@ suite('types', () => {
     });
 
     test('type hook for aliases', () => {
-      let a1 = {
+      const a1 = {
         type: 'record',
         name: 'R1',
         fields: [{name: 'r2', type: 'R2'}],
       };
-      let a2 = {
+      const a2 = {
         type: 'record',
         name: 'R2',
         fields: [{name: 'r1', type: 'R1'}],
       };
-      let opts = {typeHook: hook, registry: {}};
+      const opts = {typeHook: hook, registry: {}};
       Type.forSchema(a1, opts);
-      assert.deepEqual(Object.keys(opts.registry), ['R1', 'R2']);
+      expect(Object.keys(opts.registry)).toEqual(['R1', 'R2']);
 
       function hook(name, opts) {
         if (name === 'R2') {
           return Type.forSchema(a2, opts);
         }
+        return undefined;
       }
     });
 
     test('fingerprint', () => {
-      let t = Type.forSchema('int');
-      let buf = Buffer.from('ef524ea1b91e73173d938ade36c1db32', 'hex');
-      assert.deepEqual(t.fingerprint('md5'), buf);
-      assert.deepEqual(t.fingerprint(), buf);
+      const t = Type.forSchema('int');
+      const buf = Buffer.from('ef524ea1b91e73173d938ade36c1db32', 'hex');
+      expect(t.fingerprint('md5')).toEqual(buf);
+      expect(t.fingerprint()).toEqual(buf);
     });
 
     test('getSchema default', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Human',
         fields: [
@@ -4046,7 +4040,7 @@ suite('types', () => {
           {name: 'id2', type: ['null', 'string'], default: null},
         ],
       });
-      assert.deepEqual(type.schema(), {
+      expect(type.schema()).toEqual({
         type: 'record',
         name: 'Human',
         fields: [
@@ -4057,7 +4051,7 @@ suite('types', () => {
     });
 
     test('invalid unwrapped union default', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema(
           {
             name: 'Person',
@@ -4066,24 +4060,24 @@ suite('types', () => {
           },
           {wrapUnions: false}
         );
-      }, /invalid "null"/);
+      }).toThrow(/invalid "null"/);
     });
 
     test('anonymous types', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         type: 'record',
         fields: [{name: 'foo', type: 'int'}],
       });
-      assert.strictEqual(t.name, undefined);
-      assert.strictEqual(t.branchName, 'record');
-      assert(t.isValid({foo: 3}));
-      assert.throws(() => {
+      expect(t.name).toBe(undefined);
+      expect(t.branchName).toBe('record');
+      expect(t.isValid({foo: 3})).toBeTruthy();
+      expect(() => {
         Type.forSchema({name: '', type: 'record', fields: []});
-      });
+      }).toThrow();
     });
 
     test('auto union wrapping', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'record',
           fields: [
@@ -4093,8 +4087,12 @@ suite('types', () => {
         },
         {wrapUnions: 'AUTO'}
       );
-      assert(Type.isType(t.field('wrapped').type, 'union:wrapped'));
-      assert(Type.isType(t.field('unwrapped').type, 'union:unwrapped'));
+      expect(
+        Type.isType(t.field('wrapped').type, 'union:wrapped')
+      ).toBeTruthy();
+      expect(
+        Type.isType(t.field('unwrapped').type, 'union:unwrapped')
+      ).toBeTruthy();
     });
 
     test('union projection', () => {
@@ -4113,10 +4111,7 @@ suite('types', () => {
       let callsToWrapUnions = 0;
       const wrapUnions = (types) => {
         callsToWrapUnions++;
-        assert.deepEqual(
-          types.map((t) => t.name),
-          ['Dog', 'Cat']
-        );
+        expect(types.map((t) => t.name)).toEqual(['Dog', 'Cat']);
         return (animal) => {
           const animalType = ((animal) => {
             if ('bark' in animal) {
@@ -4133,12 +4128,12 @@ suite('types', () => {
       // Ambiguous, but we have a projection function
       const Animal = Type.forSchema(animalTypes, {wrapUnions});
       Animal.binaryEncode({meow: '🐈'});
-      assert.equal(callsToWrapUnions, 1);
-      assert.throws(() => Animal.binaryEncode({snap: '🐊'}), /Unknown animal/);
+      expect(callsToWrapUnions).toBe(1);
+      expect(() => Animal.binaryEncode({snap: '🐊'})).toThrow(/Unknown animal/);
     });
 
     test('union projection with fallback', () => {
-      let t = Type.forSchema(
+      const t = Type.forSchema(
         {
           type: 'record',
           fields: [
@@ -4147,175 +4142,177 @@ suite('types', () => {
         },
         {wrapUnions: () => undefined}
       );
-      assert(Type.isType(t.field('wrapped').type, 'union:wrapped'));
+      expect(
+        Type.isType(t.field('wrapped').type, 'union:wrapped')
+      ).toBeTruthy();
     });
 
     test('invalid wrap unions option', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema('string', {wrapUnions: 'FOO'});
-      }, /invalid wrap unions option/);
-      assert.throws(() => {
+      }).toThrow(/invalid wrap unions option/);
+      expect(() => {
         Type.forSchema('string', {wrapUnions: 123});
-      }, /invalid wrap unions option/);
+      }).toThrow(/invalid wrap unions option/);
     });
   });
 
   suite('jsonDecode', () => {
     test('int', () => {
-      let t = Type.forSchema('int');
-      assert.equal(t.jsonDecode(JSON.parse('2')), 2);
-      assert.throws(() => {
+      const t = Type.forSchema('int');
+      expect(t.jsonDecode(JSON.parse('2'))).toBe(2);
+      expect(() => {
         t.jsonDecode(JSON.parse('"a"'));
-      });
+      }).toThrow();
     });
 
     test('string', () => {
-      let t = Type.forSchema('string');
-      assert.equal(t.jsonDecode(JSON.parse('"2"')), '2');
-      assert.throws(() => {
+      const t = Type.forSchema('string');
+      expect(t.jsonDecode(JSON.parse('"2"'))).toBe('2');
+      expect(() => {
         t.jsonDecode(JSON.parse('a'));
-      });
+      }).toThrow();
     });
 
     test('coerce buffers', () => {
-      let t = Type.forSchema({
+      const t = Type.forSchema({
         name: 'Ids',
         type: 'record',
         fields: [{name: 'id1', type: {name: 'Id1', type: 'fixed', size: 2}}],
       });
-      let o = {id1: Buffer.from([0, 1])};
-      let s = '{"id1": "\\u0000\\u0001"}';
-      let c = t.jsonDecode(JSON.parse(s));
-      assert.deepEqual(c, o);
-      assert(c instanceof t.recordConstructor);
+      const o = {id1: Buffer.from([0, 1])};
+      const s = '{"id1": "\\u0000\\u0001"}';
+      const c = t.jsonDecode(JSON.parse(s));
+      expect(c).toEqual(o);
+      expect(c instanceof t.recordConstructor).toBeTruthy();
     });
   });
 
   suite('toString', () => {
     test('int', () => {
-      let t = Type.forSchema('int');
-      assert.equal(JSON.stringify(t.jsonEncode(2)), '2');
-      assert.throws(() => {
+      const t = Type.forSchema('int');
+      expect(JSON.stringify(t.jsonEncode(2))).toBe('2');
+      expect(() => {
         JSON.stringify(t.jsonEncode('a'));
-      });
+      }).toThrow();
     });
   });
 
   suite('resolve', () => {
     test('non type', () => {
-      let t = Type.forSchema({type: 'map', values: 'int'});
-      let obj = {type: 'map', values: 'int'};
-      assert.throws(() => {
+      const t = Type.forSchema({type: 'map', values: 'int'});
+      const obj = {type: 'map', values: 'int'};
+      expect(() => {
         t.createResolver(obj);
-      });
+      }).toThrow();
     });
 
     test('union to valid wrapped union', () => {
-      let t1 = Type.forSchema(['int', 'string']);
-      let t2 = Type.forSchema(['null', 'string', 'long'], {wrapUnions: true});
-      let resolver = t2.createResolver(t1);
-      let buf = t1.binaryEncode(12);
-      assert.deepEqual(t2.binaryDecode(buf, resolver), {long: 12});
+      const t1 = Type.forSchema(['int', 'string']);
+      const t2 = Type.forSchema(['null', 'string', 'long'], {wrapUnions: true});
+      const resolver = t2.createResolver(t1);
+      const buf = t1.binaryEncode(12);
+      expect(t2.binaryDecode(buf, resolver)).toEqual({long: 12});
     });
 
     test('union to invalid union', () => {
-      let t1 = Type.forSchema(['int', 'string']);
-      let t2 = Type.forSchema(['null', 'long']);
-      assert.throws(() => {
+      const t1 = Type.forSchema(['int', 'string']);
+      const t2 = Type.forSchema(['null', 'long']);
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
     });
 
     test('wrapped union to non union', () => {
-      let t1 = Type.forSchema(['int', 'long'], {wrapUnions: true});
-      let t2 = Type.forSchema('long');
-      let resolver = t2.createResolver(t1);
+      const t1 = Type.forSchema(['int', 'long'], {wrapUnions: true});
+      const t2 = Type.forSchema('long');
+      const resolver = t2.createResolver(t1);
       let buf = t1.binaryEncode({int: 12});
-      assert.equal(t2.binaryDecode(buf, resolver), 12);
+      expect(t2.binaryDecode(buf, resolver)).toBe(12);
       buf = Buffer.from([4, 0]);
-      assert.throws(() => {
+      expect(() => {
         t2.binaryDecode(buf, resolver);
-      });
+      }).toThrow();
     });
 
     test('union to non union', () => {
-      let t1 = Type.forSchema(['bytes', 'string']);
-      let t2 = Type.forSchema('bytes');
-      let resolver = t2.createResolver(t1);
-      let buf = t1.binaryEncode('\x01\x02');
-      assert.deepEqual(t2.binaryDecode(buf, resolver), Buffer.from([1, 2]));
+      const t1 = Type.forSchema(['bytes', 'string']);
+      const t2 = Type.forSchema('bytes');
+      const resolver = t2.createResolver(t1);
+      const buf = t1.binaryEncode('\x01\x02');
+      expect(t2.binaryDecode(buf, resolver)).toEqual(Buffer.from([1, 2]));
     });
 
     test('union to invalid non union', () => {
-      let t1 = Type.forSchema(['int', 'long'], {wrapUnions: true});
-      let t2 = Type.forSchema('int');
-      assert.throws(() => {
+      const t1 = Type.forSchema(['int', 'long'], {wrapUnions: true});
+      const t2 = Type.forSchema('int');
+      expect(() => {
         t2.createResolver(t1);
-      });
+      }).toThrow();
     });
 
     test('anonymous types', () => {
-      let t1 = Type.forSchema({type: 'fixed', size: 2});
-      let t2 = Type.forSchema({
+      const t1 = Type.forSchema({type: 'fixed', size: 2});
+      const t2 = Type.forSchema({
         type: 'fixed',
         size: 2,
         namespace: 'foo',
         aliases: ['Id'],
       });
-      let t3 = Type.forSchema({type: 'fixed', size: 2, name: 'foo.Id'});
-      assert.throws(() => {
+      const t3 = Type.forSchema({type: 'fixed', size: 2, name: 'foo.Id'});
+      expect(() => {
         t1.createResolver(t3);
-      });
-      assert.doesNotThrow(() => {
+      }).toThrow();
+      expect(() => {
         t2.createResolver(t3);
-      });
-      assert.doesNotThrow(() => {
+      }).not.toThrow();
+      expect(() => {
         t3.createResolver(t1);
-      });
+      }).not.toThrow();
     });
 
     test('ignore namespaces', () => {
-      let t1 = Type.forSchema({type: 'fixed', name: 'foo.Two', size: 2});
-      let t2 = Type.forSchema({
+      const t1 = Type.forSchema({type: 'fixed', name: 'foo.Two', size: 2});
+      const t2 = Type.forSchema({
         type: 'fixed',
         size: 2,
         name: 'bar.Deux',
         aliases: ['bar.Two'],
       });
-      assert.throws(() => {
+      expect(() => {
         t1.createResolver(t2);
-      });
-      assert.doesNotThrow(() => {
+      }).toThrow();
+      expect(() => {
         t2.createResolver(t1, {ignoreNamespaces: true});
-      });
-      let t3 = Type.forSchema({type: 'fixed', size: 2, name: 'Two'});
-      assert.throws(() => {
+      }).not.toThrow();
+      const t3 = Type.forSchema({type: 'fixed', size: 2, name: 'Two'});
+      expect(() => {
         t3.createResolver(t1);
-      });
-      assert.doesNotThrow(() => {
+      }).toThrow();
+      expect(() => {
         t3.createResolver(t1, {ignoreNamespaces: true});
-      });
+      }).not.toThrow();
     });
   });
 
   suite('type references', () => {
     test('null', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema(null);
-      }, /did you mean/);
+      }).toThrow(/did you mean/);
     });
 
     test('existing', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [{name: 'so', type: 'Person'}],
       });
-      assert.strictEqual(type, type.fields[0].type);
+      expect(type).toBe(type.fields[0].type);
     });
 
     test('namespaced', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -4330,12 +4327,12 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(type.name, 'Person');
-      assert.equal(type.fields[0].type.name, 'a.Person');
+      expect(type.name).toBe('Person');
+      expect(type.fields[0].type.name).toBe('a.Person');
     });
 
     test('namespaced global', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: '.Person',
         namespace: 'earth',
@@ -4346,12 +4343,12 @@ suite('types', () => {
           },
         ],
       });
-      assert.equal(type.name, 'Person');
-      assert.equal(type.fields[0].type.name, 'earth.Gender');
+      expect(type.name).toBe('Person');
+      expect(type.fields[0].type.name).toBe('earth.Gender');
     });
 
     test('redefining', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
@@ -4366,229 +4363,221 @@ suite('types', () => {
             },
           ],
         });
-      });
+      }).toThrow();
     });
 
     test('missing', () => {
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({
           type: 'record',
           name: 'Person',
           fields: [{name: 'so', type: 'Friend'}],
         });
-      });
+      }).toThrow();
     });
 
     test('redefining primitive', () => {
-      assert.throws(
-        // Unqualified.
-        () => {
-          Type.forSchema({type: 'fixed', name: 'int', size: 2});
-        }
-      );
-      assert.throws(
-        // Qualified.
-        () => {
-          Type.forSchema({type: 'fixed', name: 'int', size: 2, namespace: 'a'});
-        }
-      );
+      expect(() => {
+        Type.forSchema({type: 'fixed', name: 'int', size: 2});
+      }).toThrow();
+      expect(() => {
+        Type.forSchema({type: 'fixed', name: 'int', size: 2, namespace: 'a'});
+      }).toThrow();
     });
 
     test('aliases', () => {
-      let type = Type.forSchema({
+      const type = Type.forSchema({
         type: 'record',
         name: 'Person',
         namespace: 'a',
         aliases: ['Human', 'b.Being'],
         fields: [{name: 'age', type: 'int'}],
       });
-      assert.deepEqual(type.aliases, ['a.Human', 'b.Being']);
+      expect(type.aliases).toEqual(['a.Human', 'b.Being']);
     });
 
     test('invalid', () => {
       // Name.
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({type: 'fixed', name: 'ID$', size: 3});
-      });
+      }).toThrow();
       // Namespace.
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({type: 'fixed', name: 'ID', size: 3, namespace: '1a'});
-      });
+      }).toThrow();
       // Qualified.
-      assert.throws(() => {
+      expect(() => {
         Type.forSchema({type: 'fixed', name: 'a.2.ID', size: 3});
-      });
+      }).toThrow();
     });
 
     test('anonymous types', () => {
-      let t = Type.forSchema([
+      const t = Type.forSchema([
         {type: 'enum', symbols: ['A']},
         'int',
         {type: 'record', fields: [{name: 'foo', type: 'string'}]},
       ]);
-      assert.equal(
-        JSON.stringify(t.schema()),
-        '[{"type":"enum","symbols":["A"]},"int",{"type":"record","fields":[{"name":"foo","type":"string"}]}]'
+      expect(JSON.stringify(t.schema())).toBe(
+        '[{"type":"enum","symbols":["A"]},"int",{"type":"record","fields":[' +
+          '{"name":"foo","type":"string"}]}]'
       );
     });
   });
 
   suite('decode', () => {
     test('long valid', () => {
-      let t = Type.forSchema('long');
-      let buf = Buffer.from([0, 128, 2, 0]);
-      let res = t.binaryDecodeAt(buf, 1);
-      assert.deepEqual(res, {value: 128, offset: 3});
+      const t = Type.forSchema('long');
+      const buf = Buffer.from([0, 128, 2, 0]);
+      const res = t.binaryDecodeAt(buf, 1);
+      expect(res).toEqual({value: 128, offset: 3});
     });
 
     test('bytes invalid', () => {
-      let t = Type.forSchema('bytes');
-      let buf = Buffer.from([4, 1]);
-      let res = t.binaryDecodeAt(buf, 0);
-      assert.deepEqual(res, {value: undefined, offset: -1});
+      const t = Type.forSchema('bytes');
+      const buf = Buffer.from([4, 1]);
+      const res = t.binaryDecodeAt(buf, 0);
+      expect(res).toEqual({value: undefined, offset: -1});
     });
   });
 
   suite('encode', () => {
     test('int valid', () => {
-      let t = Type.forSchema('int');
-      let buf = Buffer.alloc(2);
+      const t = Type.forSchema('int');
+      const buf = Buffer.alloc(2);
       buf.fill(0);
-      let n = t.binaryEncodeAt(5, buf, 1);
-      assert.equal(n, 2);
-      assert.deepEqual(buf, Buffer.from([0, 10]));
+      const n = t.binaryEncodeAt(5, buf, 1);
+      expect(n).toBe(2);
+      expect(buf).toEqual(Buffer.from([0, 10]));
     });
 
     test('too short', () => {
-      let t = Type.forSchema('string');
-      let buf = Buffer.alloc(1);
-      let n = t.binaryEncodeAt('\x01\x02', buf, 0);
-      assert.equal(n, -2);
+      const t = Type.forSchema('string');
+      const buf = Buffer.alloc(1);
+      const n = t.binaryEncodeAt('\x01\x02', buf, 0);
+      expect(n).toBe(-2);
     });
 
     test('invalid', () => {
-      let t = Type.forSchema('float');
-      let buf = Buffer.alloc(2);
-      assert.throws(() => {
+      const t = Type.forSchema('float');
+      const buf = Buffer.alloc(2);
+      expect(() => {
         t.binaryEncodeAt('hi', buf, 0);
-      });
+      }).toThrow();
     });
 
     test('invalid offset', () => {
-      let t = Type.forSchema('string');
-      let buf = Buffer.alloc(2);
-      assert.throws(() => {
+      const t = Type.forSchema('string');
+      const buf = Buffer.alloc(2);
+      expect(() => {
         t.binaryEncodeAt('hi', buf, -1);
-      });
+      }).toThrow();
     });
   });
 
   suite('inspect', () => {
     test('type', () => {
-      assert.equal(Type.forSchema('int').inspect(), '<IntType>');
-      assert.equal(
-        Type.forSchema({type: 'map', values: 'string'}).inspect(),
+      expect(Type.forSchema('int').inspect()).toBe('<IntType>');
+      expect(Type.forSchema({type: 'map', values: 'string'}).inspect()).toBe(
         '<MapType {"values":"string"}>'
       );
-      assert.equal(
-        Type.forSchema({type: 'fixed', name: 'Id', size: 2}).inspect(),
-        '<FixedType "Id">'
-      );
+      expect(
+        Type.forSchema({type: 'fixed', name: 'Id', size: 2}).inspect()
+      ).toBe('<FixedType "Id">');
     });
 
     test('resolver', () => {
-      let t1 = Type.forSchema('int');
-      let t2 = Type.forSchema('double');
-      let resolver = t2.createResolver(t1);
-      assert.equal(resolver.inspect(), '<Resolver>');
+      const t1 = Type.forSchema('int');
+      const t2 = Type.forSchema('double');
+      const resolver = t2.createResolver(t1);
+      expect(resolver.inspect()).toBe('<Resolver>');
     });
   });
 
   test('equals', () => {
-    let t1 = Type.forSchema('int');
-    let t2 = Type.forSchema('int');
-    assert(t1.equals(t2));
-    assert(t2.equals(t1));
-    assert(!t1.equals(Type.forSchema('long')));
-    assert(!t1.equals(null));
+    const t1 = Type.forSchema('int');
+    const t2 = Type.forSchema('int');
+    expect(t1.equals(t2)).toBeTruthy();
+    expect(t2.equals(t1)).toBeTruthy();
+    expect(!t1.equals(Type.forSchema('long'))).toBeTruthy();
+    expect(!t1.equals(null)).toBeTruthy();
   });
 
   test('equals strict', () => {
-    let t1 = Type.forSchema({
+    const t1 = Type.forSchema({
       type: 'record',
       name: 'Foo',
       fields: [{name: 'foo', type: 'int', default: 0}],
     });
-    let t2 = Type.forSchema({
+    const t2 = Type.forSchema({
       type: 'record',
       name: 'Foo',
       fields: [{name: 'foo', type: 'int', default: 1}],
     });
-    assert(t1.equals(t2));
-    assert(!t1.equals(t2, {strict: true}));
+    expect(t1.equals(t2)).toBeTruthy();
+    expect(!t1.equals(t2, {strict: true})).toBeTruthy();
   });
 
   test('documentation', () => {
-    assert.strictEqual(Type.forSchema('int').doc, undefined);
-    let t1 = Type.forSchema({
+    expect(Type.forSchema('int').doc).toBe(undefined);
+    const t1 = Type.forSchema({
       type: 'record',
       doc: 'A foo.',
       fields: [{name: 'bar', doc: 'Bar', type: 'int'}],
     });
-    assert.equal(t1.doc, 'A foo.');
-    assert.equal(t1.field('bar').doc, 'Bar');
-    let t2 = Type.forSchema({type: 'int', doc: 'A foo.'});
-    assert.strictEqual(t2.doc, undefined);
+    expect(t1.doc).toBe('A foo.');
+    expect(t1.field('bar').doc).toBe('Bar');
+    const t2 = Type.forSchema({type: 'int', doc: 'A foo.'});
+    expect(t2.doc).toBe(undefined);
   });
 
   test('isType', () => {
-    let t = Type.forSchema('int');
-    assert(types.RealType.isType(t));
-    assert(types.RealType.isType(t, 'int'));
-    assert(!types.RealType.isType());
-    assert(!types.RealType.isType('int'));
-    assert(!types.RealType.isType(() => {}));
+    const t = Type.forSchema('int');
+    expect(sut.RealType.isType(t)).toBeTruthy();
+    expect(sut.RealType.isType(t, 'int')).toBeTruthy();
+    expect(!sut.RealType.isType()).toBeTruthy();
+    expect(!sut.RealType.isType('int')).toBeTruthy();
+    expect(!sut.RealType.isType(() => {})).toBeTruthy();
   });
 
   test('reset', () => {
-    types.RealType.__reset(0);
-    let t = Type.forSchema('string');
-    let buf = t.binaryEncode('\x01');
-    assert.deepEqual(buf, Buffer.from([2, 1]));
+    sut.RealType.__reset(0);
+    const t = Type.forSchema('string');
+    const buf = t.binaryEncode('\x01');
+    expect(buf).toEqual(Buffer.from([2, 1]));
   });
 
   suite('forTypes', () => {
-    let combine = Type.forTypes;
+    const combine = Type.forTypes;
 
     test('empty', () => {
-      assert.throws(() => {
+      expect(() => {
         combine([]);
-      });
+      }).toThrow();
     });
 
     test('numbers', () => {
-      let t1 = Type.forSchema('int');
-      let t2 = Type.forSchema('long');
-      let t3 = Type.forSchema('float');
-      let t4 = Type.forSchema('double');
-      assert.strictEqual(combine([t1, t2]), t2);
-      assert.strictEqual(combine([t1, t2, t3, t4]), t4);
-      assert.strictEqual(combine([t3, t2]), t3);
-      assert.strictEqual(combine([t2]), t2);
+      const t1 = Type.forSchema('int');
+      const t2 = Type.forSchema('long');
+      const t3 = Type.forSchema('float');
+      const t4 = Type.forSchema('double');
+      expect(combine([t1, t2])).toBe(t2);
+      expect(combine([t1, t2, t3, t4])).toBe(t4);
+      expect(combine([t3, t2])).toBe(t3);
+      expect(combine([t2])).toBe(t2);
     });
 
     test('string & int', () => {
-      let t1 = Type.forSchema('int');
-      let t2 = Type.forSchema('string');
+      const t1 = Type.forSchema('int');
+      const t2 = Type.forSchema('string');
       assertUnionsEqual(combine([t1, t2]), Type.forSchema(['int', 'string']));
     });
 
     test('records & maps', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'record',
         fields: [{name: 'foo', type: 'int', default: 2}],
       });
-      let t2 = Type.forSchema({type: 'map', values: 'string'});
+      const t2 = Type.forSchema({type: 'map', values: 'string'});
       let t3;
       t3 = combine([t1, t2]);
       assertUnionsEqual(t3.valuesType, Type.forSchema(['int', 'string']));
@@ -4597,39 +4586,39 @@ suite('types', () => {
     });
 
     test('arrays', () => {
-      let t1 = Type.forSchema({type: 'array', items: 'null'});
-      let t2 = Type.forSchema({type: 'array', items: 'int'});
-      let t3 = combine([t1, t2]);
+      const t1 = Type.forSchema({type: 'array', items: 'null'});
+      const t2 = Type.forSchema({type: 'array', items: 'int'});
+      const t3 = combine([t1, t2]);
       assertUnionsEqual(t3.itemsType, Type.forSchema(['null', 'int']));
     });
 
     test('field single default', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'record',
         fields: [{name: 'foo', type: 'int', default: 2}],
       });
-      let t2 = Type.forSchema({
+      const t2 = Type.forSchema({
         type: 'record',
         fields: [],
       });
-      let t3 = combine([t1, t2], {strictDefaults: true});
-      assert.deepEqual(t3.schema({exportAttrs: true}), {
+      const t3 = combine([t1, t2], {strictDefaults: true});
+      expect(t3.schema({exportAttrs: true})).toEqual({
         type: 'record',
         fields: [{name: 'foo', type: 'int', default: 2}],
       });
     });
 
     test('field multiple types default', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'record',
         fields: [{name: 'foo', type: 'string'}],
       });
-      let t2 = Type.forSchema({
+      const t2 = Type.forSchema({
         type: 'record',
         fields: [{name: 'foo', type: 'int', default: 2}],
       });
-      let t3 = combine([t1, t2], {strictDefaults: true});
-      assert.deepEqual(t3.schema({exportAttrs: true}), {
+      const t3 = combine([t1, t2], {strictDefaults: true});
+      expect(t3.schema({exportAttrs: true})).toEqual({
         type: 'record',
         fields: [
           // Int should be first in the union.
@@ -4639,20 +4628,20 @@ suite('types', () => {
     });
 
     test('missing fields no null default', () => {
-      let t1 = Type.forSchema({
+      const t1 = Type.forSchema({
         type: 'record',
         fields: [
           {name: 'foo', type: 'int'},
           {name: 'bar', type: 'string'},
         ],
       });
-      let t2 = Type.forSchema({
+      const t2 = Type.forSchema({
         type: 'record',
         fields: [{name: 'bar', type: 'string'}],
       });
       let t3;
       t3 = combine([t1, t2]);
-      assert.deepEqual(t3.schema({exportAttrs: true}), {
+      expect(t3.schema({exportAttrs: true})).toEqual({
         type: 'record',
         fields: [
           // The null branch should always be first here.
@@ -4673,6 +4662,7 @@ suite('types', () => {
           if (any === (any | 0) && any % 2 === 0) {
             return any / 2;
           }
+          return undefined;
         }
       }
 
@@ -4684,35 +4674,36 @@ suite('types', () => {
           if (any === (any | 0) && any % 2 === 1) {
             return any / 2;
           }
+          return undefined;
         }
       }
 
-      let opts = {logicalTypes: {even: EvenType, odd: OddType}};
+      const opts = {logicalTypes: {even: EvenType, odd: OddType}};
 
-      let t1 = Type.forSchema({type: 'int', logicalType: 'even'}, opts);
-      let t2 = Type.forSchema({type: 'long', logicalType: 'odd'}, opts);
+      const t1 = Type.forSchema({type: 'int', logicalType: 'even'}, opts);
+      const t2 = Type.forSchema({type: 'long', logicalType: 'odd'}, opts);
       assertUnionsEqual(combine([t1, t2]), Type.forSchema([t1, t2]));
-      assert.throws(() => {
+      expect(() => {
         combine([t1, t1]);
-      });
+      }).toThrow();
     });
 
     test('invalid wrapped union', () => {
-      let t1 = Type.forSchema(['int'], {wrapUnions: true});
-      let t2 = Type.forSchema('string');
-      assert.throws(() => {
+      const t1 = Type.forSchema(['int'], {wrapUnions: true});
+      const t2 = Type.forSchema('string');
+      expect(() => {
         combine([t1, t2]);
-      }, /cannot combine/);
+      }).toThrow(/cannot combine/);
     });
 
     test('error while creating wrapped union', () => {
-      let opts = {typeHook: hook, wrapUnions: false};
-      let t1 = Type.forSchema(['int'], {wrapUnions: true});
-      let t2 = Type.forSchema(['string'], {wrapUnions: true});
-      assert.throws(() => {
+      const opts = {typeHook: hook, wrapUnions: false};
+      const t1 = Type.forSchema(['int'], {wrapUnions: true});
+      const t2 = Type.forSchema(['string'], {wrapUnions: true});
+      expect(() => {
         combine([t1, t2], opts);
-      }, /foo/);
-      assert(!opts.wrapUnions);
+      }).toThrow(/foo/);
+      expect(!opts.wrapUnions).toBeTruthy();
 
       function hook() {
         throw new Error('foo');
@@ -4720,21 +4711,21 @@ suite('types', () => {
     });
 
     test('inconsistent wrapped union', () => {
-      let t1 = Type.forSchema([{type: 'fixed', name: 'Id', size: 2}], {
+      const t1 = Type.forSchema([{type: 'fixed', name: 'Id', size: 2}], {
         wrapUnions: true,
       });
-      let t2 = Type.forSchema([{type: 'fixed', name: 'Id', size: 3}], {
+      const t2 = Type.forSchema([{type: 'fixed', name: 'Id', size: 3}], {
         wrapUnions: true,
       });
-      assert.throws(() => {
+      expect(() => {
         combine([t1, t2]);
-      }, /inconsistent/);
+      }).toThrow(/inconsistent/);
     });
 
     test('valid wrapped unions', () => {
-      let opts = {wrapUnions: true};
-      let t1 = Type.forSchema(['int', 'string', 'null'], opts);
-      let t2 = Type.forSchema(['null', 'long'], opts);
+      const opts = {wrapUnions: true};
+      const t1 = Type.forSchema(['int', 'string', 'null'], opts);
+      const t2 = Type.forSchema(['null', 'long'], opts);
       assertUnionsEqual(
         combine([t1, t2]),
         Type.forSchema(['int', 'long', 'string', 'null'], opts)
@@ -4742,8 +4733,8 @@ suite('types', () => {
     });
 
     test('valid unwrapped unions', () => {
-      let t1 = Type.forSchema(['int', 'string', 'null']);
-      let t2 = Type.forSchema(['null', 'long']);
+      const t1 = Type.forSchema(['int', 'string', 'null']);
+      const t2 = Type.forSchema(['null', 'long']);
       assertUnionsEqual(
         combine([t1, t2]),
         Type.forSchema(['long', 'string', 'null'])
@@ -4751,55 +4742,55 @@ suite('types', () => {
     });
 
     test('buffers', () => {
-      let t1 = Type.forSchema({type: 'fixed', size: 2});
-      let t2 = Type.forSchema({type: 'fixed', size: 4});
-      let t3 = Type.forSchema('bytes');
-      assert.strictEqual(combine([t1, t1]), t1);
-      assert.strictEqual(combine([t1, t3]), t3);
-      assert(combine([t1, t2]).equals(t3));
+      const t1 = Type.forSchema({type: 'fixed', size: 2});
+      const t2 = Type.forSchema({type: 'fixed', size: 4});
+      const t3 = Type.forSchema('bytes');
+      expect(combine([t1, t1])).toBe(t1);
+      expect(combine([t1, t3])).toBe(t3);
+      expect(combine([t1, t2]).equals(t3)).toBeTruthy();
     });
 
     test('strings', () => {
-      let t1 = Type.forSchema({type: 'enum', symbols: ['A', 'b']});
-      let t2 = Type.forSchema({type: 'enum', symbols: ['A', 'B']});
-      let t3 = Type.forSchema('string');
+      const t1 = Type.forSchema({type: 'enum', symbols: ['A', 'b']});
+      const t2 = Type.forSchema({type: 'enum', symbols: ['A', 'B']});
+      const t3 = Type.forSchema('string');
       let symbols;
       symbols = combine([t1, t1]).symbols.slice();
-      assert.deepEqual(symbols.sort(), ['A', 'b']);
-      assert.strictEqual(combine([t1, t3]), t3);
-      assert.strictEqual(combine([t1, t2, t3]), t3);
+      expect(symbols.sort()).toEqual(['A', 'b']);
+      expect(combine([t1, t3])).toBe(t3);
+      expect(combine([t1, t2, t3])).toBe(t3);
       symbols = combine([t1, t2]).symbols.slice();
-      assert.deepEqual(symbols.sort(), ['A', 'B', 'b']);
+      expect(symbols.sort()).toEqual(['A', 'B', 'b']);
     });
 
     test('strings', () => {
-      let opts = {wrapUnions: true};
-      let t1 = Type.forSchema(['null', 'int'], opts);
-      let t2 = Type.forSchema(['null', 'long', 'string'], opts);
-      let t3 = Type.forSchema(['string'], opts);
-      let t4 = combine([t1, t2, t3]);
-      assert.deepEqual(t4.schema(), ['null', 'int', 'long', 'string']);
+      const opts = {wrapUnions: true};
+      const t1 = Type.forSchema(['null', 'int'], opts);
+      const t2 = Type.forSchema(['null', 'long', 'string'], opts);
+      const t3 = Type.forSchema(['string'], opts);
+      const t4 = combine([t1, t2, t3]);
+      expect(t4.schema()).toEqual(['null', 'int', 'long', 'string']);
     });
   });
 
   suite('forValue', () => {
-    let infer = Type.forValue;
+    const infer = Type.forValue;
 
     test('numbers', () => {
-      assert.equal(infer(1).typeName, 'int');
-      assert.equal(infer(1.2).typeName, 'float');
-      assert.equal(infer(9007199254740991).typeName, 'double');
+      expect(infer(1).typeName).toBe('int');
+      expect(infer(1.2).typeName).toBe('float');
+      expect(infer(9007199254740991).typeName).toBe('double');
     });
 
     test('function', () => {
-      assert.throws(() => {
+      expect(() => {
         infer(() => {});
-      });
+      }).toThrow();
     });
 
     test('record', () => {
-      let t = infer({b: true, n: null, s: '', f: Buffer.alloc(0)});
-      assert.deepEqual(t.schema(), {
+      const t = infer({b: true, n: null, s: '', f: Buffer.alloc(0)});
+      expect(t.schema()).toEqual({
         type: 'record',
         fields: [
           {name: 'b', type: 'boolean'},
@@ -4812,24 +4803,24 @@ suite('types', () => {
 
     test('empty array', () => {
       // Mostly check that the sentinel behaves correctly.
-      let t1 = infer({0: [], 1: [true]});
-      assert.equal(t1.valuesType.itemsType.typeName, 'boolean');
-      let t2 = infer({0: [], 1: [true], 2: [null]});
+      const t1 = infer({0: [], 1: [true]});
+      expect(t1.valuesType.itemsType.typeName).toBe('boolean');
+      const t2 = infer({0: [], 1: [true], 2: [null]});
       assertUnionsEqual(
         t2.valuesType.itemsType,
         Type.forSchema(['boolean', 'null'])
       );
-      let t3 = infer({0: [], 1: []});
-      assert.equal(t3.valuesType.itemsType.typeName, 'null');
+      const t3 = infer({0: [], 1: []});
+      expect(t3.valuesType.itemsType.typeName).toBe('null');
     });
 
     test('value hook', () => {
-      let t = infer({foo: 23, bar: 'hi'}, {valueHook: hook});
-      assert.equal(t.field('foo').type.typeName, 'long');
-      assert.equal(t.field('bar').type.typeName, 'string');
-      assert.throws(() => {
-        infer({foo: function () {}}, {valueHook: hook});
-      });
+      const t = infer({foo: 23, bar: 'hi'}, {valueHook: hook});
+      expect(t.field('foo').type.typeName).toBe('long');
+      expect(t.field('bar').type.typeName).toBe('string');
+      expect(() => {
+        infer({foo() {}}, {valueHook: hook});
+      }).toThrow();
 
       function hook(val, opts) {
         if (typeof val == 'number') {
@@ -4839,14 +4830,15 @@ suite('types', () => {
           // This will throw an error.
           return null;
         }
+        return undefined;
       }
     });
 
     test('type hook array', () => {
       let i = 1;
-      let t = infer([{foo: 2}, {foo: 3}], {typeHook: hook}).itemsType;
-      assert.equal(t.name, 'Foo3');
-      assert.equal(t.field('foo').type.typeName, 'int');
+      const t = infer([{foo: 2}, {foo: 3}], {typeHook: hook}).itemsType;
+      expect(t.name).toBe('Foo3');
+      expect(t.field('foo').type.typeName).toBe('int');
 
       function hook(schema) {
         if (schema.type !== 'record') {
@@ -4858,10 +4850,10 @@ suite('types', () => {
 
     test('type hook nested array', () => {
       let i = 1;
-      let outer = infer([[{foo: 2}], [{foo: 3}]], {typeHook: hook});
-      let inner = outer.itemsType.itemsType;
-      assert.equal(inner.name, 'Foo3');
-      assert.equal(inner.field('foo').type.typeName, 'int');
+      const outer = infer([[{foo: 2}], [{foo: 3}]], {typeHook: hook});
+      const inner = outer.itemsType.itemsType;
+      expect(inner.name).toBe('Foo3');
+      expect(inner.field('foo').type.typeName).toBe('int');
 
       function hook(schema) {
         if (schema.type !== 'record') {
@@ -4873,24 +4865,24 @@ suite('types', () => {
   });
 });
 
-function testType(Type, data, invalidSchemas) {
+function testType(Type, data, invalidSchemas?) {
   data.forEach((elem) => {
     test('roundtrip', () => {
-      let type = new Type(elem.schema);
+      const type = new Type(elem.schema);
       elem.valid.forEach((v) => {
-        assert(type.isValid(v), '' + v);
-        let fn = elem.check || assert.deepEqual;
+        expect(type.isValid(v), '' + v).toBeTruthy();
+        const fn = elem.check || assert.deepEqual;
         fn(type.binaryDecode(type.binaryEncode(v)), v);
         fn(type.jsonDecode(JSON.parse(JSON.stringify(type.jsonEncode(v)))), v);
       });
       elem.invalid.forEach((v) => {
-        assert(!type.isValid(v), '' + v);
-        assert.throws(() => {
+        expect(!type.isValid(v), '' + v).toBeTruthy();
+        expect(() => {
           type.isValid(v, {errorHook: hook});
-        });
-        assert.throws(() => {
+        }).toThrow();
+        expect(() => {
           type.binaryEncode(v);
-        });
+        }).toThrow();
 
         function hook() {
           throw new Error();
@@ -4899,19 +4891,19 @@ function testType(Type, data, invalidSchemas) {
       let n = 50;
       while (n--) {
         // Run a few times to make sure we cover any branches.
-        assert(type.isValid(type.random()));
+        expect(type.isValid(type.random())).toBeTruthy();
       }
     });
   });
 
   test('skip', () => {
     data.forEach((elem) => {
-      let fn = elem.check || assert.deepEqual;
-      let items = elem.valid;
+      const fn = elem.check || assert.deepEqual;
+      const items = elem.valid;
       if (items.length > 1) {
-        let type = new Type(elem.schema);
-        let buf = Buffer.alloc(1024);
-        let tap = Tap.fromBuffer(buf);
+        const type = new Type(elem.schema);
+        const buf = Buffer.alloc(1024);
+        const tap = Tap.fromBuffer(buf);
         type._write(tap, items[0]);
         type._write(tap, items[1]);
         tap.pos = 0;
@@ -4924,9 +4916,9 @@ function testType(Type, data, invalidSchemas) {
   if (invalidSchemas) {
     test('invalid', () => {
       invalidSchemas.forEach((schema) => {
-        assert.throws(() => {
+        expect(() => {
           new Type(schema);
-        });
+        }).toThrow();
       });
     });
   }
@@ -4950,12 +4942,12 @@ function invert(buf) {
 function assertUnionsEqual(t1, t2) {
   // The order of branches in combined unions is undefined, this function
   // allows a safe equality check.
-  assert.equal(t1.types.length, t2.types.length);
-  let b1 = utils.toMap(t1.types, (t) => {
+  expect(t1.types.length).toBe(t2.types.length);
+  const b1 = utils.toMap(t1.types, (t) => {
     return t.branchName;
   });
   t2.types.forEach((t) => {
-    assert(t.equals(b1[t.branchName]));
+    expect(t.equals(b1[t.branchName])).toBeTruthy();
   });
 }
 

@@ -5,14 +5,10 @@ import globals from 'globals';
 export default defineConfig(
   {ignores: ['coverage/**', 'packages/*/out/**', 'packages/*/dist/**']},
   {files: ['**/*.{js,mjs,cjs}'], extends: [javascript]},
-  {files: ['packages/*/**/*.ts', 'vitest.config.ts'], extends: [typescript]},
+  {files: ['packages/*/**/*.ts', 'vitest.*.ts'], extends: [typescript]},
   {
-    files: ['packages/*/{lib,test}/**/*.js', 'scripts/**/*.js'],
+    files: ['packages/*/lib/**/*.js', 'scripts/**/*.js'],
     languageOptions: {sourceType: 'commonjs', globals: globals.node},
-  },
-  {
-    files: ['packages/*/test/**/*.js'],
-    languageOptions: {globals: globals.vitest},
   },
   {
     files: ['**/*.js'],

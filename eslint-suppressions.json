@@ -3,54 +3,5 @@
     "prefer-const": {
       "count": 3
     }
-  },
-  "packages/avro-streams/test/streams.test.js": {
-    "object-shorthand": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 160
-    }
-  },
-  "packages/avsc/test/index.test.js": {
-    "prefer-const": {
-      "count": 7
-    }
-  },
-  "packages/avro-idl/test/index.test.js": {
-    "prefer-const": {
-      "count": 48
-    }
-  },
-  "packages/avro-types/test/types.test.js": {
-    "consistent-return": {
-      "count": 9
-    },
-    "max-len": {
-      "count": 3
-    },
-    "no-else-return": {
-      "count": 1
-    },
-    "no-unneeded-ternary": {
-      "count": 1
-    },
-    "object-shorthand": {
-      "count": 25
-    },
-    "prefer-const": {
-      "count": 680
-    },
-    "unused-imports/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/avro-types/test/utils.test.js": {
-    "object-shorthand": {
-      "count": 21
-    },
-    "prefer-const": {
-      "count": 37
-    }
   }
 }

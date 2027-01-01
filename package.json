@@ -8,16 +8,16 @@
   "author": "Matthieu Monsch <mtth@apache.org>",
   "license": "MIT",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
     "build": "pnpm --filter avsc... run build",
-    "check-types": "pnpm run build && tsc --types node --strict --noEmit packages/avsc/test/*.ts",
     "clean": "pnpm -r -F !. run clean && rm -rf coverage node_modules out",
-    "fix": "prettier --write \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules,out}/**\" \"*.config.{mjs,ts}\" && eslint . --fix --prune-suppressions",
-    "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules,out}/**\" \"*.config.{mjs,ts}\"",
+    "fix": "prettier --write \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules,out}/**\" \"*.config.mjs\" \"vitest.*.ts\" && eslint . --fix --prune-suppressions",
+    "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules,out}/**\" \"*.config.mjs\" \"vitest.*.ts\"",
     "perf": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/perf.js",
     "perf:streams": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/streams.js",
     "test": "pnpm run build && pnpm -r run test run --coverage"

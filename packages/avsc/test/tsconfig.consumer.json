@@ -1,0 +1,13 @@
+{
+  "extends": "@mtth/tsconfig",
+  "compilerOptions": {
+    "noEmit": true,
+    "tsBuildInfoFile": "../out/consumer.tsbuildinfo"
+  },
+  "include": [
+    "*.ts"
+  ],
+  "exclude": [
+    "*.test.ts"
+  ]
+}

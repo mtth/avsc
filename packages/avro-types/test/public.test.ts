@@ -1,16 +1,19 @@
-'use strict';
+import assert from 'node:assert/strict';
 
-const assert = require('node:assert/strict');
-const {
-  parseType,
+import {
   combineTypes,
   inferType,
   isType,
   LogicalType,
+  parseType,
   ValidationError,
-} = require('@avro/types');
+} from '@avro/types';
 
 suite('public API', () => {
+  interface Pet {
+    name: string;
+    age: number;
+  }
   const pet = {
     type: 'record',
     name: 'Pet',
@@ -18,29 +21,26 @@ suite('public API', () => {
       {name: 'name', type: 'string'},
       {name: 'age', type: 'int', default: 0},
     ],
-  };
+  } as const;
   test('record inputs and materialized defaults', () => {
-    const type = parseType(pet);
+    const type = parseType<Pet, Pick<Pet, 'name'>>(pet);
     const input = {name: 'Ada'};
     const decoded = type.binaryDecode(type.binaryEncode(input));
-    assert.equal(decoded.age, 0);
-    assert.deepEqual(type.jsonEncode(input), {...input, age: 0});
-    assert.deepEqual(
-      type.jsonEncode(decoded, {omitDefaultValues: true}),
-      input
-    );
-    assert.deepEqual(type.jsonDecode(input), decoded);
-    assert.deepEqual(type.clone(input), decoded);
-    assert.equal(type.binaryDecodeAt(new Uint8Array()).offset, -1);
+    expect(decoded.age).toBe(0);
+    expect(type.jsonEncode(input)).toEqual({...input, age: 0});
+    expect(type.jsonEncode(decoded, {omitDefaultValues: true})).toEqual(input);
+    expect(type.jsonDecode(input)).toEqual(decoded);
+    expect(type.clone(input)).toEqual(decoded);
+    expect(type.binaryDecodeAt(new Uint8Array()).offset).toBe(-1);
   });
   test('binarySkipAt skips exactly one value from an offset', () => {
-    const type = parseType(pet);
+    const type = parseType<Pet, Pick<Pet, 'name'>>(pet);
     const bytes = type.binaryEncode({name: 'Ada'});
     const pair = Buffer.concat([bytes, bytes]);
-    assert.equal(type.binarySkipAt(pair), bytes.length);
-    assert.equal(type.binarySkipAt(pair, bytes.length), pair.length);
-    assert.equal(type.binarySkipAt(pair.subarray(0, -1), bytes.length), -1);
-    assert.equal(parseType('null').binarySkipAt(pair, 1), 1);
+    expect(type.binarySkipAt(pair)).toBe(bytes.length);
+    expect(type.binarySkipAt(pair, bytes.length)).toBe(pair.length);
+    expect(type.binarySkipAt(pair.subarray(0, -1), bytes.length)).toBe(-1);
+    expect(parseType('null').binarySkipAt(pair, 1)).toBe(1);
   });
 
   test('structured validation errors', () => {
@@ -62,23 +62,23 @@ suite('public API', () => {
   });
   test('JSON resolution uses the writer schema', () => {
     const writer = parseType({...pet, fields: pet.fields.slice(0, 1)});
-    const reader = parseType(pet);
+    const reader = parseType<Pet, Pick<Pet, 'name'>>(pet);
     const resolver = reader.createResolver(writer);
-    assert.equal(reader.jsonDecode({name: 'Ada'}, resolver).age, 0);
+    expect(reader.jsonDecode({name: 'Ada'}, resolver).age).toBe(0);
   });
   test('factory hooks see nested paths and namespaces', () => {
-    const paths = [];
+    const paths: unknown[] = [];
     parseType(
       {...pet, namespace: 'a'},
       {
-        typeHook(s, opts, scope) {
+        typeHook(s, _opts, scope) {
           if (typeof s === 'string') {
             paths.push([scope.namespace, ...scope.path]);
           }
         },
       }
     );
-    assert.deepEqual(paths, [
+    expect(paths).toEqual([
       ['a', 'name'],
       ['a', 'age'],
     ]);
@@ -99,14 +99,14 @@ suite('public API', () => {
         assertLogicalTypes: true,
         typeHook(schema) {
           if (typeof schema === 'object') {
-            assert.equal(parseType(pet).name, 'Pet');
+            expect(parseType<Pet, Pick<Pet, 'name'>>(pet).name).toBe('Pet');
           }
         },
       }
     );
-    assert.deepEqual(type.jsonDecode(1), new Date(1));
-    assert.equal(type.jsonEncode(new Date(1)), 1);
-    assert(isType(type, 'logical'));
+    expect(type.jsonDecode(1)).toEqual(new Date(1));
+    expect(type.jsonEncode(new Date(1))).toBe(1);
+    expect(isType(type, 'logical')).toBeTruthy();
   });
   test('field names are independent of record methods', () => {
     const fields = [
@@ -116,17 +116,21 @@ suite('public API', () => {
       'compare',
       'toString',
       'binaryEncode',
-    ].map((name) => ({name, type: 'string'}));
-    const type = parseType({type: 'record', name: 'Names', fields});
+    ].map((name) => ({name, type: 'string' as const}));
+    const type = parseType<Record<string, string>>({
+      type: 'record',
+      name: 'Names',
+      fields,
+    });
     const data = Object.fromEntries(fields.map(({name}) => [name, name]));
     const value = type.binaryDecode(type.binaryEncode(data));
-    assert.deepEqual({...value}, data);
-    assert.deepEqual(Object.getOwnPropertyNames(Object.getPrototypeOf(value)), [
+    expect({...value}).toEqual(data);
+    expect(Object.getOwnPropertyNames(Object.getPrototypeOf(value))).toEqual([
       'constructor',
     ]);
   });
   test('JSON defaults use the schema representation only once', () => {
-    const type = parseType(
+    const type = parseType<{payload: Uint8Array}>(
       {
         type: 'record',
         name: 'Data',
@@ -138,14 +142,16 @@ suite('public API', () => {
       {wrapUnions: true}
     );
     const value = type.jsonDecode({});
-    assert.deepEqual(value.payload, Uint8Array.of(97, 98, 99));
-    assert.deepEqual(type.jsonEncode(value), {
+    expect(value.payload).toEqual(Uint8Array.of(97, 98, 99));
+    expect(type.jsonEncode(value)).toEqual({
       payload: 'abc',
       status: {string: 'ok'},
     });
-    assert.deepEqual(type.jsonEncode(value, {omitDefaultValues: true}), {});
+    expect(type.jsonEncode(value, {omitDefaultValues: true})).toEqual({});
   });
   test('runtime inference', () => {
-    assert(isType(combineTypes([inferType(2), inferType(3)]), 'int'));
+    expect(
+      isType(combineTypes([inferType(2), inferType(3)]), 'int')
+    ).toBeTruthy();
   });
 });
