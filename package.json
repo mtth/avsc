@@ -20,7 +20,8 @@
     "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{lib,node_modules,out}/**\" \"*.config.mjs\" \"vitest.*.ts\"",
     "perf": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/perf.js",
     "perf:streams": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/streams.js",
-    "test": "pnpm run build && pnpm -r run test run --coverage"
+    "test": "pnpm run build && pnpm -r run test run --coverage",
+    "test:packages": "bash .github/scripts/check-package.sh"
   },
   "devDependencies": {
     "@mtth/eslint-plugin": "0.10.5",
