@@ -27,11 +27,11 @@ main() { # /
 	# Keep the installs isolated from each other and from the checkout.
 	consumer="$(mktemp -d)"
 	trap 'rm -rf -- "$consumer"' EXIT
-	install_package "$root" avsc "$consumer/avsc"
+	install_package "$root/packages/avsc" avsc "$consumer/avsc"
 	cd "$consumer/avsc"
 
 	cat >consumer.ts <<-'TS'
-		import avro, {parseType} from 'avsc';
+		import avro, {parseType, extractFileHeader, createFileEncoder, createFileDecoder} from 'avsc';
 		import assert from 'node:assert/strict';
 
 		assert.equal(typeof avro.streams.BlockEncoder, 'function');
@@ -53,6 +53,9 @@ main() { # /
 		  assert.equal(result?.protocol, 'P');
 		});
 		assert.equal(parseType, avro.parseType);
+		assert.equal(extractFileHeader, avro.extractFileHeader);
+		assert.equal(createFileEncoder, avro.createFileEncoder);
+		assert.equal(createFileDecoder, avro.createFileDecoder);
 		const type = parseType<{name: string}>({
 		  type: 'record',
 		  name: 'Pet',

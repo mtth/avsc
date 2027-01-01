@@ -1,4 +1,4 @@
-import * as Avro from '../index';
+import * as Avro from '..';
 
 const e = Avro.parseType({
   name: 'enum',

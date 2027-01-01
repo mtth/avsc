@@ -12,7 +12,7 @@ const {
 } = parseArgs({options: {target: {type: 'string'}}});
 const {parseType, streams} = target
   ? require(resolve(target))
-  : require('../..');
+  : require('../../packages/avsc');
 const user = JSON.parse(
   readFileSync(resolve(__dirname, 'schemas/User.avsc'), 'utf8')
 );

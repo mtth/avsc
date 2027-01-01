@@ -126,17 +126,18 @@ pnpm run check-types
 
 The pnpm workspace separates types (`packages/avro-types`), Node.js streams
 (`packages/avro-streams`), IDL (`packages/avro-idl`) and the Node.js entry point
-(`packages/avsc`). The root `avsc` package includes the runtime
+(`packages/avsc`). The `avsc` package includes the runtime
 files directly so it installs without dependencies.
 
 Run `pnpm run build` before using a fresh checkout directly. This compiles
-the types and streams packages from `src/` to CommonJS and declarations in
+all four packages from `src/` to CommonJS and declarations in
 each package’s `dist/` directory.
-Tests, benchmarks and packing run the build automatically. Run
+Tests, benchmarks and packing run the build automatically.
+Run `npm pack` in `packages/avsc` to create the standalone tarball. Use
 `bash .github/scripts/check-package.sh` to test the tarballs in isolation.
 
 Tests live in each package's `test/` directory, with fixtures under `test/fixtures/`.
-Run `pnpm --filter @avro/node test` to test the Node.js entry point, `pnpm test`
+Run `pnpm --filter avsc test` to test the Node.js entry point, `pnpm test`
 for all packages or `pnpm run cover` for V8 coverage.
 
 
