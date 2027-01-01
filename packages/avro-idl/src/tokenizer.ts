@@ -4,8 +4,22 @@ interface Token<T> {
   readonly val: T;
 }
 
-interface TokenOptions {
-  readonly id?: string;
+interface TokenValues {
+  readonly '(eof)': undefined;
+  readonly javadoc: string;
+  readonly json: unknown;
+  readonly name: string;
+  readonly number: string;
+  readonly operator: string;
+  readonly string: string;
+}
+
+type TokenId = keyof TokenValues;
+
+type DefaultTokenId = Exclude<TokenId, 'json'>;
+
+interface TokenOptions<I extends TokenId = TokenId> {
+  readonly id?: I;
   readonly val?: string;
   readonly emitJavadoc?: boolean;
   readonly silent?: boolean;
@@ -20,22 +34,12 @@ export class Tokenizer {
     this.pos = 0;
   }
 
-  next(
-    opts: TokenOptions & {readonly id: 'json'; readonly silent?: false}
-  ): Token<unknown>;
-  next(
-    opts: TokenOptions & {
-      readonly id: 'name' | 'number' | 'string';
-      readonly silent?: false;
-    }
-  ): Token<string>;
-  next(
-    opts?: TokenOptions & {readonly id?: undefined; readonly silent?: false}
-  ): Token<string | undefined>;
-  next(
-    opts: TokenOptions & {readonly id: 'javadoc'}
-  ): Token<string> | undefined;
-  next(opts: TokenOptions): Token<unknown> | undefined;
+  next<I extends TokenId = DefaultTokenId>(
+    opts?: TokenOptions<I> & {readonly silent?: false}
+  ): Token<TokenValues[I]>;
+  next<I extends TokenId = DefaultTokenId>(
+    opts: TokenOptions<I>
+  ): Token<TokenValues[I]> | undefined;
   next(opts: TokenOptions = {}): Token<unknown> | undefined {
     const token = {pos: this.pos, id: '(eof)', val: undefined as unknown};
     const javadoc = this._skip(opts.emitJavadoc);
