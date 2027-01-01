@@ -35,12 +35,12 @@
     }
   },
   "scripts": {
-    "build": "tsc -p src",
+    "build": "tsc -b src test",
     "clean": "rm -rf dist node_modules out",
-    "fix": "prettier --write \"src/**/*.ts\" \"test/*.{js,ts}\"",
+    "fix": "prettier --write \"src/**/*.ts\" \"test/*.ts\"",
     "prepare": "pnpm run build",
     "prepack": "pnpm run build",
     "test": "vitest --config ../../vitest.config.ts",
-    "watch": "tsc -b -w src"
+    "watch": "tsc -b -w src test"
   }
 }

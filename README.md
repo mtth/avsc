@@ -122,7 +122,6 @@ version pinned in `package.json`. From the repository root, run
 pnpm install --frozen-lockfile
 pnpm run lint
 pnpm test
-pnpm run check-types
 ```
 
 The pnpm workspace separates types (`packages/avro-types`), Node.js streams
@@ -130,14 +129,15 @@ The pnpm workspace separates types (`packages/avro-types`), Node.js streams
 (`packages/avsc`). The `avsc` package includes the runtime
 files directly so it installs without dependencies.
 
-Run `pnpm run build` before using a fresh checkout directly. This compiles
+Installation runs the build. To rebuild, run `pnpm run build`. This compiles
 all four packages from `src/` to CommonJS and declarations in
 each package’s `dist/` directory.
 Tests, benchmarks and packing run the build automatically.
 Run `npm pack` in `packages/avsc` to create the standalone tarball. Use
 `bash .github/scripts/check-package.sh` to test the tarballs in isolation.
 
-Tests live in each package's `test/` directory, with fixtures under `test/fixtures/`.
+Runtime tests use `*.test.ts`. The build also checks the compile-only consumer
+examples in `packages/avsc/test`. Each package keeps fixtures in `test/fixtures/`.
 Run `pnpm --filter avsc test run` to test the Node.js entry point, `pnpm test`
 for all packages with V8 coverage in each package's `out/coverage/`.
 Use `pnpm --filter avsc watch` to recompile the entry point on changes.

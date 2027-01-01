@@ -3,11 +3,12 @@ import {defineConfig} from 'vitest/config';
 export default defineConfig({
   test: {
     globals: true,
-    include: ['test/*.test.{js,ts}'],
+    setupFiles: ['../../vitest.setup.ts'],
+    include: ['test/*.test.ts'],
     coverage: {
       provider: 'v8',
       reportsDirectory: 'out/coverage',
-      include: ['lib/**/*.js', 'dist/**/*.js'],
+      include: ['src/**/*.ts', 'lib/**/*.js', 'dist/**/*.js'],
       exclude: ['dist/{idl,streams,types}/**'],
       reporter: ['text', 'json-summary'],
     },

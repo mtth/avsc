@@ -1,0 +1,14 @@
+{
+  "extends": "@mtth/tsconfig/tsconfig.vitest.json",
+  "compilerOptions": {
+    "outDir": "../out/test"
+  },
+  "include": [
+    "*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "../src"
+    }
+  ]
+}

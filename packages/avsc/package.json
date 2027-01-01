@@ -57,13 +57,13 @@
     }
   },
   "scripts": {
-    "build": "node build.mjs && tsc -p src",
+    "build": "node build.mjs && tsc -b src test test/tsconfig.consumer.json",
     "clean": "rm -rf dist node_modules out",
-    "fix": "prettier --write \"src/**/*.ts\" \"test/*.{js,ts}\"",
+    "fix": "prettier --write \"src/**/*.ts\" \"test/*.ts\"",
     "prepare": "pnpm run build",
     "prepack": "pnpm -w run build && node build.mjs --docs",
     "test": "vitest --config ../../vitest.config.ts",
-    "watch": "node build.mjs && tsc -b -w src"
+    "watch": "node build.mjs && tsc -b -w src test test/tsconfig.consumer.json"
   },
   "devDependencies": {
     "@avro/idl": "workspace:*",

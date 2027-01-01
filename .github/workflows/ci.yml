@@ -34,6 +34,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run lint
       - run: pnpm test
-      - run: pnpm run check-types
       - name: Verify packed dependencies and consumer compatibility
         run: bash .github/scripts/check-package.sh
