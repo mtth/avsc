@@ -1,9 +1,9 @@
 import * as fs from 'node:fs';
 
-import {HEADER_TYPE, MAGIC_BYTES, streams} from '../lib/streams';
-import type {Schema, Type} from '../lib/types';
+import {HEADER_TYPE, MAGIC_BYTES, streams} from '#streams';
+import type {Schema, Type} from '#types';
 
-export * from '../lib/types';
+export * from '#types';
 export {streams};
 export {
   type AssembleOptions,
@@ -12,7 +12,7 @@ export {
   type ReaderOptions,
   readProtocol,
   readSchema,
-} from '../lib/idl';
+} from '#idl';
 
 export interface FileHeaderOptions {
   decode?: boolean;

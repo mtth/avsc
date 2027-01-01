@@ -29,8 +29,8 @@
   },
   "imports": {
     "#hash": {
-      "node": "./lib/platform.js",
-      "default": "./lib/md5.js"
+      "node": "./lib/hash.node.js",
+      "default": "./lib/hash.portable.js"
     }
   },
   "scripts": {

@@ -25,13 +25,14 @@ for (const key of [
 const lock = require(join(consumer, 'package-lock.json'));
 assert.deepEqual(Object.keys(lock.packages).sort(), ['', path]);
 
-// Check both implementations before allowing the private hash import.
+// Only allow private imports with verified targets.
+const aliases = name === 'avsc' ? ['types', 'streams', 'idl'] : [];
 const lib = name === 'avsc' ? './lib/types' : './lib';
 assert.equal(manifest.name, name);
 assert.deepEqual(Object.keys(manifest.exports), ['.']);
 assert.deepEqual(manifest.imports['#hash'], {
-  node: lib + '/platform.js',
-  default: lib + '/md5.js',
+  node: lib + '/hash.node.js',
+  default: lib + '/hash.portable.js',
 });
 if (name === 'avsc') {
   assert(!manifest.private);
@@ -41,7 +42,9 @@ if (name === 'avsc') {
   for (const file of ['README.md', 'LICENSE']) {
     assert(readFileSync(join(root, file)).length, file);
   }
-  assert.equal(manifest.imports['#types'], './lib/types/index.js');
+  for (const alias of aliases) {
+    assert.equal(manifest.imports[`#${alias}`], `./lib/${alias}/index.js`);
+  }
 }
 for (const file of readdirSync(root, {recursive: true})) {
   assert(!file.split('/').includes('node_modules'), file);
@@ -56,7 +59,7 @@ for (const file of readdirSync(root, {recursive: true})) {
       join(dirname(file), fileName).split('/')[0] !== '..';
     assert(
       fileName === '#hash' ||
-        (name === 'avsc' && fileName === '#types') ||
+        aliases.some((alias) => fileName === `#${alias}`) ||
         isBuiltin(fileName) ||
         local,
       `${file} imports ${fileName}`

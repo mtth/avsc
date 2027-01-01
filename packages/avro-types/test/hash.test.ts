@@ -1,5 +1,5 @@
-import {getHash} from '../src/md5.js';
-import {getHash as nodeHash} from '../src/platform.js';
+import {getHash as nodeHash} from '../src/hash.node.js';
+import {getHash} from '../src/hash.portable.js';
 
 suite('portable hashing', () => {
   test('matches Node MD5 across padding and block boundaries', () => {

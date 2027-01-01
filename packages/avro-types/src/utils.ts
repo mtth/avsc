@@ -4,7 +4,6 @@
 'use strict';
 
 /** Various utilities used across this library. */
-import * as platform from '#hash';
 
 import {
   binaryStringToBuffer,
@@ -279,7 +278,7 @@ function printJSON(obj: unknown): string {
   }
 }
 
-const getHash = platform.getHash;
+export {getHash} from '#hash';
 
 export {
   abstractFunction,
@@ -289,7 +288,6 @@ export {
   bufferToBinaryString,
   capitalize,
   compare,
-  getHash,
   getOption,
   hasDuplicates,
   impliedNamespace,
