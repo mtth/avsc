@@ -537,6 +537,27 @@ suite('containers', function () {
         });
       });
 
+      test('destroy from metadata settles the header write', function (cb) {
+        var errors = [];
+        var decoder = new BlockDecoder({
+          codecs: {'null': function () { assert.fail('unexpected decompression'); }}
+        });
+        decoder.once('metadata', function () { decoder.destroy(); });
+        decoder.once('close', function () {
+          // The write callback can run after close.
+          setImmediate(function () {
+            assert.strictEqual(errors.length, 1);
+            assert(/destroyed/.test(errors[0].message));
+            assert.strictEqual(decoder.writableLength, 0);
+            cb();
+          });
+        });
+        decoder.read(0);
+        decoder.write(Buffer.concat([headerBuf, emptyBlock(1)]), function (err) {
+          errors.push(err);
+        });
+      });
+
       test('destroy settles a write during decompression', function (cb) {
         var pending = [];
         var errors = [];
@@ -590,6 +611,23 @@ suite('containers', function () {
         }, SYNC);
         var chunk = Buffer.concat([header.toBuffer(), emptyBlock(1), emptyBlock(1)]);
         checkFailedWrite(new BlockDecoder(), chunk, /truncated block/, cb);
+      });
+
+      [false, true].forEach(function (asyncCodec) {
+        var title = 'truncated final record with ' + (asyncCodec ? 'async' : 'sync') +
+          ' decompression';
+        test(title, function (cb) {
+          var header = new Header(MAGIC_BYTES, {
+            'avro.schema': utils.bufferFrom('"int"')
+          }, SYNC);
+          var block = new Block(2, utils.bufferFrom([2]), SYNC);
+          var decoder = new BlockDecoder(asyncCodec ? {
+            codecs: {'null': function (data, done) { setImmediate(done, null, data); }}
+          } : {});
+          decoder.on('finish', function () { assert.fail('unexpected finish'); });
+          checkFailedWrite(decoder, Buffer.concat([header.toBuffer(), block.toBuffer()]),
+            /truncated block/, cb);
+        });
       });
 
       test('malformed block length reports a stream error', function (cb) {
