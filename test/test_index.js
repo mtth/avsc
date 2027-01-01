@@ -83,6 +83,18 @@ suite('index', function () {
       });
   });
 
+  test('createFileDecoder rejects a truncated header', function (cb) {
+    var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'avsc-'));
+    var fpath = path.join(dir, 'truncated.avro');
+    fs.writeFileSync(fpath, 'Obj\x01');
+    index.createFileDecoder(fpath).on('error', function (err) {
+      fs.unlinkSync(fpath);
+      fs.rmdirSync(dir);
+      assert(/invalid header/.test(err.message));
+      cb();
+    });
+  });
+
   test('createFileEncoder', function (cb) {
     var type = types.Type.forSchema({
       type: 'record',

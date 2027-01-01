@@ -26,6 +26,24 @@ suite('containers', function () {
 
   suite('streams', function () {
 
+    function checkFailedWrite(decoder, chunk, pattern, cb) {
+      var errors = [];
+      var writes = [];
+      var endError;
+      decoder.on('error', function (err) { errors.push(err); })
+        .on('close', function () {
+          assert.strictEqual(errors.length, 1);
+          assert(pattern.test(errors[0].message));
+          assert.strictEqual(writes.length, 1);
+          assert.strictEqual(writes[0], errors[0]);
+          assert.strictEqual(endError, errors[0]);
+          cb();
+        });
+      decoder.write(chunk, function (err) { writes.push(err); });
+      decoder.end(function (err) { endError = err; });
+      decoder.resume();
+    }
+
     suite('RawEncoder', function () {
 
       var RawEncoder = streams.RawEncoder;
@@ -212,6 +230,20 @@ suite('containers', function () {
           'avro.schema': utils.bufferFrom(JSON.stringify(schema))
         }, SYNC).toBuffer());
         decoder.end(new Block(1, utils.bufferFrom([1, 1]), SYNC).toBuffer());
+      });
+
+      test('collection limit error fails the pending block write', function (cb) {
+        var header = new Header(MAGIC_BYTES, {
+          'avro.schema': utils.bufferFrom(JSON.stringify(schema))
+        }, SYNC);
+        var t = Type.forSchema(schema);
+        var chunk = Buffer.concat([
+          header.toBuffer(),
+          new Block(1, t.toBuffer([1, 2, 3]), SYNC).toBuffer(),
+          new Block(1, t.toBuffer([4]), SYNC).toBuffer()
+        ]);
+        checkFailedWrite(new streams.BlockDecoder(), chunk,
+          /collection item limit exceeded/, cb);
       });
 
       test('resolved records in the same block', function (cb) {
@@ -505,6 +537,61 @@ suite('containers', function () {
         });
       });
 
+      test('destroy settles a write during decompression', function (cb) {
+        var pending = [];
+        var errors = [];
+        var decoder = new BlockDecoder({
+          codecs: {'null': function (data, done) { pending.push(done); }}
+        }).on('block', function () {
+          assert.fail('unexpected block');
+        }).on('close', function () {
+          assert.strictEqual(pending.length, 2);
+          pending[0](null, utils.newBuffer(0));
+          pending[1](new Error('late codec error'));
+          assert.strictEqual(errors.length, 1);
+          assert(/destroyed/.test(errors[0].message));
+          assert.strictEqual(decoder.writableLength, 0);
+          cb();
+        });
+        var chunk = Buffer.concat([headerBuf, emptyBlock(1), emptyBlock(1)]);
+        decoder.write(chunk, function (err) { errors.push(err); });
+        decoder.destroy();
+      });
+
+      test('negative block length fails the write', function (cb) {
+        var decoder = new BlockDecoder();
+        decoder.write(headerBuf);
+        decoder.write(utils.bufferFrom([2])); // One record.
+        checkFailedWrite(decoder, utils.bufferFrom([1]), /invalid block length/, cb);
+      });
+
+      test('split block length', function (cb) {
+        var data = utils.newBuffer(64);
+        data.fill(42);
+        var header = new Header(MAGIC_BYTES, {
+          'avro.schema': utils.bufferFrom('{"type":"fixed","name":"F","size":64}')
+        }, SYNC);
+        var block = new Block(1, data, SYNC).toBuffer();
+        var values = [];
+        var decoder = new BlockDecoder()
+          .on('data', function (val) { values.push(val); })
+          .on('end', function () {
+            assert.deepEqual(values, [data]);
+            cb();
+          });
+        decoder.write(header.toBuffer());
+        decoder.write(block.slice(0, 2));
+        decoder.end(block.slice(2));
+      });
+
+      test('truncated block fails the pending write', function (cb) {
+        var header = new Header(MAGIC_BYTES, {
+          'avro.schema': utils.bufferFrom('"int"')
+        }, SYNC);
+        var chunk = Buffer.concat([header.toBuffer(), emptyBlock(1), emptyBlock(1)]);
+        checkFailedWrite(new BlockDecoder(), chunk, /truncated block/, cb);
+      });
+
       test('malformed block length reports a stream error', function (cb) {
         var decoder = new BlockDecoder().on('error', function (err) {
           assert(/invalid long encoding/.test(err.message));
@@ -588,6 +675,52 @@ suite('containers', function () {
         });
       });
 
+      test('malformed header fails the write without retrying', function (cb) {
+        var invalid = utils.newBuffer(10);
+        invalid.fill(0x80);
+        var decoder = new BlockDecoder();
+        var writeError;
+        decoder.on('error', function (err) {
+          assert(/invalid long encoding/.test(err.message));
+          assert.strictEqual(err, writeError);
+          cb();
+        });
+        decoder.write(Buffer.concat([MAGIC_BYTES, invalid]), function (err) {
+          writeError = err;
+        });
+        decoder.end(headerBuf);
+      });
+
+      [0, 3, MAGIC_BYTES.length, headerBuf.length - 1].forEach(function (length) {
+        test('incomplete header at EOF after ' + length + ' bytes', function (cb) {
+          var endError;
+          var decoder = new BlockDecoder().on('error', function (err) {
+            assert(/invalid header/.test(err.message));
+            assert.strictEqual(err, endError);
+            assert(!decoder.writableFinished);
+            cb();
+          });
+          if (length) {
+            decoder.write(headerBuf.slice(0, length));
+          }
+          decoder.end(function (err) { endError = err; });
+        });
+      });
+
+      test('complete header without blocks', function (cb) {
+        var decoder = new BlockDecoder()
+          .on('data', function () { assert.fail('unexpected record'); })
+          .on('end', cb);
+        decoder.write(headerBuf.slice(0, -1));
+        decoder.end(headerBuf.slice(-1));
+      });
+
+      test('destroy during header decoding', function (cb) {
+        var decoder = new BlockDecoder().on('close', cb);
+        decoder.write(MAGIC_BYTES);
+        decoder.destroy();
+      });
+
       test('invalid magic bytes', function (cb) {
         var decoder = new BlockDecoder()
           .on('data', function () {})
@@ -597,20 +730,11 @@ suite('containers', function () {
       });
 
       test('invalid sync marker', function (cb) {
-        var decoder = new BlockDecoder()
-          .on('data', function () {})
-          .on('error', function () { cb(); });
-        var header = new Header(
-          MAGIC_BYTES,
-          {
-            'avro.schema': utils.bufferFrom('"int"'),
-            'avro.codec': utils.bufferFrom('null')
-          },
-          SYNC
-        );
-        decoder.write(header.toBuffer());
+        var decoder = new BlockDecoder();
+        decoder.write(headerBuf);
         decoder.write(utils.bufferFrom([0, 0])); // Empty block.
-        decoder.end(utils.bufferFrom('alongerstringthansixteenbytes'));
+        checkFailedWrite(decoder, utils.bufferFrom('invalidsyncbytes'),
+          /invalid sync marker/, cb);
       });
 
       test('missing codec', function (cb) {
