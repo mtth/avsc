@@ -240,6 +240,10 @@ class BlockDecoder extends stream.Duplex {
     this._write(new Uint8Array(0), encoding, cb);
   }
 
+  _final(cb) {
+    cb(this._syncMarker ? null : new Error('invalid header'));
+  }
+
   _destroy(err, cb) {
     // Queued blocks and late codec callbacks can no longer finish this write.
     if (this._chunkCb) {

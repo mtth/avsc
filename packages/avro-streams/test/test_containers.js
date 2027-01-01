@@ -758,6 +758,39 @@ suite('containers', () => {
         await error;
       });
 
+      for (const length of [0, 3, MAGIC_BYTES.length, headerBuf.length - 1]) {
+        test(`incomplete header at EOF after ${length} bytes`, async () => {
+          const decoder = new BlockDecoder();
+          const error = once(decoder, 'error');
+          if (length) {
+            decoder.write(headerBuf.subarray(0, length));
+          }
+          const endError = await new Promise((resolve) => {
+            decoder.end(resolve);
+          });
+          assert(endError);
+          assert.match(endError.message, /invalid header/);
+          const [err] = await error;
+          assert.strictEqual(err, endError);
+          assert(!decoder.writableFinished);
+        });
+      }
+
+      test('complete header without blocks', async () => {
+        const decoder = new BlockDecoder();
+        decoder.write(headerBuf.subarray(0, -1));
+        decoder.end(headerBuf.subarray(-1));
+        assert.deepEqual(await decoder.toArray(), []);
+      });
+
+      test('destroy during header decoding', async () => {
+        const decoder = new BlockDecoder();
+        const closed = once(decoder, 'close');
+        decoder.write(MAGIC_BYTES);
+        decoder.destroy();
+        await closed;
+      });
+
       test('invalid sync marker', async () => {
         let decoder = new BlockDecoder().on('data', () => {});
         const error = once(decoder, 'error');
