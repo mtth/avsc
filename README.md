@@ -131,7 +131,7 @@ files directly so it installs without dependencies.
 
 Installation runs the build. To rebuild, run `pnpm run build`. This compiles
 all four packages from `src/` to CommonJS and declarations in
-each package’s `dist/` directory.
+each package’s `lib/` directory.
 Tests, benchmarks and packing run the build automatically.
 Run `npm pack` in `packages/avsc` to create the standalone tarball. Use
 `bash .github/scripts/check-package.sh` to test the tarballs in isolation.

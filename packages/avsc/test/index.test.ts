@@ -10,8 +10,8 @@ import path from 'path';
 import tmp from 'tmp';
 
 // Inspect the same CommonJS module instance used by the packaged entry point.
-const {isBufferLike, Tap}: typeof import('../dist/types/utils.js') =
-  createRequire(__filename)('../dist/types/utils.js');
+const {isBufferLike, Tap}: typeof import('../lib/types/utils.js') =
+  createRequire(__filename)('../lib/types/utils.js');
 
 const DPATH = path.join(__dirname, 'fixtures');
 

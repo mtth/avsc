@@ -16,26 +16,26 @@
     "node": ">=22.0.0"
   },
   "files": [
-    "dist/*.js",
-    "dist/*.d.ts"
+    "lib/*.js",
+    "lib/*.d.ts"
   ],
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
     }
   },
   "imports": {
     "#hash": {
-      "node": "./dist/platform.js",
-      "default": "./dist/md5.js"
+      "node": "./lib/platform.js",
+      "default": "./lib/md5.js"
     }
   },
   "scripts": {
     "build": "tsc -b src test",
-    "clean": "rm -rf dist node_modules out",
+    "clean": "rm -rf lib node_modules out",
     "fix": "prettier --write \"src/**/*.ts\" \"test/*.ts\"",
     "prepare": "pnpm run build",
     "prepack": "pnpm run build",

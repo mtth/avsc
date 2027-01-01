@@ -1,4 +1,10 @@
-import {copyFileSync, mkdirSync, readdirSync, rmSync} from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {argv} from 'node:process';
 
 if (argv.includes('--docs')) {
@@ -7,15 +13,21 @@ if (argv.includes('--docs')) {
   }
 } else {
   // Keep runtime code and declarations within the published package.
-  rmSync('dist', {recursive: true, force: true});
+  rmSync('lib', {recursive: true, force: true});
   rmSync('out/.tsbuildinfo', {force: true});
   for (const name of ['types', 'streams', 'idl']) {
-    const source = `../avro-${name}/dist`;
-    mkdirSync(`dist/${name}`, {recursive: true});
+    const source = `../avro-${name}/lib`;
+    mkdirSync(`lib/${name}`, {recursive: true});
     for (const file of readdirSync(source)) {
       if (/\.(js|d\.ts)$/.test(file)) {
-        copyFileSync(`${source}/${file}`, `dist/${name}/${file}`);
+        copyFileSync(`${source}/${file}`, `lib/${name}/${file}`);
       }
     }
   }
+
+  // Omit the __esModule marker for transpiled CommonJS default imports.
+  writeFileSync(
+    'lib/index.cjs',
+    "module.exports = {...require('./index.js')};\n"
+  );
 }
