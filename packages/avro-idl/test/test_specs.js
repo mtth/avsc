@@ -575,6 +575,10 @@ suite('specs', () => {
   suite('readSchema', () => {
     let readSchema = specs.readSchema;
 
+    test('unterminated annotation', () => {
+      assert.throws(() => readSchema('@foo'), /unterminated annotation/);
+    });
+
     test('anonymous record', () => {
       assert.deepEqual(readSchema('/** A foo. */ record { int foo; }'), {
         doc: 'A foo.',

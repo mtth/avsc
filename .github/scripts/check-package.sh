@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Check the self-contained avsc and types packages, their TypeScript APIs,
-# and the standalone streams package with its single types dependency.
+# and the standalone IDL and streams packages with their types dependency.
 
 set -o errexit
 set -o nounset
@@ -24,7 +24,7 @@ install_package() ( # source name destination /
 main() { # /
 	local root="$PWD" module
 
-	# Keep the two installs isolated from each other and from the checkout.
+	# Keep the installs isolated from each other and from the checkout.
 	consumer="$(mktemp -d)"
 	trap 'rm -rf -- "$consumer"' EXIT
 	install_package "$root" avsc "$consumer/avsc"
@@ -35,7 +35,23 @@ main() { # /
 		import assert from 'node:assert/strict';
 
 		assert.equal(typeof avro.streams.BlockEncoder, 'function');
-		assert.equal(typeof avro.readSchema, 'function');
+		const schema = avro.readSchema('array<string>', {delimitedCollections: true});
+		assert.equal(parseType(schema).typeName, 'array');
+		const protocol = avro.readProtocol('protocol P { void ping(); }', {
+		  ackVoidMessages: true,
+		});
+		assert.equal(protocol.messages?.ping.response, 'null');
+		assert.equal(protocol.messages?.ping['one-way'], undefined);
+		avro.assembleProtocol('p.avdl', {
+		  importHook({path, importerPath, kind}, done) {
+		    assert.equal(importerPath, '');
+		    assert.equal(kind, 'idl');
+		    done(null, {path, contents: 'protocol P {}'});
+		  },
+		}, (err, result) => {
+		  assert.ifError(err);
+		  assert.equal(result?.protocol, 'P');
+		});
 		assert.equal(parseType, avro.parseType);
 		const type = parseType<{name: string}>({
 		  type: 'record',
@@ -103,6 +119,26 @@ main() { # /
 	"$root/node_modules/.bin/tsc" --strict --module nodenext --types node \
 			--typeRoots ./types mixed.ts
 	node mixed.js
+
+	# IDL uses the public schema declarations from the types package.
+	mkdir "$consumer/idl"
+	(cd "$root/packages/avro-idl" && pnpm pack --pack-destination "$consumer/idl")
+	cd "$consumer/idl"
+	printf '%s\n' '{"private":true,"type":"module"}' >package.json
+	npm install --offline --ignore-scripts --omit=dev --no-audit --no-fund \
+			./*.tgz ../portable/*.tgz
+	cat >idl.ts <<-'TS'
+		import {readSchema} from '@avro/idl';
+		import {parseType} from '@avro/types';
+
+		const type = parseType<string>(readSchema('string'));
+		if (type.binaryDecode(type.binaryEncode('hello')) !== 'hello') {
+		  throw new Error('invalid IDL round trip');
+		}
+	TS
+	"$root/node_modules/.bin/tsc" --strict --module nodenext --lib es2022 \
+			--typeRoots ./empty idl.ts
+	node idl.js
 
 	# pnpm resolves the workspace dependency to a published version range.
 	mkdir "$consumer/streams"

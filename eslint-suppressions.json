@@ -4,40 +4,6 @@
       "count": 3
     }
   },
-  "packages/avro-idl/lib/files.js": {
-    "curly": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 4
-    }
-  },
-  "packages/avro-idl/lib/specs.js": {
-    "consistent-return": {
-      "count": 4
-    },
-    "max-len": {
-      "count": 1
-    },
-    "no-else-return": {
-      "count": 1
-    },
-    "no-undef-init": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 68
-    },
-    "radix": {
-      "count": 1
-    },
-    "unused-imports/no-unused-vars": {
-      "count": 5
-    }
-  },
   "packages/avro-types/lib/platform.js": {
     "prefer-const": {
       "count": 3
@@ -89,7 +55,7 @@
       "count": 21
     },
     "prefer-const": {
-      "count": 40
+      "count": 37
     }
   }
 }
