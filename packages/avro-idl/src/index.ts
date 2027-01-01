@@ -7,44 +7,54 @@ export {Tokenizer};
 export type {ImportHook} from './files';
 
 interface Attributes {
-  [key: string]: unknown;
-  doc?: string;
-  namespace?: string;
+  readonly [key: string]: unknown;
+  readonly doc?: string;
+  readonly namespace?: string;
 }
 
 export interface Protocol extends Attributes {
-  protocol?: string;
-  types?: Schema[];
-  messages?: Record<string, Message>;
+  readonly protocol?: string;
+  readonly types?: ReadonlyArray<Schema>;
+  readonly messages?: Readonly<Record<string, Message>>;
 }
 
 export interface Message extends Attributes {
-  request: Field[];
-  response: Schema;
-  errors?: Schema[];
-  'one-way'?: boolean;
+  readonly request: ReadonlyArray<Field>;
+  readonly response: Schema;
+  readonly errors?: ReadonlyArray<Schema>;
+  readonly 'one-way'?: boolean;
 }
 
 interface Field extends Attributes {
-  name: string;
-  type: Schema;
-  default?: unknown;
+  readonly name: string;
+  readonly type: Schema;
+  readonly default?: unknown;
 }
 
 export interface ReaderOptions {
-  ackVoidMessages?: boolean;
-  delimitedCollections?: boolean;
-  typeRefs?: Record<string, Attributes & {type: string}>;
+  readonly ackVoidMessages?: boolean;
+  readonly delimitedCollections?: boolean;
+  readonly typeRefs?: Readonly<
+    Record<string, Attributes & {readonly type: string}>
+  >;
 }
 
 export interface AssembleOptions extends ReaderOptions {
-  importHook?: files.ImportHook;
+  readonly importHook?: files.ImportHook;
 }
 
 interface Import {
-  name: string;
-  kind: string;
+  readonly name: string;
+  readonly kind: string;
 }
+
+type Mutable<T> = {-readonly [K in keyof T]: T[K]};
+type ProtocolBuilder = Mutable<Protocol> & {
+  types?: Schema[];
+  messages?: Record<string, Message>;
+};
+
+type MessageBuilder = Mutable<Message> & {request: Field[]; errors?: Schema[]};
 
 type Callback = (err: Error | null, protocol?: Protocol) => void;
 
@@ -120,7 +130,7 @@ export function assembleProtocol(
   }
 
   function fetchImports(
-    protocol: Protocol,
+    protocol: ProtocolBuilder,
     imports: Import[],
     fpath: string,
     cb: Callback
@@ -195,10 +205,10 @@ export function assembleProtocol(
     }
   }
 
-  function mergeImport(protocol: Protocol, imported: Protocol): void {
-    const schemas = imported.types || [];
-    schemas.reverse();
-    schemas.forEach((schema) => {
+  function mergeImport(protocol: ProtocolBuilder, imported: Protocol): void {
+    const schemas = imported.types ?? [];
+    for (let i = schemas.length - 1; i >= 0; i--) {
+      const schema = schemas[i]!;
       if (!protocol.types) {
         protocol.types = [];
       }
@@ -206,7 +216,7 @@ export function assembleProtocol(
         Object.assign(schema, {namespace: protocolNamespace(imported) || ''});
       }
       protocol.types.unshift(schema);
-    });
+    }
     Object.entries(imported.messages || {}).forEach(([name, message]) => {
       if (!protocol.messages) {
         protocol.messages = {};
@@ -296,14 +306,17 @@ class Reader {
     return schema;
   }
 
-  readProtocol(): {protocol: Protocol; imports: Import[]} {
+  readProtocol(): {
+    readonly protocol: ProtocolBuilder;
+    readonly imports: Import[];
+  } {
     const tk = this._tk;
     const imports: Import[] = [];
     const types: Schema[] = [];
     const messages: Record<string, Message> = {};
 
     this._readImports(imports);
-    const protocolSchema: Protocol = {};
+    const protocolSchema: ProtocolBuilder = {};
     const protocolJavadoc = this._readJavadoc();
     if (protocolJavadoc !== undefined) {
       protocolSchema.doc = protocolJavadoc;
@@ -370,7 +383,7 @@ class Reader {
     return {protocol: protocolSchema, imports};
   }
 
-  private _readAnnotations(schema: Attributes): void {
+  private _readAnnotations(schema: Mutable<Attributes>): void {
     const tk = this._tk;
     while (tk.next({val: '@', silent: true})) {
       // Annotation names can span multiple tokens.
@@ -389,9 +402,9 @@ class Reader {
 
   private _readMessage(
     responseSchema: Schema
-  ): {name: string; schema: Message} | undefined {
+  ): {readonly name: string; readonly schema: MessageBuilder} | undefined {
     const tk = this._tk;
-    const schema: Message = {request: [], response: responseSchema};
+    const schema: MessageBuilder = {request: [], response: responseSchema};
     this._readAnnotations(schema);
     const name = tk.next().val;
     if (name === undefined || tk.next().val !== '(') {
@@ -434,7 +447,7 @@ class Reader {
   private _readField(): Field {
     const tk = this._tk;
     const javadoc = this._readJavadoc();
-    const schema: Field = {type: this._readType(), name: ''};
+    const schema: Mutable<Field> = {type: this._readType(), name: ''};
     if (javadoc !== undefined && schema.doc === undefined) {
       schema.doc = javadoc;
     }
@@ -453,7 +466,7 @@ class Reader {
     return schema;
   }
 
-  private _readType(schema: Attributes = {}, top = false): Schema {
+  private _readType(schema: Mutable<Attributes> = {}, top = false): Schema {
     this._readAnnotations(schema);
     const type = this._tk.next({id: 'name'}).val;
     schema.type = type;
@@ -486,7 +499,7 @@ class Reader {
     }
   }
 
-  private _readFixed(schema: Attributes): Schema {
+  private _readFixed(schema: Mutable<Attributes>): Schema {
     const tk = this._tk;
     if (!tk.next({val: '(', silent: true})) {
       schema.name = tk.next({id: 'name'}).val;
@@ -497,7 +510,7 @@ class Reader {
     return {...schema, type: 'fixed', size};
   }
 
-  private _readMap(schema: Attributes): Schema {
+  private _readMap(schema: Mutable<Attributes>): Schema {
     const tk = this._tk;
     // Angle brackets are optional by default but must be paired.
     const silent = this._implicitTags;
@@ -507,7 +520,7 @@ class Reader {
     return {...schema, type: 'map', values};
   }
 
-  private _readArray(schema: Attributes): Schema {
+  private _readArray(schema: Mutable<Attributes>): Schema {
     const tk = this._tk;
     const silent = this._implicitTags;
     const implicitTags = tk.next({val: '<', silent}) === undefined;
@@ -516,7 +529,7 @@ class Reader {
     return {...schema, type: 'array', items};
   }
 
-  private _readEnum(schema: Attributes, top: boolean): Schema {
+  private _readEnum(schema: Mutable<Attributes>, top: boolean): Schema {
     const tk = this._tk;
     if (!tk.next({val: '{', silent: true})) {
       schema.name = tk.next({id: 'name'}).val;
@@ -549,7 +562,10 @@ class Reader {
     return arr;
   }
 
-  private _readRecord(schema: Attributes, type: 'error' | 'record'): Schema {
+  private _readRecord(
+    schema: Mutable<Attributes>,
+    type: 'error' | 'record'
+  ): Schema {
     const tk = this._tk;
     if (!tk.next({val: '{', silent: true})) {
       schema.name = tk.next({id: 'name'}).val;

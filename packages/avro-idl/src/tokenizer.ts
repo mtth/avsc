@@ -1,14 +1,14 @@
 interface Token<T> {
-  pos: number;
-  id: string;
-  val: T;
+  readonly pos: number;
+  readonly id: string;
+  readonly val: T;
 }
 
 interface TokenOptions {
-  id?: string;
-  val?: string;
-  emitJavadoc?: boolean;
-  silent?: boolean;
+  readonly id?: string;
+  readonly val?: string;
+  readonly emitJavadoc?: boolean;
+  readonly silent?: boolean;
 }
 
 export class Tokenizer {
@@ -20,17 +20,24 @@ export class Tokenizer {
     this.pos = 0;
   }
 
-  next(opts: TokenOptions & {id: 'json'; silent?: false}): Token<unknown>;
   next(
-    opts: TokenOptions & {id: 'name' | 'number' | 'string'; silent?: false}
+    opts: TokenOptions & {readonly id: 'json'; readonly silent?: false}
+  ): Token<unknown>;
+  next(
+    opts: TokenOptions & {
+      readonly id: 'name' | 'number' | 'string';
+      readonly silent?: false;
+    }
   ): Token<string>;
   next(
-    opts?: TokenOptions & {id?: undefined; silent?: false}
+    opts?: TokenOptions & {readonly id?: undefined; readonly silent?: false}
   ): Token<string | undefined>;
-  next(opts: TokenOptions & {id: 'javadoc'}): Token<string> | undefined;
+  next(
+    opts: TokenOptions & {readonly id: 'javadoc'}
+  ): Token<string> | undefined;
   next(opts: TokenOptions): Token<unknown> | undefined;
   next(opts: TokenOptions = {}): Token<unknown> | undefined {
-    const token: Token<unknown> = {pos: this.pos, id: '(eof)', val: undefined};
+    const token = {pos: this.pos, id: '(eof)', val: undefined as unknown};
     const javadoc = this._skip(opts.emitJavadoc);
     if (typeof javadoc == 'string') {
       token.id = 'javadoc';

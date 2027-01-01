@@ -2,10 +2,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 export type ImportHook = (
-  request: {path: string; importerPath: string; kind: string},
+  request: {
+    readonly path: string;
+    readonly importerPath: string;
+    readonly kind: string;
+  },
   callback: (
     error?: Error | null,
-    payload?: {contents: string; path: string}
+    payload?: {readonly contents: string; readonly path: string}
   ) => void
 ) => void;
 
