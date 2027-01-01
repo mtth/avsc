@@ -3,9 +3,9 @@ import {defineConfig} from 'eslint/config';
 import globals from 'globals';
 
 export default defineConfig(
-  {ignores: ['coverage/**', 'packages/*/dist/**']},
+  {ignores: ['coverage/**', 'packages/*/out/**', 'packages/*/dist/**']},
   {files: ['**/*.{js,mjs,cjs}'], extends: [javascript]},
-  {files: ['packages/*/**/*.ts'], extends: [typescript]},
+  {files: ['packages/*/**/*.ts', 'vitest.config.ts'], extends: [typescript]},
   {
     files: ['packages/*/{lib,test}/**/*.js', 'scripts/**/*.js'],
     languageOptions: {sourceType: 'commonjs', globals: globals.node},

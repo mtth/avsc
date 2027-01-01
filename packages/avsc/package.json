@@ -1,6 +1,10 @@
 {
   "name": "avsc",
   "version": "6.0.0-rc.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtth/avsc.git"
+  },
   "description": "Avro for JavaScript",
   "homepage": "https://github.com/mtth/avsc",
   "keywords": [
@@ -27,17 +31,10 @@
     "serialization",
     "type"
   ],
+  "author": "Matthieu Monsch <mtth@apache.org>",
+  "license": "MIT",
   "engines": {
     "node": ">=22.0.0"
-  },
-  "author": {
-    "name": "Matthieu Monsch",
-    "email": "mtth@apache.org"
-  },
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git://github.com/mtth/avsc.git"
   },
   "files": [
     "lib/index.js",
@@ -61,15 +58,16 @@
   },
   "scripts": {
     "build": "node build.mjs && tsc -p src",
+    "clean": "rm -rf dist node_modules out",
+    "fix": "prettier --write \"src/**/*.ts\" \"test/*.{js,ts}\"",
+    "prepare": "pnpm run build",
     "prepack": "pnpm -w run build && node build.mjs --docs",
-    "test": "pnpm -w run test packages/avsc/test"
+    "test": "vitest --config ../../vitest.config.ts",
+    "watch": "node build.mjs && tsc -b -w src"
   },
   "devDependencies": {
     "@avro/idl": "workspace:*",
     "@avro/streams": "workspace:*",
-    "@avro/types": "workspace:*",
-    "@types/node": "^22.20.8",
-    "typescript": "^6.0.3",
-    "@mtth/tsconfig": "0.10.5"
+    "@avro/types": "workspace:*"
   }
 }

@@ -1,4 +1,12 @@
 {
+  "name": "avsc-packages",
+  "version": "0.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtth/avsc.git"
+  },
+  "author": "Matthieu Monsch <mtth@apache.org>",
+  "license": "MIT",
   "private": true,
   "packageManager": "pnpm@12.31.0",
   "engines": {
@@ -7,17 +15,17 @@
   "scripts": {
     "build": "pnpm --filter avsc... run build",
     "check-types": "pnpm run build && tsc --types node --strict --noEmit packages/avsc/test/*.ts",
-    "clean": "rm -rf coverage node_modules packages/*/node_modules packages/*/dist",
-    "cover": "pnpm run build && vitest run --coverage",
-    "fix": "prettier --write \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
-    "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\"",
+    "clean": "pnpm -r -F !. run clean && rm -rf coverage node_modules out",
+    "fix": "prettier --write \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules,out}/**\" \"*.config.{mjs,ts}\" && eslint . --fix --prune-suppressions",
+    "lint": "eslint . --max-warnings 0 && prettier --check \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules,out}/**\" \"*.config.{mjs,ts}\"",
     "perf": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/perf.js",
     "perf:streams": "pnpm run build && node --random-seed=42 ./scripts/benchmarks/streams.js",
-    "test": "pnpm run build && vitest run"
+    "test": "pnpm run build && pnpm -r run test run --coverage"
   },
   "devDependencies": {
     "@mtth/eslint-plugin": "0.10.5",
     "@mtth/prettier-typescript": "0.10.5",
+    "@mtth/tsconfig": "0.10.5",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",

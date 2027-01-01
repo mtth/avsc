@@ -2,7 +2,19 @@
   "name": "@avro/streams",
   "version": "6.0.0-rc.1",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtth/avsc.git"
+  },
+  "description": "Node.js streams for Avro data",
+  "keywords": [
+    "avro"
+  ],
+  "author": "Matthieu Monsch <mtth@apache.org>",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "files": [
     "dist/*.js",
     "dist/*.d.ts"
@@ -18,21 +30,16 @@
   "imports": {
     "#types": "@avro/types"
   },
-  "dependencies": {
-    "@avro/types": "workspace:^"
-  },
-  "engines": {
-    "node": ">=22.0.0"
-  },
   "scripts": {
     "build": "tsc -p src",
-    "check-types": "tsc -p src --noEmit",
+    "clean": "rm -rf dist node_modules out",
+    "fix": "prettier --write \"src/**/*.ts\" \"test/*.{js,ts}\"",
+    "prepare": "pnpm run build",
     "prepack": "pnpm run build",
-    "test": "pnpm -w run test packages/avro-streams/test"
+    "test": "vitest --config ../../vitest.config.ts",
+    "watch": "tsc -b -w src"
   },
-  "devDependencies": {
-    "@mtth/tsconfig": "0.10.5",
-    "@types/node": "^22.20.8",
-    "typescript": "^6.0.3"
+  "dependencies": {
+    "@avro/types": "workspace:*"
   }
 }
