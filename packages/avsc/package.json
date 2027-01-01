@@ -51,9 +51,11 @@
   },
   "imports": {
     "#types": "./lib/types/index.js",
+    "#streams": "./lib/streams/index.js",
+    "#idl": "./lib/idl/index.js",
     "#hash": {
-      "node": "./lib/types/platform.js",
-      "default": "./lib/types/md5.js"
+      "node": "./lib/types/hash.node.js",
+      "default": "./lib/types/hash.portable.js"
     }
   },
   "scripts": {
