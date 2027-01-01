@@ -173,6 +173,33 @@ suite('utils', function () {
 
     var Tap = utils.Tap;
 
+    test('invalid fixed lengths invalidate reads and skips', function () {
+      [-1, NaN, Infinity, 1.5, '2', undefined, 3].forEach(function (len) {
+        var tap = new Tap(utils.newBuffer(2));
+        assert.strictEqual(tap.readFixed(len), undefined);
+        assert(!tap.isValid());
+        tap.pos = 0;
+        tap.skipFixed(len);
+        assert(!tap.isValid());
+      });
+    });
+
+    test('byte and string comparisons validate both lengths', function () {
+      ['matchBytes', 'matchString'].forEach(function (method) {
+        [1, 4].forEach(function (length) { // Negative or truncated.
+          var invalid = new Tap(utils.bufferFrom([length, 0]));
+          var valid = new Tap(utils.bufferFrom([0]));
+          invalid[method](valid);
+          assert(!invalid.isValid());
+          assert(valid.isValid());
+          invalid.pos = valid.pos = 0;
+          valid[method](invalid);
+          assert(!invalid.isValid());
+          assert(valid.isValid());
+        });
+      });
+    });
+
     suite('int & long', function () {
 
       test('check the last byte on reads and skips', function () {

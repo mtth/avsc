@@ -155,6 +155,13 @@ suite('types', function () {
       assert(t2.isValid(f));
     });
 
+    test('resolve a large negative long to an exact double', function () {
+      var reader = Type.forSchema('double');
+      var resolver = reader.createResolver(Type.forSchema('long'));
+      var buf = utils.bufferFrom('8380808080808020', 'hex');
+      assert.strictEqual(reader.fromBuffer(buf, resolver), -9007199254740994);
+    });
+
     test('large signed longs retain the zigzag sign bit', function () {
       var type = Type.forSchema('long');
       var buf = utils.bufferFrom('8180808080808010', 'hex');
