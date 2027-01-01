@@ -2,10 +2,8 @@ name: Release
 on:
   release:
     types: [published]
-
 permissions:
   contents: read
-
 jobs:
   check:
     if: ${{ !github.event.release.prerelease && startsWith(github.ref_name, '5.') }}
@@ -34,7 +32,6 @@ jobs:
         run: |
           npm ci
           npm test
-
   stage:
     needs: check
     if: needs.check.outputs.version
@@ -54,5 +51,5 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          npm version --no-git-tag-version --allow-same-version "$VERSION"
+          npm version --no-git-tag-version "$VERSION"
           npm stage publish
