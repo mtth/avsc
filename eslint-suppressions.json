@@ -1,7 +1,0 @@
-{
-  "packages/avro-types/lib/platform.js": {
-    "prefer-const": {
-      "count": 3
-    }
-  }
-}

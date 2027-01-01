@@ -18,7 +18,4 @@ if (argv.includes('--docs')) {
       }
     }
   }
-  for (const file of ['platform.js', 'md5.js']) {
-    copyFileSync('../avro-types/lib/' + file, 'dist/types/' + file);
-  }
 }
