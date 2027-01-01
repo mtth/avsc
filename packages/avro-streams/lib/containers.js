@@ -18,11 +18,11 @@ const ENCODER = new TextEncoder();
 
 let OPTS = {namespace: 'org.apache.avro.file', registry: {}};
 
-let LONG_TYPE = types.Type.forSchema('long', OPTS);
+let LONG_TYPE = types.parseType('long', OPTS);
 
-let MAP_BYTES_TYPE = types.Type.forSchema({type: 'map', values: 'bytes'}, OPTS);
+let MAP_BYTES_TYPE = types.parseType({type: 'map', values: 'bytes'}, OPTS);
 
-let HEADER_TYPE = types.Type.forSchema(
+let HEADER_TYPE = types.parseType(
   {
     name: 'Header',
     type: 'record',
@@ -35,7 +35,7 @@ let HEADER_TYPE = types.Type.forSchema(
   OPTS
 );
 
-let BLOCK_TYPE = types.Type.forSchema(
+let BLOCK_TYPE = types.parseType(
   {
     name: 'Block',
     type: 'record',
@@ -68,7 +68,7 @@ class RawDecoder extends stream.Duplex {
       allowHalfOpen: false,
     });
 
-    this._type = types.Type.forSchema(schema);
+    this._type = types.parseType(schema);
     this._tap = Tap.withCapacity(0);
     this._writeCb = null;
     this._needPush = false;
@@ -143,7 +143,7 @@ class BlockDecoder extends stream.Duplex {
 
     this._rType =
       opts.readerSchema !== undefined
-        ? types.Type.forSchema(opts.readerSchema)
+        ? types.parseType(opts.readerSchema)
         : undefined;
     this._wType = null;
     this._codecs = opts.codecs;
@@ -210,7 +210,7 @@ class BlockDecoder extends stream.Duplex {
     if (this._parseHook) {
       schema = this._parseHook(schema);
     }
-    this._wType = types.Type.forSchema(schema);
+    this._wType = types.parseType(schema);
     this._readValue = createReader(this._noDecode, this._wType, this._rType);
     this._syncMarker = header.sync;
     return header;
@@ -378,7 +378,7 @@ class RawEncoder extends stream.Transform {
       allowHalfOpen: false,
     });
 
-    this._type = types.Type.forSchema(schema);
+    this._type = types.parseType(schema);
     this._writeValue = function (tap, val) {
       try {
         this._type._write(tap, val);
@@ -449,12 +449,12 @@ class BlockEncoder extends stream.Duplex {
     });
 
     let type;
-    if (types.Type.isType(schema)) {
+    if (types.isType(schema)) {
       type = schema;
       schema = undefined;
     } else {
       // Keep full schema to be able to write it to the header later.
-      type = types.Type.forSchema(schema);
+      type = types.parseType(schema);
     }
 
     this._schema = schema;
@@ -539,7 +539,7 @@ class BlockEncoder extends stream.Duplex {
 
   _writeHeader() {
     let schema = JSON.stringify(
-      this._schema ? this._schema : this._type.getSchema({exportAttrs: true})
+      this._schema ? this._schema : this._type.schema({exportAttrs: true})
     );
     let meta = utils.copyOwnProperties(
       this._metadata,
@@ -549,9 +549,9 @@ class BlockEncoder extends stream.Duplex {
       },
       true // Overwrite.
     );
-    let Header = HEADER_TYPE.getRecordConstructor();
+    let Header = HEADER_TYPE.recordConstructor;
     let header = new Header(MAGIC_BYTES, meta, this._syncMarker);
-    this.push(header.toBuffer());
+    this.push(HEADER_TYPE.binaryEncode(header));
   }
 
   _write(val, encoding, cb) {
@@ -614,8 +614,8 @@ class BlockEncoder extends stream.Duplex {
       return;
     }
 
-    this.push(LONG_TYPE.toBuffer(data.count, true));
-    this.push(LONG_TYPE.toBuffer(data.buf.length, true));
+    this.push(LONG_TYPE.binaryEncode(data.count));
+    this.push(LONG_TYPE.binaryEncode(data.buf.length));
     this.push(data.buf);
     this.push(this._syncMarker);
 

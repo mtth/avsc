@@ -57,43 +57,12 @@
       "count": 3
     }
   },
-  "packages/avro-types/lib/types.js": {
-    "consistent-return": {
-      "count": 4
-    },
-    "no-else-return": {
-      "count": 11
-    },
-    "no-useless-catch": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 249
-    },
-    "preserve-caught-error": {
-      "count": 1
-    },
-    "unused-imports/no-unused-vars": {
-      "count": 4
-    }
-  },
-  "packages/avro-types/lib/utils.js": {
-    "curly": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 22
-    },
-    "unused-imports/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/avro-streams/test/test_containers.js": {
     "object-shorthand": {
       "count": 2
     },
     "prefer-const": {
-      "count": 161
+      "count": 160
     }
   },
   "packages/avsc/test/test_index.js": {

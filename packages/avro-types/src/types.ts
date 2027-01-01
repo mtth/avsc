@@ -12,28 +12,43 @@
  *
  */
 
-let utils = require('./utils');
+import {Tap} from './binary';
+import {child, context, logical} from './context';
+import type {
+  JsonEncodeOptions,
+  ParseTypeOptions,
+  Schema,
+  SchemaOptions,
+  Type,
+  ValidationOptions,
+} from './interfaces';
+import * as utils from './utils';
+import {
+  checkValid,
+  Conversion,
+  type CopyOptions,
+  fromDefault,
+  fromJSON,
+  recordJSON,
+  toDefault,
+  toJSON,
+  Wrapping,
+} from './values';
+
+export {LogicalType, LongType, RealType};
 
 // Convenience imports.
-let {Tap, isBufferLike} = utils;
-let j = utils.printJSON;
+const {isBufferLike} = utils;
 
-// All non-union concrete (i.e. non-logical) Avro types.
-// Defined after all the type classes are defined.
-let TYPES;
+const j = utils.printJSON;
 
 // Random generator.
-let RANDOM = new utils.Lcg();
+const RANDOM = new utils.Lcg();
 
 // Encoding tap (shared for performance).
-let TAP = Tap.withCapacity(1024);
+const TAP = Tap.withCapacity(1024);
 
-// Currently active logical type, used for name redirection.
-let LOGICAL_TYPE = null;
-
-// Underlying types of logical types currently being instantiated. This is used
-// to be able to reference names (i.e. for branches) during instantiation.
-let UNDERLYING_TYPES = [];
+type CheckHook = (value: unknown, type: RealType) => void;
 
 /**
  * "Abstract" base Avro type.
@@ -47,17 +62,23 @@ let UNDERLYING_TYPES = [];
  *
  *  See individual subclasses for details.
  */
-class Type {
-  constructor(schema, opts) {
-    let type;
-    if (LOGICAL_TYPE) {
-      type = LOGICAL_TYPE;
-      UNDERLYING_TYPES.push([LOGICAL_TYPE, this]);
-      LOGICAL_TYPE = null;
-    } else {
-      type = this;
-    }
+class RealType implements Type {
+  readonly _hash: Hash;
+  declare _branchConstructor: any;
+  declare readonly name: string | undefined;
+  declare readonly aliases: string[] | undefined;
+  declare readonly doc: string | undefined;
 
+  get typeName(): string {
+    throw new Error('missing type name');
+  }
+
+  constructor(schema?: any, opts?: any) {
+    const type = opts?.[logical] ?? this;
+    if (type !== this) {
+      type._underlyingType = this;
+      delete opts[logical];
+    }
     // Lazily instantiated hash string. It will be generated the first time the
     // type's default fingerprint is computed (for example when using `equals`).
     // We use a mutable object since types are frozen after instantiation.
@@ -69,7 +90,7 @@ class Type {
     if (schema) {
       // This is a complex (i.e. non-primitive) type.
       let name = schema.name;
-      let namespace =
+      const namespace =
         schema.namespace === undefined
           ? opts && opts.namespace
           : schema.namespace;
@@ -80,7 +101,7 @@ class Type {
           // Avro doesn't allow redefining primitive names.
           throw new Error(`cannot rename primitive type: ${j(name)}`);
         }
-        let registry = opts && opts.registry;
+        const registry = opts && opts.registry;
         if (registry) {
           if (registry[name] !== undefined) {
             throw new Error(`duplicate type name: ${name}`);
@@ -92,18 +113,17 @@ class Type {
       }
       this.name = name;
       this.aliases = schema.aliases
-        ? schema.aliases.map((s) => {
+        ? schema.aliases.map((s: any) => {
             return maybeQualify(s, namespace);
           })
         : [];
     }
   }
 
-  static forSchema(schema, opts) {
-    opts = Object.assign({}, opts);
-    opts.registry = opts.registry || {};
+  static forSchema(schema: any, options?: ParseTypeOptions): Type {
+    const opts = context(options);
 
-    let UnionType = (function (wrapUnions) {
+    let UnionType = (function (wrapUnions: unknown) {
       if (wrapUnions === true) {
         wrapUnions = 'always';
       } else if (wrapUnions === false) {
@@ -132,13 +152,19 @@ class Type {
       throw new Error('invalid type: null (did you mean "null"?)');
     }
 
-    if (Type.isType(schema)) {
+    if (RealType.isType(schema)) {
       return schema;
     }
 
     let type;
-    if (opts.typeHook && (type = opts.typeHook(schema, opts))) {
-      if (!Type.isType(type)) {
+    if (
+      opts.typeHook &&
+      (type = opts.typeHook(schema, opts, {
+        namespace: opts.namespace,
+        path: opts.path,
+      }))
+    ) {
+      if (!RealType.isType(type)) {
         throw new Error(`invalid typehook return value: ${j(type)}`);
       }
       return type;
@@ -156,20 +182,19 @@ class Type {
         // Reference to a primitive type. These are also defined names by
         // default so we create the appropriate type and it to the registry for
         // future reference.
-        type = Type.forSchema({type: schema}, opts);
+        type = RealType.forSchema({type: schema}, opts);
         opts.registry[schema] = type;
         return type;
       }
       throw new Error(`undefined type name: ${schema}`);
     }
 
-    if (schema.logicalType && opts.logicalTypes && !LOGICAL_TYPE) {
-      let DerivedType = opts.logicalTypes[schema.logicalType];
+    if (schema.logicalType && opts.logicalTypes && !opts[logical]) {
+      const DerivedType = opts.logicalTypes[schema.logicalType];
       // TODO: check to ensure DerivedType was derived from LogicalType via ES6
       // subclassing; otherwise it will not work properly
       if (DerivedType) {
-        let namespace = opts.namespace;
-        let registry = {};
+        const registry: Record<string, any> = {};
         Object.keys(opts.registry).forEach((key) => {
           registry[key] = opts.registry[key];
         });
@@ -182,9 +207,13 @@ class Type {
             // debugging.
             throw err;
           }
-          LOGICAL_TYPE = null;
-          opts.namespace = namespace;
-          opts.registry = registry;
+
+          for (const key of Object.keys(opts.registry)) {
+            if (!Object.prototype.hasOwnProperty.call(registry, key)) {
+              delete opts.registry[key];
+            }
+          }
+          Object.assign(opts.registry, registry);
         }
       }
     }
@@ -194,10 +223,9 @@ class Type {
       // We temporarily clear the logical type since we instantiate the branch's
       // types before the underlying union's type (necessary to decide whether
       // the union is ambiguous or not).
-      let logicalType = LOGICAL_TYPE;
-      LOGICAL_TYPE = null;
-      let types = schema.map((obj) => {
-        return Type.forSchema(obj, opts);
+      const branchOptions = {...opts, [logical]: undefined};
+      const types = schema.map((obj, i) => {
+        return RealType.forSchema(obj, child(branchOptions, String(i)));
       });
       let projectionFn;
       if (!UnionType) {
@@ -214,37 +242,37 @@ class Type {
             : UnwrappedUnionType;
         }
       }
-      LOGICAL_TYPE = logicalType;
+
       type = new UnionType(types, opts, projectionFn);
     } else {
       // New type definition.
-      type = (function (typeName) {
-        let Type = TYPES[typeName];
-        if (Type === undefined) {
+      type = (function (typeName): any {
+        const Constructor = TYPES[typeName];
+        if (Constructor === undefined) {
           throw new Error(`unknown type: ${j(typeName)}`);
         }
-        return new Type(schema, opts);
+        return new Constructor(schema, opts);
       })(schema.type);
     }
     return type;
   }
 
-  static forValue(val, opts) {
+  static forValue(val: any, opts?: any): any {
     opts = Object.assign({}, opts);
 
     // Sentinel used when inferring the types of empty arrays.
     opts.emptyArrayType =
       opts.emptyArrayType ||
-      Type.forSchema({
+      RealType.forSchema({
         type: 'array',
         items: 'null',
       });
 
     // Optional custom inference hook.
     if (opts.valueHook) {
-      let type = opts.valueHook(val, opts);
+      const type = opts.valueHook(val, opts);
       if (type !== undefined) {
-        if (!Type.isType(type)) {
+        if (!RealType.isType(type)) {
           throw new Error(`invalid value hook return value: ${j(type)}`);
         }
         return type;
@@ -254,29 +282,29 @@ class Type {
     // Default inference logic.
     switch (typeof val) {
       case 'string':
-        return Type.forSchema('string', opts);
+        return RealType.forSchema('string', opts);
       case 'boolean':
-        return Type.forSchema('boolean', opts);
+        return RealType.forSchema('boolean', opts);
       case 'number':
         if ((val | 0) === val) {
-          return Type.forSchema('int', opts);
+          return RealType.forSchema('int', opts);
         } else if (Math.abs(val) < 9007199254740991) {
-          return Type.forSchema('float', opts);
+          return RealType.forSchema('float', opts);
         }
-        return Type.forSchema('double', opts);
+        return RealType.forSchema('double', opts);
       case 'object': {
         if (val === null) {
-          return Type.forSchema('null', opts);
+          return RealType.forSchema('null', opts);
         } else if (Array.isArray(val)) {
           if (!val.length) {
             return opts.emptyArrayType;
           }
-          return Type.forSchema(
+          return RealType.forSchema(
             {
               type: 'array',
-              items: Type.forTypes(
+              items: RealType.forTypes(
                 val.map((v) => {
-                  return Type.forValue(v, opts);
+                  return RealType.forValue(v, opts);
                 }),
                 opts
               ),
@@ -284,21 +312,21 @@ class Type {
             opts
           );
         } else if (isBufferLike(val)) {
-          return Type.forSchema('bytes', opts);
+          return RealType.forSchema('bytes', opts);
         }
-        let fieldNames = Object.keys(val);
+        const fieldNames = Object.keys(val);
         if (
           fieldNames.some((s) => {
             return !utils.isValidName(s);
           })
         ) {
           // We have to fall back to a map.
-          return Type.forSchema(
+          return RealType.forSchema(
             {
               type: 'map',
-              values: Type.forTypes(
-                fieldNames.map((s) => {
-                  return Type.forValue(val[s], opts);
+              values: RealType.forTypes(
+                fieldNames!.map((s) => {
+                  return RealType.forValue(val[s], opts);
                 }),
                 opts
               ),
@@ -306,11 +334,11 @@ class Type {
             opts
           );
         }
-        return Type.forSchema(
+        return RealType.forSchema(
           {
             type: 'record',
-            fields: fieldNames.map((s) => {
-              return {name: s, type: Type.forValue(val[s], opts)};
+            fields: fieldNames!.map((s) => {
+              return {name: s, type: RealType.forValue(val[s], opts)};
             }),
           },
           opts
@@ -321,7 +349,7 @@ class Type {
     }
   }
 
-  static forTypes(types, opts) {
+  static forTypes(types: any, opts?: any): any {
     if (!types.length) {
       throw new Error('no types to combine');
     }
@@ -332,10 +360,10 @@ class Type {
 
     // Extract any union types, with special care for wrapped unions (see
     // below).
-    let expanded = [];
+    let expanded: any = [];
     let numWrappedUnions = 0;
     let isValidWrappedUnion = true;
-    types.forEach((type) => {
+    types.forEach((type: any) => {
       switch (type.typeName) {
         case 'union:unwrapped':
           isValidWrappedUnion = false;
@@ -360,28 +388,26 @@ class Type {
         // others wouldn't be valid in the resulting union).
         throw new Error('cannot combine wrapped union');
       }
-      let branchTypes = {};
-      expanded.forEach((type) => {
-        let name = type.branchName;
-        let branchType = branchTypes[name];
+      const branchTypes: Record<string, any> = {};
+      expanded.forEach((type: any) => {
+        const name = type.branchName;
+        const branchType = branchTypes[name];
         if (!branchType) {
           branchTypes[name] = type;
         } else if (!type.equals(branchType)) {
           throw new Error('inconsistent branch type');
         }
       });
-      let wrapUnions = opts.wrapUnions;
+      const wrapUnions = opts.wrapUnions;
       let unionType;
       opts.wrapUnions = true;
       try {
-        unionType = Type.forSchema(
+        unionType = RealType.forSchema(
           Object.keys(branchTypes).map((name) => {
             return branchTypes[name];
           }),
           opts
         );
-      } catch (err) {
-        throw err;
       } finally {
         opts.wrapUnions = wrapUnions;
       }
@@ -389,9 +415,9 @@ class Type {
     }
 
     // Group types by category, similar to the logic for unwrapped unions.
-    let bucketized = {};
-    expanded.forEach((type) => {
-      let bucket = getTypeBucket(type);
+    const bucketized: Record<string, any> = {};
+    expanded.forEach((type: any) => {
+      const bucket = getTypeBucket(type);
       let bucketTypes = bucketized[bucket];
       if (!bucketTypes) {
         bucketized[bucket] = bucketTypes = [];
@@ -400,65 +426,63 @@ class Type {
     });
 
     // Generate the "augmented" type for each group.
-    let buckets = Object.keys(bucketized);
-    let augmented = buckets.map((bucket) => {
+    const buckets = Object.keys(bucketized);
+    const augmented: any = buckets.map((bucket) => {
       let bucketTypes = bucketized[bucket];
       if (bucketTypes.length === 1) {
         return bucketTypes[0];
-      } else {
-        switch (bucket) {
-          case 'null':
-          case 'boolean':
-            return bucketTypes[0];
-          case 'number':
-            return combineNumbers(bucketTypes);
-          case 'string':
-            return combineStrings(bucketTypes, opts);
-          case 'buffer':
-            return combineBuffers(bucketTypes, opts);
-          case 'array':
-            // Remove any sentinel arrays (used when inferring from empty
-            // arrays) to avoid making things nullable when they shouldn't be.
-            bucketTypes = bucketTypes.filter((t) => {
-              return t !== opts.emptyArrayType;
-            });
-            if (!bucketTypes.length) {
-              // We still don't have a real type, just return the sentinel.
-              return opts.emptyArrayType;
-            }
-            return Type.forSchema(
-              {
-                type: 'array',
-                items: Type.forTypes(
-                  bucketTypes.map((t) => {
-                    return t.itemsType;
-                  }),
-                  opts
-                ),
-              },
-              opts
-            );
-          default:
-            return combineObjects(bucketTypes, opts);
-        }
+      }
+      switch (bucket) {
+        case 'null':
+        case 'boolean':
+          return bucketTypes[0];
+        case 'number':
+          return combineNumbers(bucketTypes);
+        case 'string':
+          return combineStrings(bucketTypes, opts);
+        case 'buffer':
+          return combineBuffers(bucketTypes, opts);
+        case 'array':
+          // Remove any sentinel arrays (used when inferring from empty
+          // arrays) to avoid making things nullable when they shouldn't be.
+          bucketTypes = bucketTypes.filter((t: any) => {
+            return t !== opts.emptyArrayType;
+          });
+          if (!bucketTypes.length) {
+            // We still don't have a real type, just return the sentinel.
+            return opts.emptyArrayType;
+          }
+          return RealType.forSchema(
+            {
+              type: 'array',
+              items: RealType.forTypes(
+                bucketTypes.map((t: any) => {
+                  return t.itemsType;
+                }),
+                opts
+              ),
+            },
+            opts
+          );
+        default:
+          return combineObjects(bucketTypes, opts);
       }
     });
 
     if (augmented.length === 1) {
       return augmented[0];
-    } else {
-      // We return an (unwrapped) union of all augmented types.
-      return Type.forSchema(augmented, opts);
     }
+    // We return an (unwrapped) union of all augmented types.
+    return RealType.forSchema(augmented, opts);
   }
 
-  static isType(/* any, [prefix] ... */) {
-    let l = arguments.length;
+  static isType(...args: unknown[]): boolean {
+    const l = args.length;
     if (!l) {
       return false;
     }
 
-    let any = arguments[0];
+    const any = args[0] as Partial<RealType> | null;
     if (
       !any ||
       typeof any._update != 'function' ||
@@ -474,65 +498,66 @@ class Type {
     }
 
     // We check if at least one of the prefixes matches.
-    let typeName = any.typeName;
+    const typeName = any.typeName!;
     for (let i = 1; i < l; i++) {
-      if (typeName.indexOf(arguments[i]) === 0) {
+      if (typeName.indexOf(args[i] as string) === 0) {
         return true;
       }
     }
     return false;
   }
 
-  static __setMaxCollectionItems(n) {
+  static __setMaxCollectionItems(n: number): void {
     Tap.__setMaxCollectionItems(n);
   }
 
-  static __reset(size) {
+  static __reset(size: number): void {
     TAP.reinitialize(size);
   }
 
-  get branchName() {
-    let type = Type.isType(this, 'logical') ? this.underlyingType : this;
+  get branchName(): any {
+    const type = RealType.isType(this, 'logical')
+      ? (this as any).underlyingType
+      : this;
     if (type.name) {
       return type.name;
     }
-    if (Type.isType(type, 'abstract')) {
+    if (RealType.isType(type, 'abstract')) {
       return type._concreteTypeName;
     }
-    return Type.isType(type, 'union') ? undefined : type.typeName;
+    return RealType.isType(type, 'union') ? undefined : type.typeName;
   }
 
-  clone(val, opts) {
+  clone(val: any, opts?: any): any {
     if (opts) {
       opts = {
-        coerce: !!opts.coerceBuffers | 0, // Coerce JSON to Buffer.
+        coerce: Number(!!opts.coerceBuffers), // Coerce JSON to Buffer.
         fieldHook: opts.fieldHook,
         qualifyNames: !!opts.qualifyNames,
         skip: !!opts.skipMissingFields,
-        wrap: !!opts.wrapUnions | 0, // Wrap first match into union.
+        wrap: Number(!!opts.wrapUnions), // Wrap first match into union.
       };
       return this._copy(val, opts);
-    } else {
-      // If no modifications are required, we can get by with a serialization
-      // roundtrip (generally much faster than a standard deep copy).
-      return this.fromBuffer(this.toBuffer(val));
     }
+    // If no modifications are required, we can get by with a serialization
+    // roundtrip (generally much faster than a standard deep copy).
+    return this.binaryDecode(this.binaryEncode(val));
   }
 
-  compareBuffers(buf1, buf2) {
+  binaryCompare(buf1: Uint8Array, buf2: Uint8Array): any {
     return this._match(Tap.fromBuffer(buf1), Tap.fromBuffer(buf2));
   }
 
-  createResolver(type, opts) {
-    if (!Type.isType(type)) {
+  createResolver(type: any, opts?: any): any {
+    if (!RealType.isType(type)) {
       // More explicit error message than the "incompatible type" thrown
       // otherwise (especially because of the overridden `toJSON` method).
       throw new Error(`not a type: ${j(type)}`);
     }
 
     if (
-      !Type.isType(this, 'union', 'logical') &&
-      Type.isType(type, 'logical')
+      !RealType.isType(this, 'union', 'logical') &&
+      RealType.isType(type, 'logical')
     ) {
       // Trying to read a logical type as a built-in: unwrap the logical type.
       // Note that we exclude unions to support resolving into unions containing
@@ -545,8 +570,8 @@ class Type {
 
     let resolver, key;
     if (
-      Type.isType(this, 'record', 'error') &&
-      Type.isType(type, 'record', 'error')
+      RealType.isType(this, 'record', 'error') &&
+      RealType.isType(type, 'record', 'error')
     ) {
       // We allow conversions between records and errors.
       key = this.name + ':' + type.name; // ':' is illegal in Avro type names.
@@ -556,19 +581,19 @@ class Type {
       }
     }
 
-    resolver = new Resolver(this);
+    resolver = new Resolver(this, type);
     if (key) {
       // Register resolver early for recursive schemas.
       opts.registry[key] = resolver;
     }
 
-    if (Type.isType(type, 'union')) {
-      let resolvers = type.types.map(function (t) {
+    if (RealType.isType(type, 'union')) {
+      const resolvers = type.types.map(function (this: any, t: any): any {
         return this.createResolver(t, opts);
       }, this);
-      resolver._read = function (tap) {
-        let index = tap.readLong();
-        let resolver = resolvers[index];
+      resolver._read = function (tap: Tap): any {
+        const index = tap.readLong();
+        const resolver = resolvers[index];
         if (resolver === undefined) {
           throw new Error(`invalid union index: ${index}`);
         }
@@ -584,17 +609,21 @@ class Type {
     return Object.freeze(resolver);
   }
 
-  decode(buf, pos, resolver) {
-    let tap = Tap.fromBuffer(buf, pos);
-    let val = readValue(this, tap, resolver);
+  binaryDecodeAt(
+    buf: Uint8Array,
+    pos?: number,
+    resolver?: any
+  ): {value: any; offset: number} {
+    const tap = Tap.fromBuffer(buf, pos);
+    const val = readValue(this, tap, resolver);
     if (!tap.isValid()) {
       return {value: undefined, offset: -1};
     }
     return {value: val, offset: tap.pos};
   }
 
-  encode(val, buf, pos) {
-    let tap = Tap.fromBuffer(buf, pos);
+  binaryEncodeAt(val: unknown, buf: Uint8Array, pos?: number): number {
+    const tap = Tap.fromBuffer(buf, pos);
     this._write(tap, val);
     if (!tap.isValid()) {
       // Don't throw as there is no way to predict this. We also return the
@@ -604,9 +633,9 @@ class Type {
     return tap.pos;
   }
 
-  equals(type, opts) {
-    let canon = // Canonical equality.
-      Type.isType(type) && this._getCachedHash() === type._getCachedHash();
+  equals(type: any, opts?: any): boolean {
+    const canon = // Canonical equality.
+      RealType.isType(type) && this._getCachedHash() === type._getCachedHash();
     if (!canon || !(opts && opts.strict)) {
       return canon;
     }
@@ -622,9 +651,9 @@ class Type {
    * representation of the fingerprint as it's stored internally.
    * @returns {string}
    */
-  _getCachedHash() {
+  _getCachedHash(): string {
     if (!this._hash.hash) {
-      let schemaStr = JSON.stringify(this.schema());
+      const schemaStr = JSON.stringify(this.schema());
       // Cache the hash as a binary string to avoid overhead and also return a
       // fresh copy every time
       // https://stackoverflow.com/questions/45803829/memory-overhead-of-typed-arrays-vs-strings/45808835#45808835
@@ -633,16 +662,16 @@ class Type {
     return this._hash.hash;
   }
 
-  fingerprint(algorithm) {
+  fingerprint(algorithm?: string): Uint8Array<ArrayBufferLike> {
     if (!algorithm) {
       return utils.binaryStringToBuffer(this._getCachedHash());
     }
     return utils.getHash(JSON.stringify(this.schema()), algorithm);
   }
 
-  fromBuffer(buf, resolver, noCheck) {
-    let tap = Tap.fromBuffer(buf, 0);
-    let val = readValue(this, tap, resolver, noCheck);
+  binaryDecode(buf: Uint8Array, resolver?: Resolver, noCheck?: boolean): any {
+    const tap = Tap.fromBuffer(buf, 0);
+    const val = readValue(this, tap, resolver, noCheck);
     if (!tap.isValid()) {
       throw new Error('truncated buffer');
     }
@@ -652,41 +681,53 @@ class Type {
     return val;
   }
 
-  fromString(str) {
-    return this._copy(JSON.parse(str), {coerce: 2});
+  checkValid(value: unknown, opts?: ValidationOptions): void {
+    checkValid(this, value, opts);
+  }
+  jsonDecode(data: unknown, resolver?: Resolver): any {
+    if (resolver) {
+      const writer = resolver._writerType;
+      return this.binaryDecode(
+        writer.binaryEncode(writer.jsonDecode(data)),
+        resolver
+      );
+    }
+    return fromJSON(this, data);
+  }
+  jsonEncode(value: unknown, opts?: JsonEncodeOptions): unknown {
+    return toJSON(this, value, opts);
   }
 
-  inspect() {
-    let typeName = this.typeName;
-    let className = getClassName(typeName);
+  inspect(): string {
+    const typeName = this.typeName;
+    const className = getClassName(typeName);
     if (isPrimitive(typeName)) {
       // The class name is sufficient to identify the type.
       return `<${className}>`;
-    } else {
-      // We add a little metadata for convenience.
-      let obj = this.schema({exportAttrs: true, noDeref: true});
-      if (typeof obj == 'object' && !Type.isType(this, 'logical')) {
-        obj.type = undefined; // Would be redundant with constructor name.
-      }
-      return `<${className} ${j(obj)}>`;
     }
+    // We add a little metadata for convenience.
+    const obj = this.schema({exportAttrs: true, noDeref: true});
+    if (typeof obj == 'object' && !RealType.isType(this, 'logical')) {
+      Reflect.deleteProperty(obj, 'type'); // Would be redundant with constructor name.
+    }
+    return `<${className} ${j(obj)}>`;
   }
 
-  isValid(val, opts) {
+  isValid(val: unknown, opts?: ValidationOptions): val is unknown {
     // We only have a single flag for now, so no need to complicate things.
-    let flags = (opts && opts.noUndeclaredFields) | 0;
-    let errorHook = opts && opts.errorHook;
-    let hook, path;
+    const flags = Number(!!opts?.noUndeclaredFields);
+    const errorHook = opts && opts.errorHook;
+    let hook, path: string[] | undefined;
     if (errorHook) {
       path = [];
-      hook = function (any, type) {
-        errorHook.call(this, path.slice(), any, type, val);
+      hook = function (this: unknown, any: unknown, type: RealType): void {
+        errorHook.call(this, path!.slice(), any, type, val);
       };
     }
     return this._check(val, flags, hook, path);
   }
 
-  schema(opts) {
+  schema(opts?: SchemaOptions): Schema {
     // Copy the options to avoid mutating the original options object when we
     // add the registry of dereferenced types.
     return this._attrs(
@@ -698,47 +739,43 @@ class Type {
     );
   }
 
-  toBuffer(val) {
+  binaryEncode(val: unknown): Uint8Array<ArrayBufferLike> {
     TAP.pos = 0;
     this._write(TAP, val);
     if (TAP.isValid()) {
       return TAP.toBuffer();
     }
-    let buf = new Uint8Array(TAP.pos);
+    const buf = new Uint8Array(TAP.pos);
     this._write(Tap.fromBuffer(buf), val);
     return buf;
   }
 
-  toJSON() {
+  toJSON(): Schema {
     // Convenience to allow using `JSON.stringify(type)` to get a type's schema.
     return this.schema({exportAttrs: true});
   }
 
-  toString(val) {
-    if (val === undefined) {
-      // Consistent behavior with standard `toString` expectations.
-      return JSON.stringify(this.schema({noDeref: true}));
-    }
-    return JSON.stringify(this._copy(val, {coerce: 3}));
+  toString(): string {
+    return JSON.stringify(this.schema({noDeref: true}));
   }
 
-  wrap(val) {
-    let Branch = this._branchConstructor;
+  wrap(val: any): any {
+    const Branch = this._branchConstructor;
     return Branch === null ? null : new Branch(val);
   }
 
-  _attrs(derefed, opts) {
+  _attrs(derefed: any, opts?: any): any {
     // This function handles a lot of the common logic to schema generation
     // across types, for example keeping track of which types have already been
     // de-referenced (i.e. derefed).
-    let name = this.name;
+    const name = this.name;
     if (name !== undefined) {
       if (opts.noDeref || derefed[name]) {
         return name;
       }
       derefed[name] = true;
     }
-    let schema = {};
+    let schema: Record<string, any> = {};
     // The order in which we add fields to the `schema` object matters here.
     // Since JS objects are unordered, this implementation (unfortunately)
     // relies on engines returning properties in the same order that they are
@@ -748,7 +785,7 @@ class Type {
       schema.name = name;
     }
     schema.type = this.typeName;
-    let derefedSchema = this._deref(schema, derefed, opts);
+    const derefedSchema = this._deref(schema, derefed, opts);
     if (derefedSchema !== undefined) {
       // We allow the original schema to be overridden (this will happen for
       // primitive types and logical types).
@@ -765,78 +802,64 @@ class Type {
     return schema;
   }
 
-  _createBranchConstructor() {
-    let name = this.branchName;
+  _createBranchConstructor(): any {
+    const name = this.branchName;
     if (name === 'null') {
       return null;
     }
-    let attr = ~name.indexOf('.') ? "this['" + name + "']" : 'this.' + name;
-    let body = 'return function Branch$(val) { ' + attr + ' = val; };';
-    // eslint-disable-next-line no-new-func
-    let Branch = new Function(body)();
+    const attr = ~name.indexOf('.') ? "this['" + name + "']" : 'this.' + name;
+    const body = 'return function Branch$(val) { ' + attr + ' = val; };';
+
+    const Branch = new Function(body)();
     Branch.type = this;
-    // eslint-disable-next-line no-new-func
+
     Branch.prototype.unwrap = new Function('return ' + attr + ';');
-    Branch.prototype.unwrapped = Branch.prototype.unwrap; // Deprecated.
     return Branch;
   }
 
-  _peek(tap) {
-    let pos = tap.pos;
-    let val = this._read(tap);
+  _peek(tap: Tap): any {
+    const pos = tap.pos;
+    const val = this._read(tap);
     tap.pos = pos;
     return val;
   }
 
-  compare() {
+  compare(..._args: any[]): any {
     utils.abstractFunction();
   }
-  random() {
+  random(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _check() {
+  _check(
+    _value: unknown,
+    _flags?: number,
+    _hook?: CheckHook,
+    _path?: string[]
+  ): boolean {
     utils.abstractFunction();
   }
-  _copy() {
+  _copy(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _deref() {
+  _deref(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _match() {
+  _match(_a: Tap, _b: Tap): number {
     utils.abstractFunction();
   }
-  _read() {
+  _read(_tap: Tap): any {
     utils.abstractFunction();
   }
-  _skip() {
+  _skip(_tap: Tap): void {
     utils.abstractFunction();
   }
-  _update() {
+  _update(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _write() {
+  _write(_tap: Tap, _value: unknown): void {
     utils.abstractFunction();
   }
 }
-
-// "Deprecated" getters (will be explicitly deprecated in 5.1).
-
-Type.prototype.getAliases = function () {
-  return this.aliases;
-};
-
-Type.prototype.getFingerprint = Type.prototype.fingerprint;
-
-Type.prototype.getName = function (asBranch) {
-  return this.name || !asBranch ? this.name : this.branchName;
-};
-
-Type.prototype.getSchema = Type.prototype.schema;
-
-Type.prototype.getTypeName = function () {
-  return this.typeName;
-};
 
 // Implementations.
 
@@ -847,8 +870,8 @@ Type.prototype.getTypeName = function () {
  * mechanisms, provided by this class. This class also lets us conveniently
  * check whether a type is a primitive using `instanceof`.
  */
-class PrimitiveType extends Type {
-  constructor(noFreeze) {
+class PrimitiveType extends RealType {
+  constructor(noFreeze?: boolean) {
     super();
     this._branchConstructor = this._createBranchConstructor();
     if (!noFreeze) {
@@ -857,130 +880,130 @@ class PrimitiveType extends Type {
     }
   }
 
-  _update(resolver, type) {
+  override _update(resolver: any, type: any): void {
     if (type.typeName === this.typeName) {
       resolver._read = this._read;
     }
   }
 
-  _copy(val) {
+  override _copy(val: any): any {
     this._check(val, undefined, throwInvalidError);
     return val;
   }
 
-  _deref() {
+  override _deref(): string {
     return this.typeName;
   }
 
-  compare(a, b) {
+  override compare(a: any, b: any): number {
     return utils.compare(a, b);
   }
 }
 
 /** Nulls. */
 class NullType extends PrimitiveType {
-  _check(val, flags, hook) {
-    let b = val === null;
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = val === null;
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read() {
+  override _read(): null {
     return null;
   }
 
-  _skip() {}
+  override _skip(): void {}
 
-  _write(tap, val) {
+  override _write(_tap: Tap, val: any): void {
     if (val !== null) {
       throwInvalidError(val, this);
     }
   }
 
-  _match() {
+  override _match(): number {
     return 0;
   }
 }
 
 NullType.prototype.compare = NullType.prototype._match;
 
-NullType.prototype.typeName = 'null';
+Object.defineProperty(NullType.prototype, 'typeName', {value: 'null'});
 
 NullType.prototype.random = NullType.prototype._read;
 
 /** Booleans. */
 class BooleanType extends PrimitiveType {
-  _check(val, flags, hook) {
-    let b = typeof val == 'boolean';
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = typeof val == 'boolean';
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): boolean {
     return tap.readBoolean();
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipBoolean();
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (typeof val != 'boolean') {
       throwInvalidError(val, this);
     }
     tap.writeBoolean(val);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchBoolean(tap2);
   }
 
-  random() {
+  override random(): boolean {
     return RANDOM.nextBoolean();
   }
 }
 
-BooleanType.prototype.typeName = 'boolean';
+Object.defineProperty(BooleanType.prototype, 'typeName', {value: 'boolean'});
 
 /** Integers. */
 class IntType extends PrimitiveType {
-  _check(val, flags, hook) {
-    let b = val === (val | 0);
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = val === (val | 0);
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): number {
     return tap.readInt();
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipInt();
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (val !== (val | 0)) {
       throwInvalidError(val, this);
     }
     tap.writeLong(val);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchInt(tap2);
   }
 
-  random() {
+  override random(): number {
     return RANDOM.nextInt(1000) | 0;
   }
 }
 
-IntType.prototype.typeName = 'int';
+Object.defineProperty(IntType.prototype, 'typeName', {value: 'int'});
 
 /**
  * Longs.
@@ -991,43 +1014,38 @@ IntType.prototype.typeName = 'int';
  * `AbstractLongType` below for a way to implement a custom long type.
  */
 class LongType extends PrimitiveType {
-  // TODO: rework AbstractLongType so we don't need to accept noFreeze here
-  constructor(noFreeze) {
-    super(noFreeze);
-  }
-
-  _check(val, flags, hook) {
-    let b = typeof val == 'number' && val % 1 === 0 && isSafeLong(val);
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = typeof val == 'number' && val % 1 === 0 && isSafeLong(val);
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
-    let n = tap.readLong();
+  override _read(tap: Tap): number {
+    const n = tap.readLong();
     if (!isSafeLong(n)) {
       throw new Error('potential precision loss');
     }
     return n;
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipLong();
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (typeof val != 'number' || val % 1 || !isSafeLong(val)) {
       throwInvalidError(val, this);
     }
     tap.writeLong(val);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchLong(tap2);
   }
 
-  _update(resolver, type) {
+  override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'int':
         resolver._read = type._read;
@@ -1038,16 +1056,16 @@ class LongType extends PrimitiveType {
     }
   }
 
-  random() {
+  override random(): number {
     return RANDOM.nextInt();
   }
 
-  static __with(methods, noUnpack) {
+  static __with(methods: any, noUnpack?: boolean): Readonly<AbstractLongType> {
     methods = methods || {}; // Will give a more helpful error message.
     // We map some of the methods to a different name to be able to intercept
     // their input and output (otherwise we wouldn't be able to perform any
     // unpacking logic, and the type wouldn't work when nested).
-    let mapping = {
+    const mapping = {
       toBuffer: '_toBuffer',
       fromBuffer: '_fromBuffer',
       fromJSON: '_fromJSON',
@@ -1055,49 +1073,49 @@ class LongType extends PrimitiveType {
       isValid: '_isValid',
       compare: 'compare',
     };
-    let type = new AbstractLongType(noUnpack);
+    const type = new AbstractLongType(noUnpack);
     Object.keys(mapping).forEach((name) => {
       if (methods[name] === undefined) {
         throw new Error(`missing method implementation: ${name}`);
       }
-      type[mapping[name]] = methods[name];
+      (type as any)[mapping[name as keyof typeof mapping]] = methods[name];
     });
     return Object.freeze(type);
   }
 }
 
-LongType.prototype.typeName = 'long';
+Object.defineProperty(LongType.prototype, 'typeName', {value: 'long'});
 
 /** Floats. */
 class FloatType extends PrimitiveType {
-  _check(val, flags, hook) {
-    let b = typeof val == 'number';
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = typeof val == 'number';
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): number {
     return tap.readFloat();
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipFloat();
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (typeof val != 'number') {
       throwInvalidError(val, this);
     }
     tap.writeFloat(val);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchFloat(tap2);
   }
 
-  _update(resolver, type) {
+  override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'float':
       case 'int':
@@ -1107,49 +1125,49 @@ class FloatType extends PrimitiveType {
       case 'long':
         // No need to worry about precision loss here since we're always
         // rounding to float anyway.
-        resolver._read = function (tap) {
+        resolver._read = function (tap: Tap): number {
           return tap.readLong();
         };
     }
   }
 
-  random() {
+  override random(): number {
     return RANDOM.nextFloat(1e3);
   }
 }
 
-FloatType.prototype.typeName = 'float';
+Object.defineProperty(FloatType.prototype, 'typeName', {value: 'float'});
 
 /** Doubles. */
 class DoubleType extends PrimitiveType {
-  _check(val, flags, hook) {
-    let b = typeof val == 'number';
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = typeof val == 'number';
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): number {
     return tap.readDouble();
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipDouble();
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (typeof val != 'number') {
       throwInvalidError(val, this);
     }
     tap.writeDouble(val);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchDouble(tap2);
   }
 
-  _update(resolver, type) {
+  override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'double':
       case 'float':
@@ -1160,49 +1178,49 @@ class DoubleType extends PrimitiveType {
       case 'long':
         // Similar to inside `FloatType`, no need to worry about precision loss
         // here since we're always rounding to double anyway.
-        resolver._read = function (tap) {
+        resolver._read = function (tap: Tap): number {
           return tap.readLong();
         };
     }
   }
 
-  random() {
+  override random(): number {
     return RANDOM.nextFloat();
   }
 }
 
-DoubleType.prototype.typeName = 'double';
+Object.defineProperty(DoubleType.prototype, 'typeName', {value: 'double'});
 
 /** Strings. */
 class StringType extends PrimitiveType {
-  _check(val, flags, hook) {
-    let b = typeof val == 'string';
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = typeof val == 'string';
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): string | undefined {
     return tap.readString();
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipString();
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (typeof val != 'string') {
       throwInvalidError(val, this);
     }
     tap.writeString(val);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchBytes(tap2);
   }
 
-  _update(resolver, type) {
+  override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'bytes':
       case 'string':
@@ -1210,12 +1228,12 @@ class StringType extends PrimitiveType {
     }
   }
 
-  random() {
+  override random(): string {
     return RANDOM.nextString(RANDOM.nextInt(32));
   }
 }
 
-StringType.prototype.typeName = 'string';
+Object.defineProperty(StringType.prototype, 'typeName', {value: 'string'});
 
 /**
  * Bytes.
@@ -1227,34 +1245,34 @@ StringType.prototype.typeName = 'string';
  * Note the coercion in `_copy`.
  */
 class BytesType extends PrimitiveType {
-  _check(val, flags, hook) {
-    let b = isBufferLike(val);
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = isBufferLike(val);
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): Uint8Array<ArrayBufferLike> | undefined {
     return tap.readBytes();
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipBytes();
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (!isBufferLike(val)) {
       throwInvalidError(val, this);
     }
     tap.writeBytes(val);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchBytes(tap2);
   }
 
-  _update(resolver, type) {
+  override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'bytes':
       case 'string':
@@ -1262,20 +1280,20 @@ class BytesType extends PrimitiveType {
     }
   }
 
-  _copy(obj, opts) {
+  override _copy(obj: any, opts?: CopyOptions): string | Uint8Array<any> {
     let buf;
-    switch ((opts && opts.coerce) | 0) {
-      case 3: // Coerce buffers to strings.
+    switch (opts?.coerce) {
+      case Conversion.ToJSON: // Coerce buffers to strings.
         this._check(obj, undefined, throwInvalidError);
         return utils.bufferToBinaryString(obj);
-      case 2: // Coerce strings to buffers.
+      case Conversion.FromJSON: // Coerce strings to buffers.
         if (typeof obj != 'string') {
           throw new Error(`cannot coerce to buffer: ${j(obj)}`);
         }
         buf = utils.binaryStringToBuffer(obj);
         this._check(buf, undefined, throwInvalidError);
         return buf;
-      case 1: // Coerce buffer JSON representation to buffers.
+      case Conversion.Buffer: // Coerce buffer JSON representation to buffers.
         if (!isJsonBuffer(obj)) {
           throw new Error(`cannot coerce to buffer: ${j(obj)}`);
         }
@@ -1288,19 +1306,22 @@ class BytesType extends PrimitiveType {
     }
   }
 
-  random() {
+  override random(): Uint8Array<ArrayBuffer> {
     return RANDOM.nextBuffer(RANDOM.nextInt(32));
   }
 }
 
 BytesType.prototype.compare = utils.bufCompare;
 
-BytesType.prototype.typeName = 'bytes';
+Object.defineProperty(BytesType.prototype, 'typeName', {value: 'bytes'});
 
 /** Base "abstract" Avro union type. */
-class UnionType extends Type {
-  constructor(schema, opts) {
-    super();
+class UnionType extends RealType {
+  declare types: any;
+  declare _branchIndices: any;
+
+  constructor(schema?: any, opts?: any) {
+    super(undefined, opts);
 
     if (!Array.isArray(schema)) {
       throw new Error(`non-array union schema: ${j(schema)}`);
@@ -1309,17 +1330,17 @@ class UnionType extends Type {
       throw new Error('empty union');
     }
     this.types = Object.freeze(
-      schema.map((obj) => {
-        return Type.forSchema(obj, opts);
+      schema.map((obj, i) => {
+        return RealType.forSchema(obj, child(opts, String(i)));
       })
     );
 
     this._branchIndices = {};
-    this.types.forEach(function (type, i) {
-      if (Type.isType(type, 'union')) {
+    this.types.forEach(function (this: any, type: any, i: any): void {
+      if (RealType.isType(type, 'union')) {
         throw new Error('unions cannot be directly nested');
       }
-      let branch = type.branchName;
+      const branch = type.branchName;
       if (this._branchIndices[branch] !== undefined) {
         throw new Error(`duplicate union branch name: ${j(branch)}`);
       }
@@ -1327,39 +1348,34 @@ class UnionType extends Type {
     }, this);
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     this.types[tap.readLong()]._skip(tap);
   }
 
-  _match(tap1, tap2) {
-    let n1 = tap1.readLong();
-    let n2 = tap2.readLong();
+  override _match(tap1: Tap, tap2: Tap): any {
+    const n1 = tap1.readLong();
+    const n2 = tap2.readLong();
     if (n1 === n2) {
       return this.types[n1]._match(tap1, tap2);
-    } else {
-      return n1 < n2 ? -1 : 1;
     }
+    return n1 < n2 ? -1 : 1;
   }
 
-  _deref(schema, derefed, opts) {
-    return this.types.map((t) => {
+  override _deref(_schema: any, derefed: any, opts?: any): any {
+    return this.types.map((t: any) => {
       return t._attrs(derefed, opts);
     });
-  }
-
-  getTypes() {
-    return this.types;
   }
 }
 
 // Cannot be defined as a class method because it's used as a constructor.
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Method_definitions#method_definitions_are_not_constructable
-UnionType.prototype._branchConstructor = function () {
+UnionType.prototype._branchConstructor = function (): never {
   throw new Error('unions cannot be directly wrapped');
 };
 
-function generateProjectionIndexer(projectionFn) {
-  return (val) => {
+function generateProjectionIndexer(projectionFn?: any): (val: any) => number {
+  return (val: any) => {
     const index = projectionFn(val);
     if (typeof index !== 'number') {
       throw new Error(`Projected index '${index}' is not valid`);
@@ -1368,14 +1384,17 @@ function generateProjectionIndexer(projectionFn) {
   };
 }
 
-function generateDefaultIndexer(types, self) {
-  const dynamicBranches = [];
-  const bucketIndices = {};
+function generateDefaultIndexer(types: any, self: any): (val: any) => any {
+  const dynamicBranches: any = [];
+  const bucketIndices: Record<string, any> = {};
 
-  const getBranchIndex = (any, index) => {
-    let logicalBranches = dynamicBranches;
+  const getBranchIndex = (
+    any: unknown,
+    index: number | undefined
+  ): number | undefined => {
+    const logicalBranches = dynamicBranches;
     for (let i = 0, l = logicalBranches.length; i < l; i++) {
-      let branch = logicalBranches[i];
+      const branch = logicalBranches[i];
       if (branch.type._check(any)) {
         if (index === undefined) {
           index = branch.index;
@@ -1390,18 +1409,18 @@ function generateDefaultIndexer(types, self) {
     return index;
   };
 
-  types.forEach(function (type, index) {
-    if (Type.isType(type, 'abstract', 'logical')) {
+  types.forEach(function (type: any, index: any): void {
+    if (RealType.isType(type, 'abstract', 'logical')) {
       dynamicBranches.push({index, type});
     } else {
-      let bucket = getTypeBucket(type);
+      const bucket = getTypeBucket(type);
       if (bucketIndices[bucket] !== undefined) {
         throw new Error(`ambiguous unwrapped union: ${j(self)}`);
       }
       bucketIndices[bucket] = index;
     }
   });
-  return (val) => {
+  return (val: any) => {
     let index = bucketIndices[getValueBucket(val)];
     if (dynamicBranches.length) {
       // Slower path, we must run the value through all branches.
@@ -1431,7 +1450,15 @@ function generateDefaultIndexer(types, self) {
  * + `map`, `record`
  */
 class UnwrappedUnionType extends UnionType {
-  constructor(schema, opts, /* @private parameter */ _projectionFn) {
+  declare types: any;
+  declare _getIndex: any;
+  declare _branchIndices: any;
+
+  constructor(
+    schema: any,
+    opts: any,
+    /* @private parameter */ _projectionFn: any
+  ) {
     super(schema, opts);
 
     if (!_projectionFn && opts && typeof opts.wrapUnions === 'function') {
@@ -1444,9 +1471,14 @@ class UnwrappedUnionType extends UnionType {
     Object.freeze(this);
   }
 
-  _check(val, flags, hook, path) {
-    let index = this._getIndex(val);
-    let b = index !== undefined;
+  override _check(
+    val: any,
+    flags?: number,
+    hook?: CheckHook,
+    path?: string[]
+  ): any {
+    const index = this._getIndex(val);
+    const b = index !== undefined;
     if (b) {
       return this.types[index]._check(val, flags, hook, path);
     }
@@ -1456,18 +1488,17 @@ class UnwrappedUnionType extends UnionType {
     return b;
   }
 
-  _read(tap) {
-    let index = tap.readLong();
-    let branchType = this.types[index];
+  override _read(tap: Tap): any {
+    const index = tap.readLong();
+    const branchType = this.types[index];
     if (branchType) {
       return branchType._read(tap);
-    } else {
-      throw new Error(`invalid union index: ${index}`);
     }
+    throw new Error(`invalid union index: ${index}`);
   }
 
-  _write(tap, val) {
-    let index = this._getIndex(val);
+  override _write(tap: Tap, val: any): void {
+    const index = this._getIndex(val);
     if (index === undefined) {
       throwInvalidError(val, this);
     }
@@ -1477,37 +1508,37 @@ class UnwrappedUnionType extends UnionType {
     }
   }
 
-  _update(resolver, type, opts) {
+  override _update(resolver: any, type: any, opts?: any): void {
     for (let i = 0, l = this.types.length; i < l; i++) {
       let typeResolver;
       try {
         typeResolver = this.types[i].createResolver(type, opts);
-      } catch (err) {
+      } catch {
         continue;
       }
-      resolver._read = function (tap) {
+      resolver._read = function (tap: Tap): any {
         return typeResolver._read(tap);
       };
       return;
     }
   }
 
-  _copy(val, opts) {
-    let coerce = opts && opts.coerce | 0;
-    let wrap = opts && opts.wrap | 0;
+  override _copy(val: any, opts?: CopyOptions): any {
+    const coerce = opts?.coerce;
+    const wrap = opts?.wrap;
     let index;
-    if (wrap === 2) {
+    if (wrap === Wrapping.ReadDefault) {
       // We are parsing a default, so always use the first branch's type.
       index = 0;
     } else {
       switch (coerce) {
-        case 1:
+        case Conversion.Buffer:
           // Using the `coerceBuffers` option can cause corruption and erroneous
           // failures with unwrapped unions (in rare cases when the union also
           // contains a record which matches a buffer's JSON representation).
           if (isJsonBuffer(val)) {
-            let bufIndex = this.types.findIndex(
-              (t) => getTypeBucket(t) === 'buffer'
+            const bufIndex = this.types.findIndex(
+              (t: any) => getTypeBucket(t) === 'buffer'
             );
             if (bufIndex !== -1) {
               index = bufIndex;
@@ -1515,15 +1546,15 @@ class UnwrappedUnionType extends UnionType {
           }
           index ??= this._getIndex(val);
           break;
-        case 2:
+        case Conversion.FromJSON:
           // Decoding from JSON, we must unwrap the value.
           if (val === null) {
             index = this._getIndex(null);
           } else if (typeof val === 'object') {
-            let keys = Object.keys(val);
+            const keys = Object.keys(val);
             if (keys.length === 1) {
-              index = this._branchIndices[keys[0]];
-              val = val[keys[0]];
+              index = this._branchIndices[keys[0]!];
+              val = val[keys[0]!];
             }
           }
           break;
@@ -1534,44 +1565,44 @@ class UnwrappedUnionType extends UnionType {
         throwInvalidError(val, this);
       }
     }
-    let type = this.types[index];
-    if (val === null || wrap === 3) {
+    const type = this.types[index];
+    if (val === null || wrap === Wrapping.WriteDefault) {
       return type._copy(val, opts);
-    } else {
-      switch (coerce) {
-        case 3: {
-          // Encoding to JSON, we wrap the value.
-          let obj = {};
-          obj[type.branchName] = type._copy(val, opts);
-          return obj;
-        }
-        default:
-          return type._copy(val, opts);
+    }
+    switch (coerce) {
+      case Conversion.ToJSON: {
+        // Encoding to JSON, we wrap the value.
+        const obj: Record<string, any> = {};
+        obj[type.branchName] = type._copy(val, opts);
+        return obj;
       }
+      default:
+        return type._copy(val, opts);
     }
   }
 
-  compare(val1, val2) {
-    let index1 = this._getIndex(val1);
-    let index2 = this._getIndex(val2);
+  override compare(val1: any, val2: any): any {
+    const index1 = this._getIndex(val1);
+    const index2 = this._getIndex(val2);
     if (index1 === undefined) {
-      throwInvalidError(val1, this);
+      return throwInvalidError(val1, this);
     } else if (index2 === undefined) {
-      throwInvalidError(val2, this);
+      return throwInvalidError(val2, this);
     } else if (index1 === index2) {
       return this.types[index1].compare(val1, val2);
-    } else {
-      return utils.compare(index1, index2);
     }
+    return utils.compare(index1, index2);
   }
 
-  random() {
-    let index = RANDOM.nextInt(this.types.length);
+  override random(): any {
+    const index = RANDOM.nextInt(this.types.length);
     return this.types[index].random();
   }
 }
 
-UnwrappedUnionType.prototype.typeName = 'union:unwrapped';
+Object.defineProperty(UnwrappedUnionType.prototype, 'typeName', {
+  value: 'union:unwrapped',
+});
 
 /**
  * Compatible union type.
@@ -1594,33 +1625,40 @@ UnwrappedUnionType.prototype.typeName = 'union:unwrapped';
  *   creating new records).
  */
 class WrappedUnionType extends UnionType {
-  constructor(schema, opts) {
+  declare _branchIndices: any;
+  declare types: any;
+
+  constructor(schema?: any, opts?: any) {
     super(schema, opts);
     Object.freeze(this);
   }
 
-  _check(val, flags, hook, path) {
+  override _check(
+    val: any,
+    flags?: number,
+    hook?: CheckHook,
+    path?: string[]
+  ): any {
     let b = false;
     if (val === null) {
       // Shortcut type lookup in this case.
       b = this._branchIndices['null'] !== undefined;
     } else if (typeof val == 'object') {
-      let keys = Object.keys(val);
+      const keys = Object.keys(val);
       if (keys.length === 1) {
         // We require a single key here to ensure that writes are correct and
         // efficient as soon as a record passes this check.
-        let name = keys[0];
-        let index = this._branchIndices[name];
+        const name = keys[0]!;
+        const index = this._branchIndices[name];
         if (index !== undefined) {
           if (hook) {
             // Slow path.
-            path.push(name);
+            path!.push(name);
             b = this.types[index]._check(val[name], flags, hook, path);
-            path.pop();
+            path!.pop();
             return b;
-          } else {
-            return this.types[index]._check(val[name], flags);
           }
+          return this.types[index]._check(val[name], flags);
         }
       }
     }
@@ -1630,20 +1668,19 @@ class WrappedUnionType extends UnionType {
     return b;
   }
 
-  _read(tap) {
-    let type = this.types[tap.readLong()];
+  override _read(tap: Tap): any {
+    const type = this.types[tap.readLong()];
     if (!type) {
       throw new Error('invalid union index');
     }
-    let Branch = type._branchConstructor;
+    const Branch = type._branchConstructor;
     if (Branch === null) {
       return null;
-    } else {
-      return new Branch(type._read(tap));
     }
+    return new Branch(type._read(tap));
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     let index;
     if (val === null) {
       index = this._branchIndices['null'];
@@ -1652,36 +1689,36 @@ class WrappedUnionType extends UnionType {
       }
       tap.writeLong(index);
     } else {
-      let keys = Object.keys(val),
-        name;
+      const keys = Object.keys(val);
+      let name;
       if (keys.length === 1) {
-        name = keys[0];
+        name = keys[0]!;
         index = this._branchIndices[name];
       }
       if (index === undefined) {
         throwInvalidError(val, this);
       }
       tap.writeLong(index);
-      this.types[index]._write(tap, val[name]);
+      this.types[index]._write(tap, val[name!]);
     }
   }
 
-  _update(resolver, type, opts) {
+  override _update(resolver: any, type: any, opts?: any): void {
     for (let i = 0, l = this.types.length; i < l; i++) {
       let typeResolver;
       try {
         typeResolver = this.types[i].createResolver(type, opts);
-      } catch (err) {
+      } catch {
         continue;
       }
-      let Branch = this.types[i]._branchConstructor;
+      const Branch = this.types[i]._branchConstructor;
       if (Branch) {
         // The loop exits after the first function is created.
-        resolver._read = function (tap) {
+        resolver._read = function (tap: Tap): any {
           return new Branch(typeResolver._read(tap));
         };
       } else {
-        resolver._read = function () {
+        resolver._read = function (): null {
           return null;
         };
       }
@@ -1689,10 +1726,10 @@ class WrappedUnionType extends UnionType {
     }
   }
 
-  _copy(val, opts) {
-    let wrap = opts && opts.wrap | 0;
-    if (wrap === 2) {
-      let firstType = this.types[0];
+  override _copy(val: any, opts?: CopyOptions): any {
+    const wrap = opts?.wrap;
+    if (wrap === Wrapping.ReadDefault) {
+      const firstType = this.types[0];
       // Promote into first type (used for schema defaults).
       if (val === null && firstType.typeName === 'null') {
         return null;
@@ -1705,11 +1742,11 @@ class WrappedUnionType extends UnionType {
 
     let i, l, obj;
     if (typeof val == 'object') {
-      let keys = Object.keys(val);
+      const keys = Object.keys(val);
       if (keys.length === 1) {
-        let name = keys[0];
+        const name = keys[0]!;
         i = this._branchIndices[name];
-        if (i === undefined && opts.qualifyNames) {
+        if (i === undefined && opts?.qualifyNames) {
           // We are a bit more flexible than in `_check` here since we have
           // to deal with other serializers being less strict, so we fall
           // back to looking up unqualified names.
@@ -1727,41 +1764,46 @@ class WrappedUnionType extends UnionType {
         }
       }
     }
-    if (wrap === 1 && obj === undefined) {
+    if (wrap === Wrapping.Promote && obj === undefined) {
       // Try promoting into first match (convenience, slow).
       i = 0;
       l = this.types.length;
       while (i < l && obj === undefined) {
         try {
           obj = this.types[i]._copy(val, opts);
-        } catch (err) {
+        } catch {
           i++;
         }
       }
     }
     if (obj !== undefined) {
-      return wrap === 3 ? obj : new this.types[i]._branchConstructor(obj);
+      if (wrap === Wrapping.WriteDefault) {
+        return obj;
+      }
+      if (opts?.coerce === Conversion.ToJSON) {
+        return {[this.types[i].branchName]: obj};
+      }
+      return new this.types[i]._branchConstructor(obj);
     }
-    throwInvalidError(val, this);
+    return throwInvalidError(val, this);
   }
 
-  compare(val1, val2) {
-    let name1 = val1 === null ? 'null' : Object.keys(val1)[0];
-    let name2 = val2 === null ? 'null' : Object.keys(val2)[0];
-    let index = this._branchIndices[name1];
+  override compare(val1: any, val2: any): any {
+    const name1 = val1 === null ? 'null' : Object.keys(val1)[0]!;
+    const name2 = val2 === null ? 'null' : Object.keys(val2)[0]!;
+    const index = this._branchIndices[name1];
     if (name1 === name2) {
       return name1 === 'null'
         ? 0
         : this.types[index].compare(val1[name1], val2[name1]);
-    } else {
-      return utils.compare(index, this._branchIndices[name2]);
     }
+    return utils.compare(index, this._branchIndices[name2]);
   }
 
-  random() {
-    let index = RANDOM.nextInt(this.types.length);
-    let type = this.types[index];
-    let Branch = type._branchConstructor;
+  override random(): any {
+    const index = RANDOM.nextInt(this.types.length);
+    const type = this.types[index];
+    const Branch = type._branchConstructor;
     if (!Branch) {
       return null;
     }
@@ -1769,7 +1811,9 @@ class WrappedUnionType extends UnionType {
   }
 }
 
-WrappedUnionType.prototype.typeName = 'union:wrapped';
+Object.defineProperty(WrappedUnionType.prototype, 'typeName', {
+  value: 'union:wrapped',
+});
 
 /**
  * Avro enum type.
@@ -1783,15 +1827,21 @@ WrappedUnionType.prototype.typeName = 'union:wrapped';
  * TypeScript `enum`s) by overriding the `EnumType` with a `LongType` (e.g. via
  * `parse`'s registry).
  */
-class EnumType extends Type {
-  constructor(schema, opts) {
+class EnumType extends RealType {
+  declare symbols: any;
+  declare _indices: any;
+  declare default: any;
+
+  declare readonly name: string | undefined;
+
+  constructor(schema?: any, opts?: any) {
     super(schema, opts);
     if (!Array.isArray(schema.symbols) || !schema.symbols.length) {
       throw new Error(`invalid enum symbols: ${j(schema.symbols)}`);
     }
     this.symbols = Object.freeze(schema.symbols.slice());
     this._indices = {};
-    this.symbols.forEach(function (symbol, i) {
+    this.symbols.forEach(function (this: any, symbol: any, i: any): void {
       if (!utils.isValidName(symbol)) {
         throw new Error(`invalid ${this} symbol: ${j(symbol)}`);
       }
@@ -1811,83 +1861,81 @@ class EnumType extends Type {
     Object.freeze(this);
   }
 
-  _check(val, flags, hook) {
-    let b = this._indices[val] !== undefined;
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = this._indices[val] !== undefined;
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
-    let index = tap.readLong();
-    let symbol = this.symbols[index];
+  override _read(tap: Tap): any {
+    const index = tap.readLong();
+    const symbol = this.symbols[index];
     if (symbol === undefined) {
       throw new Error(`invalid ${this.name} enum index: ${index}`);
     }
     return symbol;
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipLong();
   }
 
-  _write(tap, val) {
-    let index = this._indices[val];
+  override _write(tap: Tap, val: any): void {
+    const index = this._indices[val];
     if (index === undefined) {
       throwInvalidError(val, this);
     }
     tap.writeLong(index);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchLong(tap2);
   }
 
-  compare(val1, val2) {
+  override compare(val1: any, val2: any): number {
     return utils.compare(this._indices[val1], this._indices[val2]);
   }
 
-  _update(resolver, type, opts) {
-    let symbols = this.symbols;
+  override _update(resolver: any, type: any, opts?: any): void {
+    const symbols = this.symbols;
     if (
       type.typeName === 'enum' &&
       hasCompatibleName(this, type, !opts.ignoreNamespaces) &&
-      (type.symbols.every((s) => {
+      (type.symbols.every((s: any) => {
         return ~symbols.indexOf(s);
       }) ||
         this.default !== undefined)
     ) {
-      resolver.symbols = type.symbols.map(function (s) {
+      resolver.symbols = type.symbols.map(function (this: any, s: any): any {
         return this._indices[s] === undefined ? this.default : s;
       }, this);
       resolver._read = type._read;
     }
   }
 
-  _copy(val) {
+  override _copy(val: any): any {
     this._check(val, undefined, throwInvalidError);
     return val;
   }
 
-  _deref(schema) {
+  override _deref(schema?: any): void {
     schema.symbols = this.symbols;
   }
 
-  getSymbols() {
-    return this.symbols;
-  }
-
-  random() {
+  override random(): any {
     return RANDOM.choice(this.symbols);
   }
 }
 
-EnumType.prototype.typeName = 'enum';
+Object.defineProperty(EnumType.prototype, 'typeName', {value: 'enum'});
 
 /** Avro fixed type. Represented simply as a `Uint8Array`. */
-class FixedType extends Type {
-  constructor(schema, opts) {
+class FixedType extends RealType {
+  declare size: any;
+
+  constructor(schema?: any, opts?: any) {
     super(schema, opts);
     if (schema.size !== (schema.size | 0) || schema.size < 0) {
       throw new Error(`invalid ${this.branchName} size`);
@@ -1897,34 +1945,34 @@ class FixedType extends Type {
     Object.freeze(this);
   }
 
-  _check(val, flags, hook) {
-    let b = isBufferLike(val) && val.length === this.size;
+  override _check(val: any, _flags?: number, hook?: CheckHook): boolean {
+    const b = isBufferLike(val) && val.length === this.size;
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): Uint8Array<ArrayBufferLike> | undefined {
     return tap.readFixed(this.size);
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     tap.skipFixed(this.size);
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (!isBufferLike(val) || val.length !== this.size) {
       throwInvalidError(val, this);
     }
     tap.writeFixed(val, this.size);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): number {
     return tap1.matchFixed(tap2, this.size);
   }
 
-  _update(resolver, type, opts) {
+  override _update(resolver: any, type: any, opts?: any): void {
     if (
       type.typeName === 'fixed' &&
       this.size === type.size &&
@@ -1935,15 +1983,11 @@ class FixedType extends Type {
     }
   }
 
-  _deref(schema) {
+  override _deref(schema?: any): void {
     schema.size = this.size;
   }
 
-  getSize() {
-    return this.size;
-  }
-
-  random() {
+  override random(): Uint8Array<ArrayBuffer> {
     return RANDOM.nextBuffer(this.size);
   }
 }
@@ -1952,21 +1996,28 @@ FixedType.prototype._copy = BytesType.prototype._copy;
 
 FixedType.prototype.compare = utils.bufCompare;
 
-FixedType.prototype.typeName = 'fixed';
+Object.defineProperty(FixedType.prototype, 'typeName', {value: 'fixed'});
 
 /** Avro map. Represented as vanilla objects. */
-class MapType extends Type {
-  constructor(schema, opts) {
-    super();
+class MapType extends RealType {
+  declare valuesType: any;
+
+  constructor(schema?: any, opts?: any) {
+    super(undefined, opts);
     if (!schema.values) {
       throw new Error(`missing map values: ${j(schema)}`);
     }
-    this.valuesType = Type.forSchema(schema.values, opts);
+    this.valuesType = RealType.forSchema(schema.values, child(opts, '*'));
     this._branchConstructor = this._createBranchConstructor();
     Object.freeze(this);
   }
 
-  _check(val, flags, hook, path) {
+  override _check(
+    val: any,
+    flags?: number,
+    hook?: CheckHook,
+    path?: string[]
+  ): boolean {
     if (!val || typeof val != 'object' || Array.isArray(val)) {
       if (hook) {
         hook(val, this);
@@ -1974,22 +2025,22 @@ class MapType extends Type {
       return false;
     }
 
-    let keys = Object.keys(val);
+    const keys = Object.keys(val);
     let b = true;
     if (hook) {
       // Slow path.
-      let j = path.length;
-      path.push('');
+      const j = path!.length;
+      path!.push('');
       for (let i = 0, l = keys.length; i < l; i++) {
-        let key = (path[j] = keys[i]);
+        const key = (path![j] = keys[i]!);
         if (!this.valuesType._check(val[key], flags, hook, path)) {
           b = false;
         }
       }
-      path.pop();
+      path!.pop();
     } else {
       for (let i = 0, l = keys.length; i < l; i++) {
-        if (!this.valuesType._check(val[keys[i]], flags)) {
+        if (!this.valuesType._check(val[keys[i]!], flags)) {
           return false;
         }
       }
@@ -1997,17 +2048,17 @@ class MapType extends Type {
     return b;
   }
 
-  _read(tap) {
-    let values = this.valuesType;
-    let val = {};
+  override _read(tap: Tap): Record<string, any> {
+    const values = this.valuesType;
+    const val: Record<string, any> = {};
     let n;
     while ((n = readBlockCount(tap))) {
       while (n--) {
-        let key = tap.readString();
+        const key = tap.readString();
         if (!tap.isValid()) {
           return val;
         }
-        val[key] = values._read(tap);
+        val[key!] = values._read(tap);
         if (!tap.isValid()) {
           return val;
         }
@@ -2016,8 +2067,8 @@ class MapType extends Type {
     return val;
   }
 
-  _skip(tap) {
-    let values = this.valuesType;
+  override _skip(tap: Tap): void {
+    const values = this.valuesType;
     let n;
     while ((n = readBlockCount(tap, true))) {
       while (n--) {
@@ -2033,18 +2084,18 @@ class MapType extends Type {
     }
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (!val || typeof val != 'object' || Array.isArray(val)) {
       throwInvalidError(val, this);
     }
 
-    let values = this.valuesType;
-    let keys = Object.keys(val);
-    let n = keys.length;
+    const values = this.valuesType;
+    const keys = Object.keys(val);
+    const n = keys.length;
     if (n) {
       tap.writeLong(n);
       for (let i = 0; i < n; i++) {
-        let key = keys[i];
+        const key = keys[i]!;
         tap.writeString(key);
         values._write(tap, val[key]);
       }
@@ -2052,84 +2103,87 @@ class MapType extends Type {
     tap.writeLong(0);
   }
 
-  _match() {
+  override _match(): never {
     throw new Error('maps cannot be compared');
   }
 
-  _update(rsv, type, opts) {
+  override _update(rsv: any, type: any, opts?: any): void {
     if (type.typeName === 'map') {
       rsv.valuesType = this.valuesType.createResolver(type.valuesType, opts);
       rsv._read = this._read;
     }
   }
 
-  _copy(val, opts) {
+  override _copy(val: any, opts?: CopyOptions): Record<string, any> {
     if (val && typeof val == 'object' && !Array.isArray(val)) {
-      let values = this.valuesType;
-      let keys = Object.keys(val);
-      let copy = {};
+      const values = this.valuesType;
+      const keys = Object.keys(val);
+      const copy: Record<string, any> = {};
       for (let i = 0, l = keys.length; i < l; i++) {
-        let key = keys[i];
+        const key = keys[i]!;
         copy[key] = values._copy(val[key], opts);
       }
       return copy;
     }
-    throwInvalidError(val, this);
+    return throwInvalidError(val, this);
   }
 
-  getValuesType() {
-    return this.valuesType;
-  }
-
-  random() {
-    let val = {};
+  override random(): Record<string, any> {
+    const val: Record<string, any> = {};
     for (let i = 0, l = RANDOM.nextInt(10); i < l; i++) {
       val[RANDOM.nextString(RANDOM.nextInt(20))] = this.valuesType.random();
     }
     return val;
   }
 
-  _deref(schema, derefed, opts) {
+  override _deref(schema: any, derefed: any, opts?: any): void {
     schema.values = this.valuesType._attrs(derefed, opts);
   }
 }
 
 MapType.prototype.compare = MapType.prototype._match;
 
-MapType.prototype.typeName = 'map';
+Object.defineProperty(MapType.prototype, 'typeName', {value: 'map'});
 
 /** Avro array. Represented as vanilla arrays. */
-class ArrayType extends Type {
-  constructor(schema, opts) {
-    super();
+class ArrayType extends RealType {
+  declare itemsType: any;
+
+  constructor(schema?: any, opts?: any) {
+    super(undefined, opts);
     if (!schema.items) {
       throw new Error(`missing array items: ${j(schema)}`);
     }
-    this.itemsType = Type.forSchema(schema.items, opts);
+    this.itemsType = RealType.forSchema(schema.items, child(opts, '*'));
     this._branchConstructor = this._createBranchConstructor();
     Object.freeze(this);
   }
 
-  _check(val, flags, hook, path) {
+  override _check(
+    val: any,
+    flags?: number,
+    hook?: CheckHook,
+    path?: string[]
+  ): boolean {
     if (!Array.isArray(val)) {
       if (hook) {
         hook(val, this);
       }
       return false;
     }
-    let items = this.itemsType;
+    const items = this.itemsType;
     let b = true;
     if (hook) {
       // Slow path.
-      let j = path.length;
-      path.push('');
+      const j = path!.length;
+      path!.push('');
       for (let i = 0, l = val.length; i < l; i++) {
-        path[j] = '' + i;
+        path![j] = '' + i;
         if (!items._check(val[i], flags, hook, path)) {
           b = false;
         }
       }
-      path.pop();
+      path!.pop();
     } else {
       for (let i = 0, l = val.length; i < l; i++) {
         if (!items._check(val[i], flags)) {
@@ -2140,8 +2194,8 @@ class ArrayType extends Type {
     return b;
   }
 
-  _read(tap) {
-    let items = this.itemsType;
+  override _read(tap: Tap): any[] {
+    const items = this.itemsType;
     let i = 0;
     let val, n;
     while ((n = readBlockCount(tap))) {
@@ -2158,8 +2212,8 @@ class ArrayType extends Type {
     return val || [];
   }
 
-  _skip(tap) {
-    let items = this.itemsType;
+  override _skip(tap: Tap): void {
+    const items = this.itemsType;
     let n;
     while ((n = readBlockCount(tap, true))) {
       while (n--) {
@@ -2171,12 +2225,12 @@ class ArrayType extends Type {
     }
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (!Array.isArray(val)) {
       throwInvalidError(val, this);
     }
-    let items = this.itemsType;
-    let n = val.length;
+    const items = this.itemsType;
+    const n = val.length;
     if (n) {
       tap.writeLong(n);
       for (let i = 0; i < n; i++) {
@@ -2186,11 +2240,11 @@ class ArrayType extends Type {
     tap.writeLong(0);
   }
 
-  _match(tap1, tap2) {
+  override _match(tap1: Tap, tap2: Tap): any {
     let n1 = readBlockCount(tap1);
     let n2 = readBlockCount(tap2);
     while (n1 && n2) {
-      let f = this.itemsType._match(tap1, tap2);
+      const f = this.itemsType._match(tap1, tap2);
       if (!tap1.isValid() || !tap2.isValid()) {
         throw new Error('truncated buffer');
       }
@@ -2210,31 +2264,31 @@ class ArrayType extends Type {
     return utils.compare(n1, n2);
   }
 
-  _update(resolver, type, opts) {
+  override _update(resolver: any, type: any, opts?: any): void {
     if (type.typeName === 'array') {
       resolver.itemsType = this.itemsType.createResolver(type.itemsType, opts);
       resolver._read = this._read;
     }
   }
 
-  _copy(val, opts) {
+  override _copy(val: any, opts?: CopyOptions): any[] {
     if (!Array.isArray(val)) {
       throwInvalidError(val, this);
     }
-    let items = new Array(val.length);
+    const items = new Array(val.length);
     for (let i = 0, l = val.length; i < l; i++) {
       items[i] = this.itemsType._copy(val[i], opts);
     }
     return items;
   }
 
-  _deref(schema, derefed, opts) {
+  override _deref(schema: any, derefed: any, opts?: any): void {
     schema.items = this.itemsType._attrs(derefed, opts);
   }
 
-  compare(val1, val2) {
-    let n1 = val1.length;
-    let n2 = val2.length;
+  override compare(val1: any, val2: any): any {
+    const n1 = val1.length;
+    const n2 = val2.length;
     let f;
     for (let i = 0, l = Math.min(n1, n2); i < l; i++) {
       if ((f = this.itemsType.compare(val1[i], val2[i]))) {
@@ -2244,12 +2298,8 @@ class ArrayType extends Type {
     return utils.compare(n1, n2);
   }
 
-  getItemsType() {
-    return this.itemsType;
-  }
-
-  random() {
-    let arr = [];
+  override random(): any[] {
+    const arr = [];
     for (let i = 0, l = RANDOM.nextInt(10); i < l; i++) {
       arr.push(this.itemsType.random());
     }
@@ -2257,7 +2307,7 @@ class ArrayType extends Type {
   }
 }
 
-ArrayType.prototype.typeName = 'array';
+Object.defineProperty(ArrayType.prototype, 'typeName', {value: 'array'});
 
 /**
  * Avro record.
@@ -2274,8 +2324,15 @@ ArrayType.prototype.typeName = 'array';
  * This type is also used for errors (similar, except for the extra `Error`
  * constructor call) and for messages (see comment below).
  */
-class RecordType extends Type {
-  constructor(schema, opts) {
+class RecordType extends RealType {
+  declare _fieldsByName: any;
+  declare fields: any;
+
+  readonly _isError: boolean;
+  declare recordConstructor: any;
+  declare readonly name: string | undefined;
+
+  constructor(schema?: any, opts?: any) {
     opts = Object.assign({}, opts);
 
     if (schema.namespace !== undefined) {
@@ -2283,7 +2340,7 @@ class RecordType extends Type {
     } else if (schema.name) {
       // Fully qualified names' namespaces are used when no explicit namespace
       // attribute was specified.
-      let ns = utils.impliedNamespace(schema.name);
+      const ns = utils.impliedNamespace(schema.name);
       if (ns !== undefined) {
         opts.namespace = ns;
       }
@@ -2294,7 +2351,7 @@ class RecordType extends Type {
       throw new Error(`non-array record fields: ${j(schema.fields)}`);
     }
     if (
-      utils.hasDuplicates(schema.fields, (f) => {
+      utils.hasDuplicates(schema.fields, (f: any) => {
         return f.name;
       })
     ) {
@@ -2302,18 +2359,15 @@ class RecordType extends Type {
     }
     this._fieldsByName = {};
     this.fields = Object.freeze(
-      schema.fields.map(function (f) {
-        let field = new Field(f, opts);
+      schema.fields.map(function (this: any, f: any): Field {
+        const field = new Field(f, opts);
         this._fieldsByName[field.name] = field;
         return field;
       }, this)
     );
     this._branchConstructor = this._createBranchConstructor();
     this._isError = schema.type === 'error';
-    this.recordConstructor = this._createConstructor(
-      opts.errorStackTraces,
-      opts.omitRecordMethods
-    );
+    this.recordConstructor = this._createConstructor(opts.errorStackTraces);
     this._read = this._createReader();
     this._skip = this._createSkipper();
     this._write = this._createWriter();
@@ -2322,7 +2376,7 @@ class RecordType extends Type {
     Object.freeze(this);
   }
 
-  _getConstructorName() {
+  _getConstructorName(): string {
     return this.name
       ? utils.capitalize(utils.unqualify(this.name))
       : this._isError
@@ -2330,22 +2384,22 @@ class RecordType extends Type {
         : 'Record$';
   }
 
-  _createConstructor(errorStack, plainRecords) {
-    let outerArgs = [];
-    let innerArgs = [];
-    let ds = []; // Defaults.
+  _createConstructor(errorStack?: boolean): any {
+    const outerArgs = [];
+    const innerArgs = [];
+    const ds = []; // Defaults.
     let innerBody = '';
     let stackField;
     for (let i = 0, l = this.fields.length; i < l; i++) {
-      let field = this.fields[i];
-      let defaultValue = field.defaultValue;
-      let hasDefault = defaultValue() !== undefined;
-      let name = field.name;
+      const field = this.fields[i];
+      const defaultValue = field.defaultValue;
+      const hasDefault = defaultValue() !== undefined;
+      const name = field.name;
       if (
         errorStack &&
         this._isError &&
         name === 'stack' &&
-        Type.isType(field.type, 'string') &&
+        RealType.isType(field.type, 'string') &&
         !hasDefault
       ) {
         // We keep track of whether we've encountered a valid stack field (in
@@ -2379,17 +2433,8 @@ class RecordType extends Type {
     }
     let outerBody = 'return function ' + this._getConstructorName() + '(';
     outerBody += innerArgs.join() + ') {\n' + innerBody + '};';
-    // eslint-disable-next-line no-new-func
-    let Record = new Function(outerArgs.join(), outerBody).apply(undefined, ds);
-    if (plainRecords) {
-      return Record;
-    }
 
-    let self = this;
-    Record.getType = function () {
-      return self;
-    };
-    Record.type = self;
+    const Record = new Function(outerArgs.join(), outerBody)(...ds);
     if (this._isError) {
       Record.prototype = Object.create(Error.prototype, {
         constructor: {
@@ -2401,32 +2446,13 @@ class RecordType extends Type {
       });
       Record.prototype.name = this._getConstructorName();
     }
-    Record.prototype.clone = function (o) {
-      return self.clone(this, o);
-    };
-    Record.prototype.compare = function (v) {
-      return self.compare(this, v);
-    };
-    Record.prototype.isValid = function (o) {
-      return self.isValid(this, o);
-    };
-    Record.prototype.toBuffer = function () {
-      return self.toBuffer(this);
-    };
-    Record.prototype.toString = function () {
-      return self.toString(this);
-    };
-    Record.prototype.wrap = function () {
-      return self.wrap(this);
-    };
-    Record.prototype.wrapped = Record.prototype.wrap; // Deprecated.
     return Record;
   }
 
-  _createChecker() {
-    let names = [];
-    let values = [];
-    let name = this._getConstructorName();
+  _createChecker(): any {
+    const names = [];
+    const values = [];
+    const name = this._getConstructorName();
     let body = 'return function check' + name + '(v, f, h, p) {\n';
     body += '  if (\n';
     body += '    v === null ||\n';
@@ -2468,7 +2494,7 @@ class RecordType extends Type {
       body += '    return !!b;\n';
       body += '  } else {\n    return (\n      ';
       body += this.fields
-        .map((field, i) => {
+        .map((field: any, i: any) => {
           return field.defaultValue() === undefined
             ? 't' + i + '._check(v.' + field.name + ', f)'
             : '(v' + i + ' === undefined || t' + i + '._check(v' + i + ', f))';
@@ -2477,18 +2503,18 @@ class RecordType extends Type {
       body += '\n    );\n  }\n';
     }
     body += '};';
-    // eslint-disable-next-line no-new-func
-    return new Function(names.join(), body).apply(undefined, values);
+
+    return new Function(names.join(), body)(...values);
   }
 
-  _createReader() {
-    let names = [];
-    let values = [this.recordConstructor];
+  _createReader(): any {
+    const names = [];
+    const values = [this.recordConstructor];
     for (let i = 0, l = this.fields.length; i < l; i++) {
       names.push('t' + i);
       values.push(this.fields[i].type);
     }
-    let name = this._getConstructorName();
+    const name = this._getConstructorName();
     let body = 'return function read' + name + '(t) {\n';
     body += '  return new ' + name + '(\n    ';
     body += names
@@ -2500,39 +2526,39 @@ class RecordType extends Type {
     names.unshift(name);
     // We can do this since the JS spec guarantees that function arguments are
     // evaluated from left to right.
-    // eslint-disable-next-line no-new-func
-    return new Function(names.join(), body).apply(undefined, values);
+
+    return new Function(names.join(), body)(...values);
   }
 
-  _createSkipper() {
-    let args = [];
+  _createSkipper(): any {
+    const args = [];
     let body = 'return function skip' + this._getConstructorName() + '(t) {\n';
-    let values = [];
+    const values = [];
     for (let i = 0, l = this.fields.length; i < l; i++) {
       args.push('t' + i);
       values.push(this.fields[i].type);
       body += '  t' + i + '._skip(t);\n';
     }
     body += '}';
-    // eslint-disable-next-line no-new-func
-    return new Function(args.join(), body).apply(undefined, values);
+
+    return new Function(args.join(), body)(...values);
   }
 
-  _createWriter() {
+  _createWriter(): any {
     // We still do default handling here, in case a normal JS object is passed.
-    let args = [];
-    let name = this._getConstructorName();
+    const args = [];
+    const name = this._getConstructorName();
     let body = 'return function write' + name + '(t, v) {\n';
-    let values = [];
+    const values = [];
     for (let i = 0, l = this.fields.length; i < l; i++) {
-      let field = this.fields[i];
+      const field = this.fields[i];
       args.push('t' + i);
       values.push(field.type);
       body += '  ';
       if (field.defaultValue() === undefined) {
         body += 't' + i + '._write(t, v.' + field.name + ');\n';
       } else {
-        let value = field.type.toBuffer(field.defaultValue());
+        const value = field.type.binaryEncode(field.defaultValue());
         args.push('d' + i);
         values.push(value);
         body += 'var v' + i + ' = v.' + field.name + ';\n';
@@ -2542,29 +2568,27 @@ class RecordType extends Type {
       }
     }
     body += '}';
-    // eslint-disable-next-line no-new-func
-    return new Function(args.join(), body).apply(undefined, values);
+
+    return new Function(args.join(), body)(...values);
   }
 
-  _update(resolver, type, opts) {
+  override _update(resolver: any, type: any, opts?: any): void {
     if (!hasCompatibleName(this, type, !opts.ignoreNamespaces)) {
       throw new Error(`no alias found for ${type.name}`);
     }
 
-    let rFields = this.fields;
-    let wFields = type.fields;
-    let wFieldsMap = utils.toMap(wFields, (f) => {
+    const rFields = this.fields;
+    const wFields = type.fields;
+    const wFieldsMap = utils.toMap(wFields, (f: any) => {
       return f.name;
     });
 
-    let innerArgs = []; // Arguments for reader constructor.
-    let resolvers = {}; // Resolvers keyed by writer field name.
-    for (let i = 0; i < rFields.length; i++) {
-      let field = rFields[i];
-      let names = getAliases(field);
-      let matches = [];
-      for (let j = 0; j < names.length; j++) {
-        let name = names[j];
+    const innerArgs = []; // Arguments for reader constructor.
+    const resolvers: Record<string, any> = {}; // Resolvers keyed by writer field name.
+    for (const field of rFields) {
+      const names = getAliases(field);
+      const matches = [];
+      for (const name of names) {
         if (wFieldsMap[name]) {
           matches.push(name);
         }
@@ -2582,8 +2606,8 @@ class RecordType extends Type {
         }
         innerArgs.push('undefined');
       } else {
-        let name = matches[0];
-        let fieldResolver = {
+        const name = matches[0]!;
+        const fieldResolver = {
           resolver: field.type.createResolver(wFieldsMap[name].type, opts),
           name: '_' + field.name, // Reader field name.
         };
@@ -2603,16 +2627,16 @@ class RecordType extends Type {
       lazyIndex = i;
     }
 
-    let uname = this._getConstructorName();
-    let args = [uname];
-    let values = [this.recordConstructor];
+    const uname = this._getConstructorName();
+    const args = [uname];
+    const values = [this.recordConstructor];
     let body = '  return function read' + uname + '(t, b) {\n';
     for (let i = 0; i < wFields.length; i++) {
       if (i === lazyIndex) {
         body += '  if (!b) {\n';
       }
-      let field = type.fields[i];
-      let name = field.name;
+      const field = type.fields[i];
+      const name = field.name;
       if (resolvers[name] === undefined) {
         body += ~lazyIndex && i >= lazyIndex ? '    ' : '  ';
         args.push('r' + i);
@@ -2623,7 +2647,7 @@ class RecordType extends Type {
         while (j--) {
           body += ~lazyIndex && i >= lazyIndex ? '    ' : '  ';
           args.push('r' + i + 'f' + j);
-          let fieldResolver = resolvers[name][j];
+          const fieldResolver = resolvers[name][j];
           values.push(fieldResolver.resolver);
           body += 'var ' + fieldResolver.name + ' = ';
           body += 'r' + i + 'f' + j + '._' + (j ? 'peek' : 'read') + '(t);\n';
@@ -2635,16 +2659,15 @@ class RecordType extends Type {
     }
     body += '  return new ' + uname + '(' + innerArgs.join() + ');\n};';
 
-    // eslint-disable-next-line no-new-func
-    resolver._read = new Function(args.join(), body).apply(undefined, values);
+    resolver._read = new Function(args.join(), body)(...values);
   }
 
-  _match(tap1, tap2) {
-    let fields = this.fields;
+  override _match(tap1: Tap, tap2: Tap): any {
+    const fields = this.fields;
     for (let i = 0, l = fields.length; i < l; i++) {
-      let field = fields[i];
+      const field = fields[i];
       let order = field._order;
-      let type = field.type;
+      const type = field.type;
       if (order) {
         order *= type._match(tap1, tap2);
         if (order) {
@@ -2658,27 +2681,31 @@ class RecordType extends Type {
     return 0;
   }
 
-  _checkFields(obj) {
-    let keys = Object.keys(obj);
+  _checkFields(obj: any): boolean {
+    const keys = Object.keys(obj);
     for (let i = 0, l = keys.length; i < l; i++) {
-      if (!this._fieldsByName[keys[i]]) {
+      if (!this._fieldsByName[keys[i]!]) {
         return false;
       }
     }
     return true;
   }
 
-  _copy(val, opts) {
-    let hook = opts && opts.fieldHook;
-    let values = [undefined];
+  override _copy(val: any, opts?: CopyOptions): any {
+    const hook = opts && opts.fieldHook;
+    const values: unknown[] = [];
     for (let i = 0, l = this.fields.length; i < l; i++) {
-      let field = this.fields[i];
+      const field = this.fields[i];
       let value = val[field.name];
       if (
         value === undefined &&
         Object.prototype.hasOwnProperty.call(field, 'defaultValue')
       ) {
         value = field.defaultValue();
+        if (opts?.coerce === Conversion.FromJSON) {
+          values.push(value);
+          continue;
+        }
       }
       if ((opts && !opts.skip) || value !== undefined) {
         value = field.type._copy(value, opts);
@@ -2688,32 +2715,35 @@ class RecordType extends Type {
       }
       values.push(value);
     }
-    let Record = this.recordConstructor;
-    return new (Record.bind.apply(Record, values))();
+    if (opts?.coerce === Conversion.ToJSON) {
+      return recordJSON(this.fields, values, opts);
+    }
+    const Record = this.recordConstructor;
+    return new Record(...values);
   }
 
-  _deref(schema, derefed, opts) {
-    schema.fields = this.fields.map((field) => {
-      let fieldType = field.type;
-      let fieldSchema = {
+  override _deref(schema: any, derefed: any, opts?: any): void {
+    schema.fields = this.fields.map((field: any) => {
+      const fieldType = field.type;
+      const fieldSchema: Record<string, any> = {
         name: field.name,
         type: fieldType._attrs(derefed, opts),
       };
       if (opts.exportAttrs) {
-        let val = field.defaultValue();
+        const val = field.defaultValue();
         if (val !== undefined) {
           // We must both unwrap all unions and coerce buffers to strings.
-          fieldSchema['default'] = fieldType._copy(val, {coerce: 3, wrap: 3});
+          fieldSchema['default'] = toDefault(fieldType, val);
         }
-        let fieldOrder = field.order;
+        const fieldOrder = field.order;
         if (fieldOrder !== 'ascending') {
           fieldSchema.order = fieldOrder;
         }
-        let fieldAliases = field.aliases;
+        const fieldAliases = field.aliases;
         if (fieldAliases.length) {
           fieldSchema.aliases = fieldAliases;
         }
-        let fieldDoc = field.doc;
+        const fieldDoc = field.doc;
         if (fieldDoc !== undefined) {
           fieldSchema.doc = fieldDoc;
         }
@@ -2722,13 +2752,13 @@ class RecordType extends Type {
     });
   }
 
-  compare(val1, val2) {
-    let fields = this.fields;
+  override compare(val1: any, val2: any): any {
+    const fields = this.fields;
     for (let i = 0, l = fields.length; i < l; i++) {
-      let field = fields[i];
-      let name = field.name;
+      const field = fields[i];
+      const name = field.name;
       let order = field._order;
-      let type = field.type;
+      const type = field.type;
       if (order) {
         order *= type.compare(val1[name], val2[name]);
         if (order) {
@@ -2739,57 +2769,38 @@ class RecordType extends Type {
     return 0;
   }
 
-  random() {
-    let fields = this.fields.map((f) => {
+  override random(): any {
+    const fields = this.fields.map((f: any) => {
       return f.type.random();
     });
-    fields.unshift(undefined);
-    let Record = this.recordConstructor;
-    return new (Record.bind.apply(Record, fields))();
+    const Record = this.recordConstructor;
+    return new Record(...fields);
   }
 
-  field(name) {
+  field(name: any): any {
     return this._fieldsByName[name];
   }
 
-  getField(name) {
-    return this._fieldsByName[name];
-  }
-
-  getFields() {
-    return this.fields;
-  }
-
-  getRecordConstructor() {
-    return this.recordConstructor;
-  }
-
-  get typeName() {
+  override get typeName(): 'error' | 'record' {
     return this._isError ? 'error' : 'record';
   }
 }
 
 /** Derived type abstract class. */
-class LogicalType extends Type {
-  constructor(schema, opts) {
+class LogicalType extends RealType {
+  readonly _logicalTypeName: string;
+  declare _underlyingType: any;
+
+  constructor(schema?: any, opts?: any) {
     super();
     this._logicalTypeName = schema.logicalType;
-    LOGICAL_TYPE = this;
-    try {
-      this._underlyingType = Type.forSchema(schema, opts);
-    } finally {
-      LOGICAL_TYPE = null;
-      // Remove the underlying type now that we're done instantiating. Note that
-      // in some (rare) cases, it might not have been inserted; for example, if
-      // this constructor was manually called with an already instantiated type.
-      let l = UNDERLYING_TYPES.length;
-      if (l && UNDERLYING_TYPES[l - 1][0] === this) {
-        UNDERLYING_TYPES.pop();
-      }
-    }
+    this._underlyingType = RealType.forSchema(
+      schema,
+      context({...opts, [logical]: this})
+    );
     // We create a separate branch constructor for logical types to keep them
     // monomorphic.
-    if (Type.isType(this.underlyingType, 'union')) {
+    if (RealType.isType(this.underlyingType, 'union')) {
       this._branchConstructor = this.underlyingType._branchConstructor;
     } else {
       this._branchConstructor = this.underlyingType._createBranchConstructor();
@@ -2798,43 +2809,32 @@ class LogicalType extends Type {
     // can still do so in the subclass' constructor at their convenience.
   }
 
-  get typeName() {
+  override get typeName(): string {
     return 'logical:' + this._logicalTypeName;
   }
 
-  get underlyingType() {
-    if (this._underlyingType) {
-      return this._underlyingType;
-    }
-    // If the field wasn't present, it means the logical type isn't complete
-    // yet: we're waiting on its underlying type to be fully instantiated. In
-    // this case, it will be present in the `UNDERLYING_TYPES` array.
-    for (let i = 0, l = UNDERLYING_TYPES.length; i < l; i++) {
-      let arr = UNDERLYING_TYPES[i];
-      if (arr[0] === this) {
-        return arr[1];
-      }
-    }
-    return undefined;
+  get underlyingType(): any {
+    return this._underlyingType;
   }
 
-  getUnderlyingType() {
-    return this.underlyingType;
-  }
-
-  _read(tap) {
+  override _read(tap: Tap): any {
     return this._fromValue(this.underlyingType._read(tap));
   }
 
-  _write(tap, any) {
+  override _write(tap: Tap, any: any): void {
     this.underlyingType._write(tap, this._toValue(any));
   }
 
-  _check(any, flags, hook, path) {
+  override _check(
+    any: any,
+    flags?: number,
+    hook?: CheckHook,
+    path?: string[]
+  ): any {
     let val;
     try {
       val = this._toValue(any);
-    } catch (err) {
+    } catch {
       // Handled below.
     }
     if (val === undefined) {
@@ -2846,40 +2846,40 @@ class LogicalType extends Type {
     return this.underlyingType._check(val, flags, hook, path);
   }
 
-  _copy(any, opts) {
-    let type = this.underlyingType;
-    switch (opts && opts.coerce) {
-      case 3: // To string.
+  override _copy(any: any, opts?: CopyOptions): any {
+    const type = this.underlyingType;
+    switch (opts?.coerce) {
+      case Conversion.ToJSON: // To string.
         return type._copy(this._toValue(any), opts);
-      case 2: // From string.
+      case Conversion.FromJSON: // From string.
         return this._fromValue(type._copy(any, opts));
       default: // Normal copy.
         return this._fromValue(type._copy(this._toValue(any), opts));
     }
   }
 
-  _update(resolver, type, opts) {
-    let _fromValue = this._resolve(type, opts);
+  override _update(resolver: any, type: any, opts?: any): void {
+    const _fromValue = this._resolve(type, opts);
     if (_fromValue) {
-      resolver._read = function (tap) {
+      resolver._read = function (tap: Tap): any {
         return _fromValue(type._read(tap));
       };
     }
   }
 
-  compare(obj1, obj2) {
-    let val1 = this._toValue(obj1);
-    let val2 = this._toValue(obj2);
+  override compare(obj1: any, obj2: any): any {
+    const val1 = this._toValue(obj1);
+    const val2 = this._toValue(obj2);
     return this.underlyingType.compare(val1, val2);
   }
 
-  random() {
+  override random(): any {
     return this._fromValue(this.underlyingType.random());
   }
 
-  _deref(schema, derefed, opts) {
-    let type = this.underlyingType;
-    let isVisited = type.name !== undefined && derefed[type.name];
+  override _deref(schema: any, derefed: any, opts?: any): any {
+    const type = this.underlyingType;
+    const isVisited = type.name !== undefined && derefed[type.name];
     schema = type._attrs(derefed, opts);
     if (!isVisited && opts.exportAttrs) {
       if (typeof schema == 'string') {
@@ -2891,22 +2891,22 @@ class LogicalType extends Type {
     return schema;
   }
 
-  _skip(tap) {
+  override _skip(tap: Tap): void {
     this.underlyingType._skip(tap);
   }
 
   // Unlike the other methods below, `_export` has a reasonable default which we
   // can provide (not exporting anything).
-  _export(/* schema */) {}
+  _export(_schema: unknown): void {}
 
   // Methods to be implemented.
-  _fromValue() {
+  _fromValue(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _toValue() {
+  _toValue(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _resolve() {
+  _resolve(..._args: any[]): any {
     utils.abstractFunction();
   }
 }
@@ -2922,38 +2922,42 @@ class LogicalType extends Type {
  * through through the standard long would cause a loss of precision.
  */
 class AbstractLongType extends LongType {
-  constructor(noUnpack) {
+  readonly _noUnpack: boolean;
+  declare _concreteTypeName: any;
+
+  constructor(noUnpack?: boolean) {
     super(true);
     this._noUnpack = !!noUnpack;
   }
 
-  _check(val, flags, hook) {
-    let b = this._isValid(val);
+  override _check(val: any, _flags?: number, hook?: CheckHook): any {
+    const b = this._isValid(val);
     if (!b && hook) {
       hook(val, this);
     }
     return b;
   }
 
-  _read(tap) {
+  override _read(tap: Tap): any {
     let buf;
     if (this._noUnpack) {
-      let pos = tap.pos;
+      const pos = tap.pos;
       tap.skipLong();
       buf = tap.subarray(pos, tap.pos);
     } else {
-      buf = tap.unpackLongBytes(tap);
+      buf = tap.unpackLongBytes();
     }
     if (tap.isValid()) {
       return this._fromBuffer(buf);
     }
+    return undefined;
   }
 
-  _write(tap, val) {
+  override _write(tap: Tap, val: any): void {
     if (!this._isValid(val)) {
       throwInvalidError(val, this);
     }
-    let buf = this._toBuffer(val);
+    const buf = this._toBuffer(val);
     if (this._noUnpack) {
       tap.writeFixed(buf);
     } else {
@@ -2961,11 +2965,11 @@ class AbstractLongType extends LongType {
     }
   }
 
-  _copy(val, opts) {
-    switch (opts && opts.coerce) {
-      case 3: // To string.
+  override _copy(val: any, opts?: CopyOptions): any {
+    switch (opts?.coerce) {
+      case Conversion.ToJSON: // To string.
         return this._toJSON(val);
-      case 2: // From string.
+      case Conversion.FromJSON: // From string.
         return this._fromJSON(val);
       default: // Normal copy.
         // Slow but guarantees most consistent results. Faster alternatives
@@ -2974,69 +2978,77 @@ class AbstractLongType extends LongType {
     }
   }
 
-  _deref() {
+  override _deref(): string {
     return 'long';
   }
 
-  _update(resolver, type) {
-    let self = this;
+  override _update(resolver: any, type: any): void {
+    const self = this;
     switch (type.typeName) {
       case 'int':
-        resolver._read = function (tap) {
+        resolver._read = function (tap: Tap): any {
           return self._fromJSON(type._read(tap));
         };
         break;
       case 'abstract:long':
       case 'long':
-        resolver._read = function (tap) {
+        resolver._read = function (tap: Tap): any {
           return self._read(tap);
         };
     }
   }
 
-  random() {
+  override random(): any {
     return this._fromJSON(LongType.prototype.random());
   }
 
   // Methods to be implemented by the user.
-  _fromBuffer() {
+  _fromBuffer(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _toBuffer() {
+  _toBuffer(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _fromJSON() {
+  _fromJSON(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _toJSON() {
+  _toJSON(..._args: any[]): any {
     utils.abstractFunction();
   }
-  _isValid() {
+  _isValid(..._args: any[]): any {
     utils.abstractFunction();
   }
-  compare() {
+  override compare(): never {
     utils.abstractFunction();
   }
 }
 
-AbstractLongType.prototype.typeName = 'abstract:long';
+Object.defineProperty(AbstractLongType.prototype, 'typeName', {
+  value: 'abstract:long',
+});
 // Must be defined *before* calling the constructor
 AbstractLongType.prototype._concreteTypeName = 'long';
 
 /** A record field. */
 class Field {
-  constructor(schema, opts) {
-    let name = schema.name;
+  declare readonly name: string;
+  declare type: any;
+  declare readonly aliases: string[];
+  declare readonly doc: string | undefined;
+  readonly _order: number;
+
+  constructor(schema?: any, opts?: any) {
+    const name = schema.name;
     if (typeof name != 'string' || !utils.isValidName(name)) {
       throw new Error(`invalid field name: ${name}`);
     }
 
     this.name = name;
-    this.type = Type.forSchema(schema.type, opts);
+    this.type = RealType.forSchema(schema.type, child(opts, schema.name));
     this.aliases = schema.aliases || [];
     this.doc = schema.doc !== undefined ? '' + schema.doc : undefined;
 
-    this._order = (function (order) {
+    this._order = (function (order): 1 | -1 | 0 {
       switch (order) {
         case 'ascending':
           return 1;
@@ -3049,32 +3061,32 @@ class Field {
       }
     })(schema.order === undefined ? 'ascending' : schema.order);
 
-    let value = schema['default'];
+    const value = schema['default'];
     if (value !== undefined) {
       // We need to convert defaults back to a valid format (unions are
       // disallowed in default definitions, only the first type of each union is
       // allowed instead).
       // http://apache-avro.679487.n3.nabble.com/field-union-default-in-Java-td1175327.html
-      let type = this.type;
+      const type = this.type;
       let val;
       try {
-        val = type._copy(value, {coerce: 2, wrap: 2});
+        val = fromDefault(type, value);
       } catch (err) {
-        let msg = `incompatible field default ${j(value)} (${err.message})`;
-        if (Type.isType(type, 'union')) {
-          let t = j(type.types[0]);
+        let msg = `incompatible field default ${j(value)} (${(err as Error).message})`;
+        if (RealType.isType(type, 'union')) {
+          const t = j(type.types[0]);
           msg += `, union defaults must match the first branch's type (${t})`;
         }
-        throw new Error(msg);
+        throw Object.assign(new Error(msg), {cause: err});
       }
       // The clone call above will throw an error if the default is invalid.
       if (isPrimitive(type.typeName) && type.typeName !== 'bytes') {
         // These are immutable.
-        this.defaultValue = function () {
+        this.defaultValue = function (): unknown {
           return val;
         };
       } else {
-        this.defaultValue = function () {
+        this.defaultValue = function (): any {
           return type._copy(val);
         };
       }
@@ -3083,27 +3095,9 @@ class Field {
     Object.freeze(this);
   }
 
-  defaultValue() {} // Undefined default.
+  defaultValue(): void {} // Undefined default.
 
-  getDefault() {}
-
-  getAliases() {
-    return this.aliases;
-  }
-
-  getName() {
-    return this.name;
-  }
-
-  getOrder() {
-    return this.order;
-  }
-
-  getType() {
-    return this.type;
-  }
-
-  get order() {
+  get order(): string | undefined {
     return ['descending', 'ignore', 'ascending'][this._order + 1];
   }
 }
@@ -3114,7 +3108,17 @@ class Field {
  * @param readerType {Type} The type to convert to.
  */
 class Resolver {
-  constructor(readerType) {
+  declare _read: any;
+  readonly _writerType: RealType;
+  readonly _readerType: RealType;
+  declare itemsType: any;
+  declare size: any;
+  declare symbols: any;
+  declare valuesType: any;
+  declare _peek: any;
+
+  constructor(readerType: RealType, writerType: RealType) {
+    this._writerType = writerType;
     // Add all fields here so that all resolvers share the same hidden class.
     this._readerType = readerType;
     this._read = null;
@@ -3124,15 +3128,17 @@ class Resolver {
     this.valuesType = null;
   }
 
-  inspect() {
+  inspect(): string {
     return '<Resolver>';
   }
 }
 
-Resolver.prototype._peek = Type.prototype._peek;
+Resolver.prototype._peek = RealType.prototype._peek;
 
 /** Mutable hash container. */
 class Hash {
+  hash: string | undefined;
+
   constructor() {
     this.hash = undefined;
   }
@@ -3146,15 +3152,14 @@ class Hash {
  * @param resolver {Resolver} Optional resolver. It must match the input type.
  * @param lazy {Boolean} Skip trailing fields when using a resolver.
  */
-function readValue(type, tap, resolver, lazy) {
+function readValue(type: any, tap: Tap, resolver: any, lazy?: any): any {
   if (resolver) {
     if (resolver._readerType !== type) {
       throw new Error('invalid resolver');
     }
     return resolver._read(tap, lazy);
-  } else {
-    return type._read(tap);
   }
+  return type._read(tap);
 }
 
 /**
@@ -3163,12 +3168,12 @@ function readValue(type, tap, resolver, lazy) {
  * @param obj {Type|Object} Typically a type or a field. Its aliases property
  * must exist and be an array.
  */
-function getAliases(obj) {
-  let names = {};
+function getAliases(obj: any): string[] {
+  const names: Record<string, any> = {};
   if (obj.name) {
     names[obj.name] = true;
   }
-  let aliases = obj.aliases;
+  const aliases = obj.aliases;
   for (let i = 0, l = aliases.length; i < l; i++) {
     names[aliases[i]] = true;
   }
@@ -3176,16 +3181,16 @@ function getAliases(obj) {
 }
 
 /** Checks if a type can be read as another based on name resolution rules. */
-function hasCompatibleName(reader, writer, strict) {
+function hasCompatibleName(reader: any, writer: any, strict: any): boolean {
   if (!writer.name) {
     return true;
   }
-  let name = strict ? writer.name : utils.unqualify(writer.name);
-  let aliases = getAliases(reader);
+  const name = strict ? writer.name : utils.unqualify(writer.name);
+  const aliases = getAliases(reader);
   for (let i = 0, l = aliases.length; i < l; i++) {
     let alias = aliases[i];
     if (!strict) {
-      alias = utils.unqualify(alias);
+      alias = utils.unqualify(alias!);
     }
     if (alias === name) {
       return true;
@@ -3199,9 +3204,9 @@ function hasCompatibleName(reader, writer, strict) {
  *
  * @param name {String} Type name (e.g. `'string'`, `'array'`).
  */
-function isPrimitive(typeName) {
+function isPrimitive(typeName: string): any {
   // Since we use this module's own `TYPES` object, we can use `instanceof`.
-  let type = TYPES[typeName];
+  const type = TYPES[typeName];
   return type && type.prototype instanceof PrimitiveType;
 }
 
@@ -3213,17 +3218,17 @@ function isPrimitive(typeName) {
  *
  * @param typeName {String} Type name.
  */
-function getClassName(typeName) {
+function getClassName(typeName: string): string {
   if (typeName === 'error') {
     typeName = 'record';
   } else {
-    let match = /^([^:]+):(.*)$/.exec(typeName);
+    const match = /^([^:]+):(.*)$/.exec(typeName);
     if (match) {
       if (match[1] === 'union') {
         typeName = match[2] + 'Union';
       } else {
         // Logical type.
-        typeName = match[1];
+        typeName = match[1]!;
       }
     }
   }
@@ -3232,7 +3237,7 @@ function getClassName(typeName) {
 
 // When skipping, consume sized blocks here and return only the number of
 // items which must be skipped individually.
-function readBlockCount(tap, skip) {
+function readBlockCount(tap: Tap, skip?: boolean): number {
   while (true) {
     const n = tap.readLong();
     const len = n < 0 ? tap.readLong() : 0;
@@ -3269,14 +3274,14 @@ function readBlockCount(tap, skip) {
  * + We divide the bounds by two to avoid rounding errors during zigzag encoding
  *   (see https://github.com/mtth/avsc/issues/455).
  */
-function isSafeLong(n) {
+function isSafeLong(n: number): boolean {
   return n >= -4503599627370496 && n <= 4503599627370496;
 }
 
 /**
  * Check whether an object is the JSON representation of a buffer.
  */
-function isJsonBuffer(obj) {
+function isJsonBuffer(obj: any): any {
   return obj && obj.type === 'Buffer' && Array.isArray(obj.data);
 }
 
@@ -3292,12 +3297,12 @@ function isJsonBuffer(obj) {
  * given type. Note that this provides less information than calling `isValid`
  * with a hook since the path is not propagated (for efficiency reasons).
  */
-function throwInvalidError(val, type) {
+function throwInvalidError(val: any, type: any): never {
   throw new Error(`invalid ${j(type.schema())}: ${j(val)}`);
 }
 
-function maybeQualify(name, ns) {
-  let unqualified = utils.unqualify(name);
+function maybeQualify(name: string, ns?: string): string {
+  const unqualified = utils.unqualify(name);
   // Primitives are always in the global namespace.
   return isPrimitive(unqualified) ? unqualified : utils.qualify(name, ns);
 }
@@ -3307,8 +3312,8 @@ function maybeQualify(name, ns) {
  *
  * @param type {Type} Any type.
  */
-function getTypeBucket(type) {
-  let typeName = type.typeName;
+function getTypeBucket(type: any): any {
+  const typeName = type.typeName;
   switch (typeName) {
     case 'double':
     case 'float':
@@ -3334,11 +3339,24 @@ function getTypeBucket(type) {
  *
  * @param val {...} Any value.
  */
-function getValueBucket(val) {
+function getValueBucket(
+  val: any
+):
+  | 'string'
+  | 'number'
+  | 'bigint'
+  | 'boolean'
+  | 'symbol'
+  | 'undefined'
+  | 'object'
+  | 'function'
+  | 'null'
+  | 'array'
+  | 'buffer' {
   if (val === null) {
     return 'null';
   }
-  let bucket = typeof val;
+  const bucket = typeof val;
   if (bucket === 'object') {
     // Could be bytes, fixed, array, map, or record.
     if (Array.isArray(val)) {
@@ -3355,12 +3373,12 @@ function getValueBucket(val) {
  *
  * @param types {Array} Array of types.
  */
-function isAmbiguous(types) {
-  let buckets = {};
+function isAmbiguous(types: any): boolean {
+  const buckets: Record<string, any> = {};
   for (let i = 0, l = types.length; i < l; i++) {
-    let type = types[i];
-    if (!Type.isType(type, 'logical')) {
-      let bucket = getTypeBucket(type);
+    const type = types[i];
+    if (!RealType.isType(type, 'logical')) {
+      const bucket = getTypeBucket(type);
       if (buckets[bucket]) {
         return true;
       }
@@ -3376,13 +3394,13 @@ function isAmbiguous(types) {
  * Note that never have to create a new type here, we are guaranteed to be able
  * to reuse one of the input types as super-type.
  */
-function combineNumbers(types) {
-  let typeNames = ['int', 'long', 'float', 'double'];
+function combineNumbers(types: any): any {
+  const typeNames = ['int', 'long', 'float', 'double'];
   let superIndex = -1;
   let superType = null;
   for (let i = 0, l = types.length; i < l; i++) {
-    let type = types[i];
-    let index = typeNames.indexOf(type.typeName);
+    const type = types[i];
+    const index = typeNames.indexOf(type.typeName);
     if (index > superIndex) {
       superIndex = index;
       superType = type;
@@ -3397,20 +3415,23 @@ function combineNumbers(types) {
  * The order of the returned symbols is undefined and the returned enum is
  *
  */
-function combineStrings(types, opts) {
-  let symbols = {};
+function combineStrings(types: any, opts?: any): any {
+  const symbols: Record<string, any> = {};
   for (let i = 0, l = types.length; i < l; i++) {
-    let type = types[i];
+    const type = types[i];
     if (type.typeName === 'string') {
       // If at least one of the types is a string, it will be the supertype.
       return type;
     }
-    let typeSymbols = type.symbols;
+    const typeSymbols = type.symbols;
     for (let j = 0, m = typeSymbols.length; j < m; j++) {
       symbols[typeSymbols[j]] = true;
     }
   }
-  return Type.forSchema({type: 'enum', symbols: Object.keys(symbols)}, opts);
+  return RealType.forSchema(
+    {type: 'enum', symbols: Object.keys(symbols)},
+    opts
+  );
 }
 
 /**
@@ -3421,10 +3442,10 @@ function combineStrings(types, opts) {
  * through the array to find an existing bytes type (rather than exit early by
  * creating one eagerly).
  */
-function combineBuffers(types, opts) {
+function combineBuffers(types: any, opts?: any): any {
   let size = -1;
   for (let i = 0, l = types.length; i < l; i++) {
-    let type = types[i];
+    const type = types[i];
     if (type.typeName === 'bytes') {
       return type;
     }
@@ -3436,7 +3457,7 @@ function combineBuffers(types, opts) {
       size = -2;
     }
   }
-  return size < 0 ? Type.forSchema('bytes', opts) : types[0];
+  return size < 0 ? RealType.forSchema('bytes', opts) : types[0];
 }
 
 /**
@@ -3445,31 +3466,31 @@ function combineBuffers(types, opts) {
  * Field defaults are kept when possible (i.e. when no coercion to a map
  * happens), with later definitions overriding previous ones.
  */
-function combineObjects(types, opts) {
-  let allTypes = []; // Field and value types.
-  let fieldTypes = {}; // Record field types grouped by field name.
-  let fieldDefaults = {};
+function combineObjects(types: any, opts?: any): any {
+  const allTypes = []; // Field and value types.
+  const fieldTypes: Record<string, any> = {}; // Record field types grouped by field name.
+  const fieldDefaults: Record<string, any> = {};
   let isValidRecord = true;
 
   // Check whether the final type will be a map or a record.
   for (let i = 0, l = types.length; i < l; i++) {
-    let type = types[i];
+    const type = types[i];
     if (type.typeName === 'map') {
       isValidRecord = false;
       allTypes.push(type.valuesType);
     } else {
-      let fields = type.fields;
+      const fields = type.fields;
       for (let j = 0, m = fields.length; j < m; j++) {
-        let field = fields[j];
-        let fieldName = field.name;
-        let fieldType = field.type;
+        const field = fields[j];
+        const fieldName = field.name;
+        const fieldType = field.type;
         allTypes.push(fieldType);
         if (isValidRecord) {
           if (!fieldTypes[fieldName]) {
             fieldTypes[fieldName] = [];
           }
           fieldTypes[fieldName].push(fieldType);
-          let fieldDefault = field.defaultValue();
+          const fieldDefault = field.defaultValue();
           if (fieldDefault !== undefined) {
             // Later defaults will override any previous ones.
             fieldDefaults[fieldName] = fieldDefault;
@@ -3485,7 +3506,7 @@ function combineObjects(types, opts) {
     // defaults for those which are.
     fieldNames = Object.keys(fieldTypes);
     for (let i = 0, l = fieldNames.length; i < l; i++) {
-      let fieldName = fieldNames[i];
+      const fieldName = fieldNames[i]!;
       if (
         fieldTypes[fieldName].length < types.length &&
         fieldDefaults[fieldName] === undefined
@@ -3494,7 +3515,7 @@ function combineObjects(types, opts) {
         if (opts && opts.strictDefaults) {
           isValidRecord = false;
         } else {
-          fieldTypes[fieldName].unshift(Type.forSchema('null', opts));
+          fieldTypes[fieldName].unshift(RealType.forSchema('null', opts));
           fieldDefaults[fieldName] = null;
         }
       }
@@ -3505,27 +3526,27 @@ function combineObjects(types, opts) {
   if (isValidRecord) {
     schema = {
       type: 'record',
-      fields: fieldNames.map((s) => {
-        let fieldType = Type.forTypes(fieldTypes[s], opts);
-        let fieldDefault = fieldDefaults[s];
+      fields: fieldNames!.map((s) => {
+        let fieldType: any = RealType.forTypes(fieldTypes[s], opts);
+        const fieldDefault = fieldDefaults[s];
         if (
           fieldDefault !== undefined &&
           ~fieldType.typeName.indexOf('union')
         ) {
           // Ensure that the default's corresponding type is first.
-          let unionTypes = fieldType.types.slice();
-          let i = 0,
-            l = unionTypes.length;
+          const unionTypes = fieldType.types.slice();
+          let i = 0;
+          const l = unionTypes.length;
           for (; i < l; i++) {
             if (unionTypes[i].isValid(fieldDefault)) {
               break;
             }
           }
           if (i > 0) {
-            let unionType = unionTypes[0];
+            const unionType = unionTypes[0];
             unionTypes[0] = unionTypes[i];
             unionTypes[i] = unionType;
-            fieldType = Type.forSchema(unionTypes, opts);
+            fieldType = RealType.forSchema(unionTypes, opts);
           }
         }
         return {
@@ -3538,13 +3559,13 @@ function combineObjects(types, opts) {
   } else {
     schema = {
       type: 'map',
-      values: Type.forTypes(allTypes, opts),
+      values: RealType.forTypes(allTypes, opts),
     };
   }
-  return Type.forSchema(schema, opts);
+  return RealType.forSchema(schema, opts);
 }
 
-TYPES = {
+const TYPES: Record<string, new (schema: any, opts: any) => RealType> = {
   array: ArrayType,
   boolean: BooleanType,
   bytes: BytesType,
@@ -3561,20 +3582,20 @@ TYPES = {
   string: StringType,
 };
 
-module.exports = {
-  Type,
+export const internals = {
+  RealType,
   getTypeBucket,
   getValueBucket,
   isPrimitive,
-  builtins: (function () {
-    let types = {
+  builtins: (function (): Record<string, any> {
+    const types: Record<string, any> = {
       LogicalType,
       UnwrappedUnionType,
       WrappedUnionType,
     };
-    let typeNames = Object.keys(TYPES);
+    const typeNames = Object.keys(TYPES);
     for (let i = 0, l = typeNames.length; i < l; i++) {
-      let typeName = typeNames[i];
+      const typeName = typeNames[i]!;
       types[getClassName(typeName)] = TYPES[typeName];
     }
     return types;

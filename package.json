@@ -34,7 +34,6 @@
     "packages/avro-types/lib/*.js",
     "packages/avro-types/dist/*.js",
     "packages/avro-types/dist/*.d.ts",
-    "packages/avro-types/index.d.ts",
     "packages/avsc/index.d.ts"
   ],
   "main": "./packages/avsc/lib/index.js",
@@ -57,7 +56,7 @@
   },
   "scripts": {
     "build": "pnpm --filter @avro/types run build",
-    "check-types": "pnpm --filter @avro/types run check-types && tsc --types node --strict --noEmit packages/avsc/test/*.ts",
+    "check-types": "pnpm run build && tsc --types node --strict --noEmit packages/avsc/test/*.ts",
     "clean": "rm -rf coverage node_modules packages/*/node_modules packages/avro-types/dist",
     "cover": "pnpm run build && vitest run --coverage",
     "fix": "prettier --write \"{packages,scripts}/**/*.{js,ts,mjs,cjs}\" \"!packages/*/{dist,node_modules}/**\" \"*.config.mjs\" && eslint . --fix --prune-suppressions",
