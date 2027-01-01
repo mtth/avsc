@@ -65,34 +65,6 @@ suite('utils', () => {
     assert.equal(utils.jsonEnd('"false"'), 7);
   });
 
-  test('OrderedQueue', () => {
-    let seqs = [
-      [0],
-      [0, 1],
-      [0, 1, 2],
-      [2, 1, 0],
-      [0, 2, 1, 3],
-      [1, 3, 2, 4, 0],
-      [0, 1, 2, 3],
-    ];
-
-    for (let i = 0; i < seqs.length; i++) {
-      check(seqs[i]);
-    }
-
-    function check(seq) {
-      let q = new utils.OrderedQueue();
-      assert.strictEqual(q.pop(), null);
-      for (let i = 0; i < seq.length; i++) {
-        q.push({index: seq[i]});
-      }
-      for (let i = 0; i < seq.length; i++) {
-        let j = q.pop();
-        assert.equal(j !== null && j.index, i, seq.join());
-      }
-    }
-  });
-
   suite('Lcg', () => {
     test('seed', () => {
       let r1 = new utils.Lcg(48);

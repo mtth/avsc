@@ -1,10 +1,7 @@
 {
   "packages/avsc/lib/index.js": {
-    "no-useless-assignment": {
-      "count": 1
-    },
     "prefer-const": {
-      "count": 9
+      "count": 3
     }
   },
   "packages/avro-idl/lib/files.js": {
@@ -42,14 +39,11 @@
     }
   },
   "packages/avro-streams/lib/containers.js": {
-    "no-else-return": {
-      "count": 1
-    },
     "object-shorthand": {
       "count": 2
     },
     "prefer-const": {
-      "count": 44
+      "count": 23
     }
   },
   "packages/avro-types/lib/platform.js": {
@@ -103,7 +97,7 @@
       "count": 21
     },
     "prefer-const": {
-      "count": 43
+      "count": 40
     }
   },
   "packages/avsc/index.d.ts": {

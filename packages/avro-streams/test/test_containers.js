@@ -3,6 +3,8 @@
 const {once} = require('node:events');
 const {setTimeout: delay} = require('node:timers/promises');
 
+const OrderedQueue = require('../lib/queue');
+
 let containers = require('@avro/streams'),
   avro = require('@avro/types'),
   assert = require('assert'),
@@ -23,6 +25,34 @@ let streams = containers.streams;
 const DECODER = new TextDecoder();
 
 suite('containers', () => {
+  test('OrderedQueue', () => {
+    const seqs = [
+      [0],
+      [0, 1],
+      [0, 1, 2],
+      [2, 1, 0],
+      [0, 2, 1, 3],
+      [1, 3, 2, 4, 0],
+      [0, 1, 2, 3],
+    ];
+
+    for (let i = 0; i < seqs.length; i++) {
+      check(seqs[i]);
+    }
+
+    function check(seq) {
+      const q = new OrderedQueue();
+      assert.strictEqual(q.pop(), null);
+      for (let i = 0; i < seq.length; i++) {
+        q.push({index: seq[i]});
+      }
+      for (let i = 0; i < seq.length; i++) {
+        const j = q.pop();
+        assert.equal(j !== null && j.index, i, seq.join());
+      }
+    }
+  });
+
   suite('streams', () => {
     suite('RawEncoder', () => {
       let RawEncoder = streams.RawEncoder;
@@ -53,6 +83,17 @@ suite('containers', () => {
         encoder.end(1);
         await ended;
         assert.deepEqual(bufs, [Buffer.from([1]), Buffer.from([2])]);
+      });
+
+      test('discard partial writes when a record crosses batches', async () => {
+        const encoder = new RawEncoder('string', {batchSize: 4});
+        encoder.write('a');
+        encoder.end('bc');
+        const chunks = await encoder.toArray();
+        assert.deepEqual(
+          Buffer.concat(chunks),
+          Buffer.from([2, 97, 4, 98, 99])
+        );
       });
 
       test('resize', async () => {
@@ -118,8 +159,7 @@ suite('containers', () => {
     });
 
     suite('collection limits', () => {
-      const {Tap} = require('../../avro-types/lib/utils');
-      const defaultLimit = Tap.withCapacity(0).remainingItems;
+      const defaultLimit = 10000000;
       const schema = {type: 'array', items: 'int'};
 
       beforeEach(() => {

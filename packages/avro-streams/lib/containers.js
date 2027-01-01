@@ -9,9 +9,10 @@
  * container files without depending on the filesystem.
  */
 
-let types = require('../../avro-types/lib'),
-  utils = require('../../avro-types/lib/utils'),
-  stream = require('stream');
+const OrderedQueue = require('./queue');
+const types = require('#types');
+const {randomFillSync} = require('node:crypto');
+const stream = require('node:stream');
 
 const DECODER = new TextDecoder();
 const ENCODER = new TextEncoder();
@@ -54,9 +55,6 @@ let maxBlockCount = 10000000;
 // First 4 bytes of an Avro object container file.
 let MAGIC_BYTES = ENCODER.encode('Obj\x01');
 
-// Convenience.
-let Tap = utils.Tap;
-
 /** Duplex stream for decoding fragments. */
 class RawDecoder extends stream.Duplex {
   constructor(schema, opts) {
@@ -69,10 +67,11 @@ class RawDecoder extends stream.Duplex {
     });
 
     this._type = types.parseType(schema);
-    this._tap = Tap.withCapacity(0);
+    this._buf = new Uint8Array(0);
+    this._pos = 0;
     this._writeCb = null;
     this._needPush = false;
-    this._readValue = createReader(noDecode, this._type);
+    this._readValue = createReader(this._type, noDecode);
     this._finished = false;
 
     this.on('finish', function () {
@@ -89,8 +88,8 @@ class RawDecoder extends stream.Duplex {
     // call the previous.
     this._writeCb = cb;
 
-    let tap = this._tap;
-    tap.forward(chunk);
+    this._buf = append(this._buf, this._pos, chunk);
+    this._pos = 0;
     if (this._needPush) {
       this._needPush = false;
       this._read();
@@ -100,12 +99,9 @@ class RawDecoder extends stream.Duplex {
   _read() {
     this._needPush = false;
 
-    let tap = this._tap;
-    let pos = tap.pos;
-    let val;
-    tap.resetCollectionLimit();
+    let result;
     try {
-      val = this._readValue(tap);
+      result = this._readValue(this._buf, this._pos);
     } catch (err) {
       if (this._writeCb) {
         this._writeCb(err);
@@ -114,10 +110,10 @@ class RawDecoder extends stream.Duplex {
       }
       return;
     }
-    if (tap.isValid()) {
-      this.push(val);
+    if (result.offset >= 0) {
+      this._pos = result.offset;
+      this.push(result.value);
     } else if (!this._finished) {
-      tap.pos = pos;
       this._needPush = true;
       if (this._writeCb) {
         // This should only ever be false on the first read, and only if it
@@ -149,14 +145,16 @@ class BlockDecoder extends stream.Duplex {
     this._codecs = opts.codecs;
     this._codec = undefined;
     this._parseHook = opts.parseHook;
-    this._tap = Tap.withCapacity(0);
+    this._buf = new Uint8Array(0);
+    this._pos = 0;
     this._maxBlockCount = maxBlockCount;
-    this._blockTap = Tap.withCapacity(0);
+    this._block = null;
+    this._blockPos = 0;
     this._chunkCb = null;
     this._syncMarker = null;
     this._readValue = null;
     this._noDecode = noDecode;
-    this._queue = new utils.OrderedQueue();
+    this._queue = new OrderedQueue();
     this._decompress = null; // Decompression function.
     this._index = 0; // Next block index.
     this._remaining = undefined; // In the current block.
@@ -184,20 +182,19 @@ class BlockDecoder extends stream.Duplex {
   }
 
   _decodeHeader() {
-    let tap = this._tap;
-    if (tap.length < MAGIC_BYTES.length) {
-      // Wait until more data arrives.
+    const buf = this._buf;
+    if (buf.length < MAGIC_BYTES.length) {
       return false;
     }
-
-    if (!utils.bufEqual(MAGIC_BYTES, tap.subarray(0, MAGIC_BYTES.length))) {
+    if (Buffer.compare(MAGIC_BYTES, buf.subarray(0, MAGIC_BYTES.length))) {
       throw new Error('invalid magic bytes');
     }
 
-    const header = HEADER_TYPE._read(tap);
-    if (!tap.isValid()) {
+    const {value: header, offset} = HEADER_TYPE.binaryDecodeAt(buf);
+    if (offset < 0) {
       return false;
     }
+    this._pos = offset;
 
     this._codec = DECODER.decode(header.meta['avro.codec']) || 'null';
     let codecs = this._codecs || BlockDecoder.getDefaultCodecs();
@@ -211,14 +208,13 @@ class BlockDecoder extends stream.Duplex {
       schema = this._parseHook(schema);
     }
     this._wType = types.parseType(schema);
-    this._readValue = createReader(this._noDecode, this._wType, this._rType);
+    this._readValue = createReader(this._wType, this._noDecode, this._rType);
     this._syncMarker = header.sync;
     return header;
   }
 
   _write(chunk, encoding, cb) {
-    let tap = this._tap;
-    tap.append(chunk);
+    this._buf = append(this._buf, 0, chunk);
 
     let header;
     try {
@@ -253,8 +249,8 @@ class BlockDecoder extends stream.Duplex {
   }
 
   _writeChunk(chunk, encoding, cb) {
-    let tap = this._tap;
-    tap.forward(chunk);
+    this._buf = append(this._buf, this._pos, chunk);
+    this._pos = 0;
 
     let nBlocks = 1;
     const chunkCb = (err) => {
@@ -264,34 +260,44 @@ class BlockDecoder extends stream.Duplex {
       }
     };
     this._chunkCb = chunkCb;
-    while (tap.pos < tap.length) {
-      const pos = tap.pos;
+    const buf = this._buf;
+    while (this._pos < buf.length) {
       let count, data;
       try {
-        count = tap.readLong();
-        if (!tap.isValid()) {
-          tap.pos = pos;
+        const itemCount = LONG_TYPE.binaryDecodeAt(buf, this._pos);
+        if (itemCount.offset < 0) {
           break;
         }
+        count = itemCount.value;
         if (!(count >= 0 && count <= this._maxBlockCount)) {
           throw new Error('invalid block count');
         }
-        const length = tap.readLong();
+        const {value: length, offset} = LONG_TYPE.binaryDecodeAt(
+          buf,
+          itemCount.offset
+        );
+        if (offset < 0) {
+          break;
+        }
         if (length < 0) {
           throw new Error('invalid block length');
         }
-        data = tap.readFixed(length);
+        const end = offset + length;
+        const next = end + this._syncMarker.length;
+        if (next > buf.length) {
+          break;
+        }
+        if (Buffer.compare(this._syncMarker, buf.subarray(end, next))) {
+          throw new Error('invalid sync marker');
+        }
+        data = buf.slice(offset, end);
+        this._pos = next;
       } catch (err) {
-        chunkCb(err);
-        return;
-      }
-      const sync = tap.readFixed(this._syncMarker.length);
-      if (!tap.isValid()) {
-        tap.pos = pos;
-        break;
-      }
-      if (!utils.bufEqual(this._syncMarker, sync)) {
-        chunkCb(new Error('invalid sync marker'));
+        chunkCb(
+          count === undefined
+            ? new Error('invalid block count', {cause: err})
+            : err
+        );
         return;
       }
       nBlocks++;
@@ -332,7 +338,6 @@ class BlockDecoder extends stream.Duplex {
   _read() {
     this._needPush = false;
 
-    let tap = this._blockTap;
     while (!this._remaining) {
       let data = this._queue.pop();
       if (!data) {
@@ -348,17 +353,18 @@ class BlockDecoder extends stream.Duplex {
       // to that write if decoding this block fails.
       data.cb();
       this._remaining = data.count;
-      tap.setData(data.buf);
+      this._block = data.buf;
+      this._blockPos = 0;
     }
 
     this._remaining--;
-    tap.resetCollectionLimit();
-    let val;
+    let result;
     try {
-      val = this._readValue(tap);
-      if (!tap.isValid()) {
+      result = this._readValue(this._block, this._blockPos);
+      if (result.offset < 0) {
         throw new Error('truncated block');
       }
+      this._blockPos = result.offset;
     } catch (err) {
       this._remaining = 0;
       if (this._chunkCb) {
@@ -368,7 +374,7 @@ class BlockDecoder extends stream.Duplex {
       }
       return;
     }
-    this.push(val);
+    this.push(result.value);
   }
 }
 
@@ -383,14 +389,8 @@ class RawEncoder extends stream.Transform {
     });
 
     this._type = types.parseType(schema);
-    this._writeValue = function (tap, val) {
-      try {
-        this._type._write(tap, val);
-      } catch (err) {
-        this.emit('typeError', err, val, this._type);
-      }
-    };
-    this._tap = Tap.withCapacity(opts.batchSize || 65536);
+    this._buf = new Uint8Array(opts.batchSize || 65536);
+    this._pos = 0;
 
     this.on('typeError', function (err) {
       this.emit('error', err);
@@ -398,33 +398,28 @@ class RawEncoder extends stream.Transform {
   }
 
   _transform(val, encoding, cb) {
-    let tap = this._tap;
-    let pos = tap.pos;
-
-    this._writeValue(tap, val);
-    if (!tap.isValid()) {
-      if (pos) {
-        // Emit any valid data.
-        this.push(tap.toBuffer());
+    let offset = encodeValue(this, val);
+    if (offset < 0) {
+      // Only the bytes before this value belong to the completed batch.
+      if (this._pos) {
+        this.push(this._buf.slice(0, this._pos));
       }
-      let len = tap.pos - pos;
-      if (len > tap.length) {
-        // Not enough space for last written object, need to resize.
-        tap.reinitialize(2 * len);
+      const len = this._buf.length - this._pos - offset;
+      if (len > this._buf.length) {
+        this._buf = new Uint8Array(2 * len);
       }
-      tap.pos = 0;
-      this._writeValue(tap, val); // Rewrite last failed write.
+      this._pos = 0;
+      offset = encodeValue(this, val);
     }
-
+    if (offset !== undefined) {
+      this._pos = offset;
+    }
     cb();
   }
 
   _flush(cb) {
-    let tap = this._tap;
-    let pos = tap.pos;
-    if (pos) {
-      // This should only ever be false if nothing is written to the stream.
-      this.push(tap.subarray(0, pos));
+    if (this._pos) {
+      this.push(this._buf.subarray(0, this._pos));
     }
     cb();
   }
@@ -463,23 +458,15 @@ class BlockEncoder extends stream.Duplex {
 
     this._schema = schema;
     this._type = type;
-    this._writeValue = function (tap, val) {
-      try {
-        this._type._write(tap, val);
-      } catch (err) {
-        this.emit('typeError', err, val, this._type);
-        return false;
-      }
-      return true;
-    };
-    this._blockSize = opts.blockSize || 65536;
-    this._tap = Tap.withCapacity(this._blockSize);
+    this._buf = new Uint8Array(opts.blockSize || 65536);
+    this._pos = 0;
     this._codecs = opts.codecs;
     this._codec = opts.codec || 'null';
     this._maxBlockCount = maxBlockCount;
     this._blockCount = 0;
-    this._syncMarker = opts.syncMarker || new utils.Lcg().nextBuffer(16);
-    this._queue = new utils.OrderedQueue();
+    this._syncMarker = opts.syncMarker || randomFillSync(new Uint8Array(16));
+    this._queue = new OrderedQueue();
+    this._index = 0;
     this._pending = 0;
     this._finished = false;
     this._needHeader = false;
@@ -545,13 +532,12 @@ class BlockEncoder extends stream.Duplex {
     let schema = JSON.stringify(
       this._schema ? this._schema : this._type.schema({exportAttrs: true})
     );
-    let meta = utils.copyOwnProperties(
-      this._metadata,
+    const meta = Object.defineProperties(
       {
         'avro.schema': ENCODER.encode(schema),
         'avro.codec': ENCODER.encode(this._codec),
       },
-      true // Overwrite.
+      Object.getOwnPropertyDescriptors(this._metadata)
     );
     let Header = HEADER_TYPE.recordConstructor;
     let header = new Header(MAGIC_BYTES, meta, this._syncMarker);
@@ -564,43 +550,40 @@ class BlockEncoder extends stream.Duplex {
       this._needHeader = false;
     }
 
-    let tap = this._tap;
     let flushing = false;
     if (this._blockCount === this._maxBlockCount) {
-      this._flushChunk(tap.pos, cb);
+      this._flushChunk(cb);
       flushing = true;
-      tap.reinitialize(this._blockSize);
+      this._buf = new Uint8Array(this._buf.length);
+      this._pos = 0;
     }
-    const pos = tap.pos;
-
-    if (this._writeValue(tap, val)) {
-      if (!tap.isValid()) {
-        if (pos) {
-          this._flushChunk(pos, cb);
-          flushing = true;
-        }
-        let len = tap.pos - pos;
-        if (len > this._blockSize) {
-          // Not enough space for last written object, need to resize.
-          this._blockSize = len * 2;
-        }
-        tap.reinitialize(this._blockSize);
-        this._writeValue(tap, val); // Rewrite last failed write.
+    let offset = encodeValue(this, val);
+    if (offset < 0) {
+      if (this._pos) {
+        this._flushChunk(cb);
+        flushing = true;
       }
-      this._blockCount++;
-    } else {
-      tap.pos = pos;
+      const len = this._buf.length - this._pos - offset;
+      this._buf = new Uint8Array(
+        len > this._buf.length ? 2 * len : this._buf.length
+      );
+      this._pos = 0;
+      offset = encodeValue(this, val);
     }
-
+    if (offset !== undefined) {
+      this._pos = offset;
+      this._blockCount++;
+    }
     if (!flushing) {
       cb();
     }
   }
 
-  _flushChunk(pos, cb) {
-    let tap = this._tap;
-    pos = pos || tap.pos;
-    this._compress(tap.subarray(0, pos), this._createBlockCallback(pos, cb));
+  _flushChunk(cb) {
+    this._compress(
+      this._buf.subarray(0, this._pos),
+      this._createBlockCallback(this._pos, cb)
+    );
     this._blockCount = 0;
   }
 
@@ -654,6 +637,40 @@ class BlockEncoder extends stream.Duplex {
 
 // Helpers.
 
+function append(buf, pos, chunk) {
+  const next = new Uint8Array(buf.length - pos + chunk.length);
+  next.set(buf.subarray(pos));
+  next.set(chunk, buf.length - pos);
+  return next;
+}
+
+// Negative offsets indicate how many more bytes the value needs.
+function encodeValue(encoder, val) {
+  try {
+    return encoder._type.binaryEncodeAt(val, encoder._buf, encoder._pos);
+  } catch (err) {
+    encoder.emit('typeError', err, val, encoder._type);
+    return undefined;
+  }
+}
+
+function createReader(writer, noDecode, reader) {
+  if (noDecode) {
+    return (buf, pos) => {
+      const offset = writer.binarySkipAt(buf, pos);
+      return {
+        offset,
+        value: offset < 0 ? undefined : buf.subarray(pos, offset),
+      };
+    };
+  }
+  if (reader) {
+    const resolver = reader.createResolver(writer);
+    return (buf, pos) => reader.binaryDecodeAt(buf, pos, resolver);
+  }
+  return (buf, pos) => writer.binaryDecodeAt(buf, pos);
+}
+
 /** Summary information about a block. */
 class BlockInfo {
   constructor(count, raw, compressed) {
@@ -683,26 +700,6 @@ function setMaxBlockCount(n) {
     throw new Error('invalid block count limit');
   }
   maxBlockCount = n;
-}
-
-/** Create bytes consumer, either reading or skipping records. */
-function createReader(noDecode, writerType, readerType) {
-  if (noDecode) {
-    return function (tap) {
-      const pos = tap.pos;
-      writerType._skip(tap);
-      return tap.subarray(pos, tap.pos);
-    };
-  } else if (readerType) {
-    let resolver = readerType.createResolver(writerType);
-    return function (tap) {
-      return resolver._read(tap);
-    };
-  } else {
-    return function (tap) {
-      return writerType._read(tap);
-    };
-  }
 }
 
 module.exports = {

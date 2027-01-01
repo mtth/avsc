@@ -33,6 +33,16 @@ suite('public API', () => {
     assert.deepEqual(type.clone(input), decoded);
     assert.equal(type.binaryDecodeAt(new Uint8Array()).offset, -1);
   });
+  test('binarySkipAt skips exactly one value from an offset', () => {
+    const type = parseType(pet);
+    const bytes = type.binaryEncode({name: 'Ada'});
+    const pair = Buffer.concat([bytes, bytes]);
+    assert.equal(type.binarySkipAt(pair), bytes.length);
+    assert.equal(type.binarySkipAt(pair, bytes.length), pair.length);
+    assert.equal(type.binarySkipAt(pair.subarray(0, -1), bytes.length), -1);
+    assert.equal(parseType('null').binarySkipAt(pair, 1), 1);
+  });
+
   test('structured validation errors', () => {
     const type = parseType({type: 'array', items: pet});
     assert.throws(

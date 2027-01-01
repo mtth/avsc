@@ -609,6 +609,12 @@ class RealType implements Type {
     return Object.freeze(resolver);
   }
 
+  binarySkipAt(buf: Uint8Array, pos?: number): number {
+    const tap = Tap.fromBuffer(buf, pos);
+    this._skip(tap);
+    return tap.isValid() ? tap.pos : -1;
+  }
+
   binaryDecodeAt(
     buf: Uint8Array,
     pos?: number,

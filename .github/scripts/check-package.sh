@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Check that each packed library installs without production dependencies and
-# that TypeScript consumers can round-trip a record using CommonJS and ESM.
+# Check the self-contained avsc and types packages, their TypeScript APIs,
+# and the standalone streams package with its single types dependency.
 
 set -o errexit
 set -o nounset
@@ -53,12 +53,14 @@ main() { # /
 
 		const type = parseType('string');
 		const value = 'a long string with non-ASCII bytes: \u2603';
+		const encoded = type.binaryEncode(value);
 		const bytes = parseType('bytes');
 		const data = Uint8Array.from({length: 256}, (_, i) => i);
 		const digest = Array.from(parseType('int').fingerprint(),
 		  byte => byte.toString(16).padStart(2, '0')).join('');
 		if (!isType(type, 'string') ||
-		    type.binaryDecode(type.binaryEncode(value)) !== value ||
+		    type.binaryDecode(encoded) !== value ||
+		    type.binarySkipAt(encoded) !== encoded.length ||
 		    bytes.compare(bytes.jsonDecode(bytes.jsonEncode(data)), data) !== 0 ||
 		    digest !== 'ef524ea1b91e73173d938ade36c1db32' ||
 		    !type.equals(parseType('string'))) {
@@ -93,11 +95,36 @@ main() { # /
 		const type = parseType('string');
 		const encoder = new avro.streams.BlockEncoder(type);
 		assert(avro.isType(type));
+		const decoder = new avro.streams.BlockDecoder({readerSchema: type});
+		encoder.pipe(decoder);
 		encoder.end('hello');
+		assert.deepEqual(await decoder.toArray(), ['hello']);
 	TS
 	"$root/node_modules/.bin/tsc" --strict --module nodenext --types node \
 			--typeRoots ./types mixed.ts
 	node mixed.js
+
+	# pnpm resolves the workspace dependency to a published version range.
+	mkdir "$consumer/streams"
+	(cd "$root/packages/avro-streams" && pnpm pack --pack-destination "$consumer/streams")
+	cd "$consumer/streams"
+	printf '%s\n' '{"private":true}' >package.json
+	npm install --offline --ignore-scripts --omit=dev --no-audit --no-fund \
+			./*.tgz ../portable/*.tgz
+	node --input-type=module <<-'JS'
+		import assert from 'node:assert/strict';
+		import avro from '@avro/streams';
+		import {parseType} from '@avro/types';
+
+		const {streams} = avro;
+		const type = parseType('string');
+		const encoder = new streams.BlockEncoder(type);
+		const decoder = encoder.pipe(new streams.BlockDecoder({noDecode: true}));
+		encoder.end('hello');
+		const bytes = Buffer.concat(await decoder.toArray());
+		assert.equal(type.binarySkipAt(bytes), bytes.length);
+		assert.equal(type.binaryDecode(bytes), 'hello');
+	JS
 }
 
 main "$@"
