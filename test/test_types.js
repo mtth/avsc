@@ -211,6 +211,22 @@ suite('types', function () {
 
     testType(builtins.StringType, data);
 
+    test('compare strings in Unicode code point order', function () {
+      var t = Type.forSchema('string');
+      var values = [
+        '', 'a', 'ab', 'z', '\ud7ff', '\ue000', '\uffff',
+        '\ud800\udc00', '\ud83d\ude00', '\ud83d\ude01', '\udbff\udfff'
+      ];
+      values.forEach(function (a, i) {
+        values.forEach(function (b, j) {
+          var order = i === j ? 0 : i < j ? -1 : 1;
+          assert.equal(t.compare(a, b), order);
+          assert.equal(t.compare('prefix' + a, 'prefix' + b), order);
+          assert.equal(t.compareBuffers(t.toBuffer(a), t.toBuffer(b)), order);
+        });
+      });
+    });
+
     test('fromBuffer string', function () {
       var type = Type.forSchema('string');
       var buf = utils.bufferFrom([0x06, 0x68, 0x69, 0x21]);
