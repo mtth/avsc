@@ -5,7 +5,7 @@ Configure npm trusted publishing for `@avro/types`, `@avro/idl` and
 `mtth/avsc`, workflow `ci.yaml`. Allow staging only. Leave direct
 publishing and dist-tag management disabled.
 
-Each successful `master` build creates a `v6.0.0-beta.N` tag and stages
+Each successful `v6.x` build creates a `v6.0.0-beta.N` tag and stages
 the three packages on npm. If a stage job fails, rerun just the failed
 jobs. Rerunning the whole workflow reuses the tag and skips staging.
 
