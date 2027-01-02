@@ -4,34 +4,15 @@ Pure JavaScript implementation of the [Avro
 specification](https://avro.apache.org/docs/1.12.0/specification/).
 
 
-## Features
-
-+ Blazingly [fast and compact][benchmarks] serialization! Typically faster than
-  JSON with much smaller encodings.
-+ All the Avro goodness and more: [type inference][type-inference], [schema
-  evolution][schema-evolution]...
-+ Support for [serializing arbitrary JavaScript objects][logical-types].
-+ Unopinionated [64-bit integer compatibility][custom-long].
-
-
 ## Installation
 
-The default `npm install avsc` installs the stable 5.x package (see `v5.x`
-branch). The 6.x packages on this branch require Node.js 22 or newer and are
-still in beta. To try them out:
+For stable 5.x, run `npm install avsc` (see the [`v5.x` branch][v5] and
+[wiki][wiki]). The 6.x beta packages require Node.js 22 or newer. To try
+them out:
 
 ```sh
 $ npm install @avro/types@next @avro/idl@next @avro/streams@next
 ```
-
-
-## Documentation
-
-+ [Home][home]
-+ [API](https://github.com/mtth/avsc/wiki/API)
-+ [Quickstart](https://github.com/mtth/avsc/wiki/Quickstart)
-+ [Advanced usage](https://github.com/mtth/avsc/wiki/Advanced-usage)
-+ [Benchmarks][benchmarks]
 
 
 ## Examples
@@ -96,8 +77,7 @@ $ npm install @avro/types@next @avro/idl@next @avro/streams@next
   ```
 
 + Get a [readable stream][readable-stream] of decoded values from an Avro
-  container file (see the [`BlockDecoder` API][decoder-api] for an example
-  compressed using [Snappy][snappy]):
+  container file:
 
   ```javascript
   import {createReadStream} from 'node:fs';
@@ -135,14 +115,7 @@ pnpm test
 ```
 
 
-[benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks
-[custom-long]: https://github.com/mtth/avsc/wiki/Advanced-usage#custom-long-types
-[decoder-api]: https://github.com/mtth/avsc/wiki/API#class-blockdecoderopts
-[home]: https://github.com/mtth/avsc/wiki
-[idl]: https://avro.apache.org/docs/current/idl.html
-[logical-types]: https://github.com/mtth/avsc/wiki/Advanced-usage#logical-types
-[node.js]: https://nodejs.org/en/
+[idl]: https://avro.apache.org/docs/1.12.0/idl-language/
 [readable-stream]: https://nodejs.org/api/stream.html#stream_class_stream_readable
-[schema-evolution]: https://github.com/mtth/avsc/wiki/Advanced-usage#schema-evolution
-[snappy]: https://avro.apache.org/docs/current/spec.html#snappy
-[type-inference]: https://github.com/mtth/avsc/wiki/Advanced-usage#type-inference
+[v5]: https://github.com/mtth/avsc/tree/v5.x
+[wiki]: https://github.com/mtth/avsc/wiki
