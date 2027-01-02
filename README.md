@@ -128,15 +128,6 @@ const avro = require('avsc');
     .listen(24950);
   ```
 
-  Clients and servers return protocols keyed by lowercase hex hashes from
-  `remoteProtocols()`. Use `hash.toString('hex')` to look up an entry and keep
-  passing the original 16-byte Buffer as the channel's `serverHash`.
-
-  If you saved a cache from an older version, avsc ignores its UTF-8 keys
-  and repopulates the cache during handshakes. If you use `noPing` on a
-  stateful channel with different client and server protocols, run a normal
-  handshake to rebuild the cache before skipping handshakes again.
-
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks
 [browser-support]: https://github.com/mtth/avsc/wiki#browser-support
