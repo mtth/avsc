@@ -2083,15 +2083,55 @@ suite('services', function () {
       }
     });
 
-    test('remote protocols existing', function () {
-      var ptcl1 = Service.forProtocol({protocol: 'Empty1'});
-      var ptcl2 = Service.forProtocol({protocol: 'Empty2'});
-      var remotePtcls = {abc: ptcl2.protocol};
-      var client = ptcl1.createClient({
-        remoteFingerprint: 'abc',
-        remoteProtocols: remotePtcls
+    test('ignore legacy remote protocol keys', function () {
+      var local = Service.forProtocol({protocol: 'Local'});
+      var remote = Service.forProtocol({protocol: 'Remote'});
+      var legacy = {};
+      legacy[remote.hash] = remote.protocol;
+      var opts = {remoteProtocols: legacy};
+      assert.deepEqual(local.createClient(opts).remoteProtocols(), {});
+      assert.deepEqual(local.createServer(opts).remoteProtocols(), {});
+    });
+
+    test('reuse remote protocols on both sides', function (done) {
+      var clientSvc = Service.forProtocol({protocol: 'Client'});
+      var serverSvc = Service.forProtocol({protocol: 'Server'});
+      var client = clientSvc.createClient();
+      var server = serverSvc.createServer();
+      var transports = createPassthroughTransports();
+      server.createChannel(transports[0]);
+      client.createChannel(transports[1]).ping(function (err) {
+        assert.ifError(err);
+        var client2 = clientSvc.createClient({
+          remoteProtocols: client.remoteProtocols()
+        });
+        var server2 = serverSvc.createServer({
+          remoteProtocols: server.remoteProtocols()
+        });
+        var pair = createPassthroughTransports();
+        server2.createChannel(pair[0]);
+        client2.createChannel(pair[1], {serverHash: serverSvc.hash})
+          .once('handshake', function (req, res) {
+            assert.deepEqual(req.serverHash, serverSvc.hash);
+            assert.equal(res.match, 'BOTH');
+            done();
+          });
       });
-      assert.deepEqual(client.remoteProtocols(), remotePtcls);
+    });
+
+    test('preserve peer hash across JSON reformatting', function (done) {
+      var svc = Service.forProtocol({protocol: 'Example'});
+      var hash = utils.getHash(JSON.stringify(svc.protocol, null, 2));
+      var protocols = {};
+      protocols[hash.toString('hex')] = svc.protocol;
+      var client = svc.createClient({remoteProtocols: protocols});
+      var transports = createPassthroughTransports();
+      svc.createServer().createChannel(transports[0]);
+      client.createChannel(transports[1], {serverHash: hash})
+        .once('handshake', function (req) {
+          assert.deepEqual(req.serverHash, hash);
+          done();
+        });
     });
 
     test('invalid response', function (done) {
@@ -2143,7 +2183,8 @@ suite('services', function () {
     test('remote protocols', function () {
       var svc1 = Service.forProtocol({protocol: 'Empty1'});
       var svc2 = Service.forProtocol({protocol: 'Empty2'});
-      var remotePtcls = {abc: svc2.protocol};
+      var remotePtcls = {};
+      remotePtcls[svc2.hash.toString('hex')] = svc2.protocol;
       var server = svc1.createServer({remoteProtocols: remotePtcls});
       assert.deepEqual(server.remoteProtocols(), remotePtcls);
     });
@@ -2958,11 +2999,11 @@ suite('services', function () {
               var remotePtcl;
               // Client.
               remotePtcl = {};
-              remotePtcl[serverSvc.hash] = serverPtcl;
+              remotePtcl[serverSvc.hash.toString('hex')] = serverPtcl;
               assert.deepEqual(client.remoteProtocols(), remotePtcl);
               // Server.
               remotePtcl = {};
-              remotePtcl[clientSvc.hash] = clientPtcl;
+              remotePtcl[clientSvc.hash.toString('hex')] = clientPtcl;
               assert.deepEqual(server.remoteProtocols(), remotePtcl);
               done();
             });
