@@ -985,21 +985,19 @@ suite('types', () => {
       }
     });
 
-    // via https://github.com/mtth/avsc/pull/469
-    test('synthetic constructor', () => {
-      const name = 'Foo';
+    test('unwrapped record branch', () => {
       const type = Type.forSchema([
         'null',
         {
           type: 'record',
-          name: `test.${name}`,
+          name: 'test.Foo',
           fields: [{name: 'id', type: 'string'}],
         },
       ]);
 
       const data = {id: 'abc'};
       const roundtripped = type.binaryDecode(type.binaryEncode(data));
-      expect(roundtripped.constructor.name).toBe(name);
+      expect(Object.getPrototypeOf(roundtripped)).toBe(Object.prototype);
       expect(roundtripped).toEqual(data);
     });
   });
@@ -2041,21 +2039,10 @@ suite('types', () => {
         type: 'record',
         fields: [{name: 'id', type: 'int'}],
       };
-      const Case = Type.forSchema(schema).recordConstructor;
-      const c = new Case(123);
-      expect(c.id).toBe(123);
-    });
-
-    test('default constructor', () => {
-      const type = Type.forSchema({
-        type: 'record',
-        name: 'Person',
-        fields: [{name: 'age', type: 'int', default: 25}],
+      const type = Type.forSchema(schema);
+      expect(type.binaryDecode(type.binaryEncode({id: 123}))).toEqual({
+        id: 123,
       });
-      const Person = type.recordConstructor;
-      const p = new Person();
-      expect(p.age).toBe(25);
-      expect(p.constructor).toBe(Person);
     });
 
     test('wrap values', () => {
@@ -2065,8 +2052,7 @@ suite('types', () => {
         name: 'Id',
         fields: [{name: 'n', type: 'int'}],
       });
-      const Id = type.recordConstructor;
-      const id = new Id(12);
+      const id = type.clone({n: 12});
       const wrappedId = {'id.Id': id};
       expect(type.wrap(id)).toEqual(wrappedId);
       expect(id.wrap).toBe(undefined);
@@ -2098,7 +2084,7 @@ suite('types', () => {
           },
         ],
       });
-      const obj = new type.recordConstructor();
+      const obj = type.jsonDecode({});
       expect(obj.id).toEqual(Buffer.from([1, 4]));
       expect(type.binaryEncode({})).toEqual(b);
     });
@@ -2149,16 +2135,14 @@ suite('types', () => {
           },
         ],
       };
-      let Person, person;
-      // Wrapped
-      Person = Type.forSchema(schema, {
-        wrapUnions: true,
-      }).recordConstructor;
-      person = new Person();
-      expect(person.address).toEqual({street: null, zip: {int: 123}});
-      // Unwrapped.
-      Person = Type.forSchema(schema).recordConstructor;
-      person = new Person();
+      const wrapped = Type.forSchema(schema, {wrapUnions: true});
+      expect(wrapped.jsonDecode({}).address).toEqual({
+        street: null,
+        zip: {int: 123},
+      });
+      const unwrapped = Type.forSchema(schema);
+      const person = unwrapped.jsonDecode({});
+      expect(Object.getPrototypeOf(person.address)).toBe(Object.prototype);
       expect(person.address).toEqual({street: null, zip: 123});
     });
 
@@ -2168,8 +2152,7 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'null', type: 'int'}],
       });
-      const Person = type.recordConstructor;
-      expect(new Person(2)).toEqual({null: 2});
+      expect(type.clone({null: 2})).toEqual({null: 2});
     });
 
     test('record isValid', () => {
@@ -2178,10 +2161,9 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      const Person = type.recordConstructor;
-      expect(type.isValid(new Person(20))).toBeTruthy();
-      expect(!type.isValid(new Person())).toBeTruthy();
-      expect(!type.isValid(new Person('a'))).toBeTruthy();
+      expect(type.isValid({age: 20})).toBe(true);
+      expect(type.isValid({})).toBe(false);
+      expect(type.isValid({age: 'a'})).toBe(false);
     });
 
     test('record toBuffer', () => {
@@ -2190,10 +2172,9 @@ suite('types', () => {
         name: 'Person',
         fields: [{name: 'age', type: 'int'}],
       });
-      const Person = type.recordConstructor;
-      expect(type.binaryEncode(new Person(48))).toEqual(Buffer.from([96]));
+      expect(type.binaryEncode({age: 48})).toEqual(Buffer.from([96]));
       expect(() => {
-        type.binaryEncode(new Person());
+        type.binaryEncode({});
       }).toThrow();
     });
 
@@ -2206,28 +2187,20 @@ suite('types', () => {
           {name: 'age', type: 'int'},
         ],
       });
-      const P = type.recordConstructor;
-      const p1 = new P({}, 1);
-      const p2 = new P({}, 2);
+      const p1 = {data: {}, age: 1};
+      const p2 = {data: {}, age: 2};
       expect(type.compare(p1, p2)).toBe(-1);
       expect(type.compare(p2, p2)).toBe(0);
       expect(type.compare(p2, p1)).toBe(1);
     });
 
-    test('Record type', () => {
-      const type = Type.forSchema({
+    test('mutable defaults', () => {
+      const writer = Type.forSchema({
         type: 'record',
         name: 'Person',
-        fields: [{name: 'age', type: 'int'}],
+        fields: [],
       });
-      const Person = type.recordConstructor;
-      expect(Object.getOwnPropertyNames(Person.prototype)).toEqual([
-        'constructor',
-      ]);
-    });
-
-    test('mutable defaults', () => {
-      const Person = Type.forSchema({
+      const reader = Type.forSchema({
         type: 'record',
         name: 'Person',
         fields: [
@@ -2237,12 +2210,15 @@ suite('types', () => {
             default: [],
           },
         ],
-      }).recordConstructor;
-      const p1 = new Person(undefined);
+      });
+      const resolver = reader.createResolver(writer);
+      const buf = writer.binaryEncode({});
+      const p1 = reader.binaryDecode(buf, resolver);
+      expect(Object.getPrototypeOf(p1)).toBe(Object.prototype);
       expect(p1.friends).toEqual([]);
       p1.friends.push('ann');
-      const p2 = new Person(undefined);
-      expect(p2.friends).toEqual([]);
+      expect(reader.binaryDecode(buf, resolver).friends).toEqual([]);
+      expect(reader.jsonDecode({}).friends).toEqual([]);
     });
 
     test('resolve alias', () => {
@@ -2593,16 +2569,6 @@ suite('types', () => {
       }).toThrow();
     });
 
-    test('toString record', () => {
-      const T = Type.forSchema({
-        type: 'record',
-        name: 'Person',
-        fields: [{name: 'pwd', type: 'bytes'}],
-      }).recordConstructor;
-      const r = new T(Buffer.from([1, 2]));
-      expect(r.toString()).toBe('[object Object]');
-    });
-
     test('clone', () => {
       const t = Type.forSchema({
         type: 'record',
@@ -2612,14 +2578,13 @@ suite('types', () => {
           {name: 'name', type: 'string'},
         ],
       });
-      const Person = t.recordConstructor;
       const o = {age: 25, name: 'Ann'};
       let c;
       c = t.clone(o);
       expect(c).toEqual(o);
       c = t.clone(o, {});
       expect(c).toEqual(o);
-      expect(c instanceof Person).toBeTruthy();
+      expect(Object.getPrototypeOf(c)).toBe(Object.prototype);
       c.age = 26;
       expect(o.age).toBe(25);
       expect(t.clone(c)).toEqual(c);
@@ -2638,6 +2603,16 @@ suite('types', () => {
         },
         {wrapUnions: true}
       );
+      expect(
+        t.clone(
+          {id: 1, name: 'Ann'},
+          {
+            fieldHook(field, value) {
+              return field.name === 'name' ? undefined : value;
+            },
+          }
+        )
+      ).toEqual({id: 1, name: 'UNKNOWN', age: null});
       expect(t.clone({id: 1, name: 'Ann'})).toEqual({
         id: 1,
         name: 'Ann',
@@ -2958,7 +2933,8 @@ suite('types', () => {
       const res = t2.createResolver(t1);
       const err1 = t1.random();
       const err2 = t2.binaryDecode(t1.binaryEncode(err1), res);
-      expect(err2).toEqual({code: -1});
+      expect(err2).toBeInstanceOf(Error);
+      expect(err2.code).toBe(-1);
     });
 
     test('isValid hook', () => {
@@ -3033,8 +3009,7 @@ suite('types', () => {
         name: 'Foo',
         fields: [{name: 'id', type: 'string'}],
       });
-      const Foo = t.recordConstructor;
-      expect(Foo.type).toBe(undefined);
+      expect(t).not.toHaveProperty('recordConstructor');
       const v = t.clone({id: 'abc'});
       expect(v.binaryEncode).toBe(undefined);
     });
@@ -4241,7 +4216,7 @@ suite('types', () => {
       const s = '{"id1": "\\u0000\\u0001"}';
       const c = t.jsonDecode(JSON.parse(s));
       expect(c).toEqual(o);
-      expect(c instanceof t.recordConstructor).toBeTruthy();
+      expect(Object.getPrototypeOf(c)).toBe(Object.prototype);
     });
   });
 

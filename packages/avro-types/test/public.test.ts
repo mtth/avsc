@@ -115,6 +115,8 @@ suite('public API', () => {
       'wrap',
       'compare',
       'toString',
+      'constructor',
+      '__proto__',
       'binaryEncode',
     ].map((name) => ({name, type: 'string' as const}));
     const type = parseType<Record<string, string>>({
@@ -123,11 +125,27 @@ suite('public API', () => {
       fields,
     });
     const data = Object.fromEntries(fields.map(({name}) => [name, name]));
-    const value = type.binaryDecode(type.binaryEncode(data));
-    expect({...value}).toEqual(data);
-    expect(Object.getOwnPropertyNames(Object.getPrototypeOf(value))).toEqual([
-      'constructor',
-    ]);
+    const buf = type.binaryEncode(data);
+    for (const value of [
+      type.binaryDecode(buf),
+      type.binaryDecode(buf, type.createResolver(type)),
+      type.jsonDecode(data),
+      type.clone(data),
+    ]) {
+      assert.deepEqual(value, data);
+      expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+    }
+    const random = type.random();
+    expect(Object.getPrototypeOf(random)).toBe(Object.prototype);
+    expect(Object.keys(random)).toEqual(Object.keys(data));
+  });
+  test('only errors expose a record constructor', () => {
+    const record = parseType(pet);
+    assert(isType(record, 'record'));
+    expect(record).not.toHaveProperty('recordConstructor');
+    const error = parseType({...pet, type: 'error'});
+    assert(isType(error, 'error'));
+    expect(new error.recordConstructor('Ada')).toBeInstanceOf(Error);
   });
   test('JSON defaults use the schema representation only once', () => {
     const type = parseType<{payload: Uint8Array}>(

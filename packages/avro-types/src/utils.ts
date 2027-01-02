@@ -76,7 +76,7 @@ function singleIndexOf(arr: ReadonlyArray<unknown>, v: unknown): number {
  * @param fn {Function} Function returning an element's key.
  */
 function toMap(arr: any, fn: any): Record<string, any> {
-  const obj: Record<string, any> = {};
+  const obj: Record<string, any> = Object.create(null);
   for (const elem of arr) {
     obj[fn(elem)] = elem;
   }

@@ -9,22 +9,22 @@ import zlib from 'zlib';
 
 import {OrderedQueue} from '../src/common.js';
 
-// Record constructors are generated at runtime.
-function recordConstructor<T>(type: avro.Type<T>) {
-  return (
-    type as avro.Type<T> & {recordConstructor: new (...args: unknown[]) => T}
-  ).recordConstructor;
-}
 const BLOCK_TYPE = sut.BLOCK_TYPE;
-const Block = recordConstructor(BLOCK_TYPE);
 const HEADER_TYPE = sut.HEADER_TYPE;
-const Header = recordConstructor(HEADER_TYPE);
 const MAGIC_BYTES = sut.MAGIC_BYTES;
 const SYNC = Buffer.from('atokensyncheader');
 const {parseType} = avro;
 const streams = sut.streams;
 
 const DECODER = new TextDecoder();
+
+function makeHeader(meta: Record<string, Uint8Array>) {
+  return {magic: MAGIC_BYTES, meta, sync: SYNC};
+}
+
+function makeBlock(count: number, data: Uint8Array) {
+  return {count, data, sync: SYNC};
+}
 
 suite('containers', () => {
   test('OrderedQueue', () => {
@@ -211,13 +211,9 @@ suite('containers', () => {
         const error = once(decoder, 'error');
         decoder.end(
           HEADER_TYPE.binaryEncode(
-            new Header(
-              MAGIC_BYTES,
-              {
-                'avro.schema': Buffer.from('"int"'),
-              },
-              SYNC
-            )
+            makeHeader({
+              'avro.schema': Buffer.from('"int"'),
+            })
           )
         );
         const [err] = await error;
@@ -270,37 +266,25 @@ suite('containers', () => {
         decoder.resume();
         decoder.write(
           HEADER_TYPE.binaryEncode(
-            new Header(
-              MAGIC_BYTES,
-              {
-                'avro.schema': Buffer.from(JSON.stringify(schema)),
-              },
-              SYNC
-            )
+            makeHeader({
+              'avro.schema': Buffer.from(JSON.stringify(schema)),
+            })
           )
         );
-        decoder.end(
-          BLOCK_TYPE.binaryEncode(new Block(1, Buffer.from([1, 1]), SYNC))
-        );
+        decoder.end(BLOCK_TYPE.binaryEncode(makeBlock(1, Buffer.from([1, 1]))));
         const [err] = await error;
         expect(/invalid collection block size/.test(err.message)).toBeTruthy();
       });
 
       test('collection limit error fails the pending block write', async () => {
-        const header = new Header(
-          MAGIC_BYTES,
-          {
-            'avro.schema': Buffer.from(JSON.stringify(schema)),
-          },
-          SYNC
-        );
+        const header = makeHeader({
+          'avro.schema': Buffer.from(JSON.stringify(schema)),
+        });
         const t = parseType(schema);
         const chunk = Buffer.concat([
           HEADER_TYPE.binaryEncode(header),
-          BLOCK_TYPE.binaryEncode(
-            new Block(1, t.binaryEncode([1, 2, 3]), SYNC)
-          ),
-          BLOCK_TYPE.binaryEncode(new Block(1, t.binaryEncode([4]), SYNC)),
+          BLOCK_TYPE.binaryEncode(makeBlock(1, t.binaryEncode([1, 2, 3]))),
+          BLOCK_TYPE.binaryEncode(makeBlock(1, t.binaryEncode([4]))),
         ]);
         let writeError, endError, streamError;
         const decoder = new streams.BlockDecoder().on('error', (err) => {
@@ -641,19 +625,13 @@ suite('containers', () => {
         fields: [],
       };
       const headerBuf = HEADER_TYPE.binaryEncode(
-        new Header(
-          MAGIC_BYTES,
-          {
-            'avro.schema': Buffer.from(JSON.stringify(emptySchema)),
-          },
-          SYNC
-        )
+        makeHeader({
+          'avro.schema': Buffer.from(JSON.stringify(emptySchema)),
+        })
       );
 
       function emptyBlock(count) {
-        return BLOCK_TYPE.binaryEncode(
-          new Block(count, new Uint8Array(0), SYNC)
-        );
+        return BLOCK_TYPE.binaryEncode(makeBlock(count, new Uint8Array(0)));
       }
 
       [-1, 10000001, 2147483648, 4294967297].forEach((count) => {
@@ -867,14 +845,10 @@ suite('containers', () => {
       test('invalid sync marker', async () => {
         const decoder = new BlockDecoder().on('data', () => {});
         const error = once(decoder, 'error');
-        const header = new Header(
-          MAGIC_BYTES,
-          {
-            'avro.schema': Buffer.from('"int"'),
-            'avro.codec': Buffer.from('null'),
-          },
-          SYNC
-        );
+        const header = makeHeader({
+          'avro.schema': Buffer.from('"int"'),
+          'avro.codec': Buffer.from('null'),
+        });
         decoder.write(HEADER_TYPE.binaryEncode(header));
         decoder.write(Buffer.from([0, 0])); // Empty block.
         decoder.end(Buffer.from('alongerstringthansixteenbytes'));
@@ -884,11 +858,7 @@ suite('containers', () => {
       test('missing codec', async () => {
         const decoder = new BlockDecoder().on('data', () => {});
         const ended = once(decoder, 'end');
-        const header = new Header(
-          MAGIC_BYTES,
-          {'avro.schema': Buffer.from('"int"')},
-          SYNC
-        );
+        const header = makeHeader({'avro.schema': Buffer.from('"int"')});
         decoder.end(HEADER_TYPE.binaryEncode(header));
         await ended;
       });
@@ -896,14 +866,10 @@ suite('containers', () => {
       test('unknown codec', async () => {
         const decoder = new BlockDecoder().on('data', () => {});
         const error = once(decoder, 'error');
-        const header = new Header(
-          MAGIC_BYTES,
-          {
-            'avro.schema': Buffer.from('"int"'),
-            'avro.codec': Buffer.from('"foo"'),
-          },
-          SYNC
-        );
+        const header = makeHeader({
+          'avro.schema': Buffer.from('"int"'),
+          'avro.codec': Buffer.from('"foo"'),
+        });
         decoder.end(HEADER_TYPE.binaryEncode(header));
         await error;
       });
@@ -911,14 +877,10 @@ suite('containers', () => {
       test('invalid schema', async () => {
         const decoder = new BlockDecoder().on('data', () => {});
         const error = once(decoder, 'error');
-        const header = new Header(
-          MAGIC_BYTES,
-          {
-            'avro.schema': Buffer.from('"int2"'),
-            'avro.codec': Buffer.from('null'),
-          },
-          SYNC
-        );
+        const header = makeHeader({
+          'avro.schema': Buffer.from('"int2"'),
+          'avro.codec': Buffer.from('null'),
+        });
         decoder.end(HEADER_TYPE.binaryEncode(header));
         await error;
       });
@@ -930,7 +892,7 @@ suite('containers', () => {
         });
         const ended = once(decoder, 'end');
         const buf = HEADER_TYPE.binaryEncode(
-          new Header(MAGIC_BYTES, {'avro.schema': Buffer.from('"int"')}, SYNC)
+          makeHeader({'avro.schema': Buffer.from('"int"')})
         );
         decoder.write(buf.subarray(0, 5)); // Part of header.
         decoder.write(buf.subarray(5));
@@ -945,24 +907,19 @@ suite('containers', () => {
         const type = parseType('string');
         const decoder = new BlockDecoder().on('data', () => {});
         const error = once(decoder, 'error');
-        const header = new Header(
-          MAGIC_BYTES,
-          {
-            'avro.schema': Buffer.from('"string"'),
-            'avro.codec': Buffer.from('null'),
-          },
-          SYNC
-        );
+        const header = makeHeader({
+          'avro.schema': Buffer.from('"string"'),
+          'avro.codec': Buffer.from('null'),
+        });
         decoder.write(HEADER_TYPE.binaryEncode(header));
         decoder.end(
           BLOCK_TYPE.binaryEncode(
-            new Block(
+            makeBlock(
               5,
               Buffer.concat([
                 type.binaryEncode('hi'),
                 Buffer.from([77]), // Corrupt (negative length).
-              ]),
-              SYNC
+              ])
             )
           )
         );
@@ -1060,8 +1017,10 @@ suite('containers', () => {
           {name: 'age', type: 'int'},
         ],
       });
-      const Person = recordConstructor(t);
-      const p1 = [new Person('Ann', 23), new Person('Bob', 25)];
+      const p1 = [
+        {name: 'Ann', age: 23},
+        {name: 'Bob', age: 25},
+      ];
       const p2: unknown[] = [];
       const encoder = new streams.BlockEncoder(t, {
         codec: 'deflate',
@@ -1123,9 +1082,6 @@ suite('containers', () => {
           ],
         },
       });
-      const Person = recordConstructor(
-        (t2 as typeof t2 & {itemsType: avro.Type}).itemsType
-      );
       const persons: unknown[] = [];
       const encoder = new streams.BlockEncoder(t1);
       const decoder = new streams.BlockDecoder({parseHook}).on(
@@ -1148,8 +1104,11 @@ suite('containers', () => {
       await ended;
       expect(persons).toEqual([
         [],
-        [new Person('Ann', 23), new Person('Bob', 25)],
-        [new Person('Celia', 48)],
+        [
+          {name: 'Ann', age: 23},
+          {name: 'Bob', age: 25},
+        ],
+        [{name: 'Celia', age: 48}],
       ]);
     });
 
