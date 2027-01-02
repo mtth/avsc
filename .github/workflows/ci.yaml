@@ -68,4 +68,4 @@ jobs:
         working-directory: packages/avro-${{ matrix.package }}
         run: |
           pnpm pack
-          npm stage publish ./*.tgz --access public --tag next
+          npm stage publish ./*.tgz --tag next
