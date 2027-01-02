@@ -4,6 +4,15 @@ Pure JavaScript implementation of the [Avro
 specification](https://avro.apache.org/docs/1.12.0/specification/).
 
 
+## Features
+
++ Blazingly fast and compact serialization! Typically faster than JSON with
+  much smaller encodings.
++ All the Avro goodness and more: type inference, schema evolution...
++ Support for serializing arbitrary JavaScript objects.
++ Unopinionated 64-bit integer compatibility.
+
+
 ## Installation
 
 For stable 5.x, run `npm install avsc` (see the [`v5.x` branch][v5] and
