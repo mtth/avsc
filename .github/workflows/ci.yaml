@@ -2,7 +2,7 @@ name: CI
 on:
   push:
     branches:
-      - master
+      - v6.x
     paths-ignore:
       - '**.md'
 permissions:
@@ -23,7 +23,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: tag-master
+      group: tag-v6.x
       queue: max
     outputs:
       version: ${{ steps.bump.outputs.old-version && steps.bump.outputs.new-version }}
