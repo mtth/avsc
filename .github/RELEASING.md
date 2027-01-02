@@ -1,20 +1,15 @@
 # Publishing a beta
 
-Successful push builds on `master` tag the tested commit as
-`v6.0.0-beta.N`. Documentation-only pushes skip CI. Select an existing
-tag from a successful run, add release notes in GitHub Releases, check
-**Set as a pre-release** and publish. Wait for the Release workflow to
-finish before announcing the packages.
+Configure npm trusted publishing for `@avro/types`, `@avro/idl` and
+`@avro/streams` before enabling CI staging. Use GitHub Actions, repository
+`mtth/avsc`, workflow `ci.yaml`. Allow staging only. Leave direct
+publishing and dist-tag management disabled.
 
-The workflow publishes `@avro/types`, `@avro/idl` and `@avro/streams` to
-npm under `next`. It leaves `latest` and the standalone `avsc` package
-alone. The checked-in `6.0.0-beta.0` is a development placeholder.
+Each successful `master` build creates a `v6.0.0-beta.N` tag and stages
+the three packages on npm. If a stage job fails, rerun just the failed
+jobs. Rerunning the whole workflow reuses the tag and skips staging.
 
-Before the first release, configure npm trusted publishing on each of
-the three packages for GitHub Actions, repository `mtth/avsc`, workflow
-`release.yaml`, with direct publishing enabled. No npm token is needed.
-
-If a publish fails partway through, rerun the failed job to reuse the
-tested tarballs. It skips matching versions already on `next` and stops
-on conflicting contents or a newer beta. If a fix requires new contents,
-release a new tag.
+In npm's **Staged Packages** tab, approve the same beta version for all
+three packages with the `next` tag. Approve `@avro/types` first if doing
+this individually. Check that all three succeeded and reject superseded
+betas. The 1.x packages stay on `latest` and `avsc` is unchanged.
