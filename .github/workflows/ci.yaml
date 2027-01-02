@@ -26,7 +26,6 @@ jobs:
       group: tag-master
       queue: max
     outputs:
-      # The action omits old-version when reusing a tag on a rerun.
       version: ${{ steps.bump.outputs.old-version && steps.bump.outputs.new-version }}
     steps:
       - id: bump
