@@ -16,26 +16,13 @@ specification](https://avro.apache.org/docs/1.12.0/specification/).
 
 ## Installation
 
-`avsc` 6.x requires Node.js 22 or newer.
+The default `npm install avsc` installs the stable 5.x package (see `v5.x`
+branch). The 6.x packages on this branch require Node.js 22 or newer and are
+still in beta. To try them out:
 
 ```sh
-$ npm install avsc
+$ npm install @avro/types@next @avro/idl@next @avro/streams@next
 ```
-
-The portable `@avro/types` workspace provides `Type` and `types` for browsers and
-Node.js without Node.js polyfills or type declarations. It replaces the
-temporary `avsc/types` entry point and is not yet published.
-
-```js
-import {Type} from '@avro/types';
-
-const type = Type.forSchema('string');
-const bytes = type.toBuffer('hello');
-```
-
-The `avsc` package includes streams and file operations and requires Node.js.
-The Blob encoder and decoder have been removed. Internal paths such as
-`avsc/lib/types` are no longer exported.
 
 
 ## Documentation
@@ -49,14 +36,12 @@ The Blob encoder and decoder have been removed. Internal paths such as
 
 ## Examples
 
-```javascript
-const avro = require('avsc');
-```
-
 + Encode and decode values from a known schema:
 
   ```javascript
-  const type = avro.Type.forSchema({
+  import {parseType} from '@avro/types';
+
+  const type = parseType({
     type: 'record',
     name: 'Pet',
     fields: [
@@ -68,29 +53,45 @@ const avro = require('avsc');
     ]
   });
 
-  const buf = type.toBuffer({kind: 'CAT', name: 'Albert'}); // Encoded buffer.
-  const val = type.fromBuffer(buf); // = {kind: 'CAT', name: 'Albert'}
+  const bytes = type.binaryEncode({kind: 'CAT', name: 'Albert'});
+  const pet = type.binaryDecode(bytes); // {kind: 'CAT', name: 'Albert'}
   ```
 
   By default, decoders allow up to 10 million array elements and map entries
   per value, including skipped items. When skipping a block by byte size,
   only the declared count contributes to the limit.
-  Call `avro.Type.__setMaxCollectionItems(n)` at startup to change this limit
-  for all decoders.
+  To change this limit for all decoders, import `setMaxCollectionItems` from
+  `@avro/types` and call `setMaxCollectionItems(n)` at startup.
+
++ Define the same schema using [Avro IDL][idl]:
+
+  ```javascript
+  import {readSchema} from '@avro/idl';
+  import {parseType} from '@avro/types';
+
+  const schema = readSchema(`
+    record Pet {
+      enum PetKind { CAT, DOG } kind;
+      string name;
+    }
+  `);
+  const type = parseType(schema);
+  ```
 
 + Infer a value's schema and encode similar values:
 
   ```javascript
-  const type = avro.Type.forValue({
+  import {inferType} from '@avro/types';
+
+  const type = inferType({
     city: 'Cambridge',
     zipCodes: ['02138', '02139'],
     visits: 2
   });
 
-  // We can use `type` to encode any values with the same structure:
-  const bufs = [
-    type.toBuffer({city: 'Seattle', zipCodes: ['98101'], visits: 3}),
-    type.toBuffer({city: 'NYC', zipCodes: [], visits: 0})
+  const encoded = [
+    type.binaryEncode({city: 'Seattle', zipCodes: ['98101'], visits: 3}),
+    type.binaryEncode({city: 'NYC', zipCodes: [], visits: 0})
   ];
   ```
 
@@ -99,15 +100,24 @@ const avro = require('avsc');
   compressed using [Snappy][snappy]):
 
   ```javascript
-  avro.createFileDecoder('./values.avro')
-    .on('metadata', function (type) { /* `type` is the writer's type. */ })
-    .on('data', function (val) { /* Do something with the decoded value. */ });
+  import {createReadStream} from 'node:fs';
+  import {pipeline} from 'node:stream/promises';
+  import {streams} from '@avro/streams';
+
+  const decoder = new streams.BlockDecoder();
+  decoder.on('metadata', (writer) => console.log(writer.schema()));
+
+  await pipeline(createReadStream('./values.avro'), decoder, async (values) => {
+    for await (const value of values) {
+      console.log(value);
+    }
+  });
   ```
 
   By default, container blocks can hold up to 10 million records, including
   records that take zero bytes. `BlockEncoder` starts a new block at the limit.
   `BlockDecoder` rejects negative counts and counts above the limit.
-  Call `avro.streams.__setMaxBlockCount(n)` at startup to change the limit for
+  Call `streams.__setMaxBlockCount(n)` at startup to change the limit for
   new encoders and decoders. The limit must be an integer from 1 through
   `2^52 - 1` and is independent of the collection item limit.
 
@@ -123,24 +133,6 @@ pnpm install --frozen-lockfile
 pnpm run lint
 pnpm test
 ```
-
-The pnpm workspace separates types (`packages/avro-types`), Node.js streams
-(`packages/avro-streams`), IDL (`packages/avro-idl`) and the Node.js entry point
-(`packages/avsc`). The `avsc` package includes the runtime
-files directly so it installs without dependencies.
-
-Installation runs the build. To rebuild, run `pnpm run build`. This compiles
-all four packages from `src/` to CommonJS and declarations in
-each package’s `lib/` directory.
-Tests, benchmarks and packing run the build automatically.
-Run `npm pack` in `packages/avsc` to create the standalone tarball. Use
-`bash .github/scripts/check-package.sh` to test the tarballs in isolation.
-
-Runtime tests use `*.test.ts`. The build also checks the compile-only consumer
-examples in `packages/avsc/test`. Each package keeps fixtures in `test/fixtures/`.
-Run `pnpm --filter avsc test run` to test the Node.js entry point, `pnpm test`
-for all packages with V8 coverage in each package's `out/coverage/`.
-Use `pnpm --filter avsc watch` to recompile the entry point on changes.
 
 
 [benchmarks]: https://github.com/mtth/avsc/wiki/Benchmarks

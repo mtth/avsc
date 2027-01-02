@@ -15,3 +15,56 @@ jobs:
       node-versions: '["22", "24", "26"]'
       timeout-minutes: 5
       test-command: pnpm test && pnpm run test:packages
+  tag:
+    name: Tag beta
+    needs: test
+    if: github.repository == 'mtth/avsc'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: tag-master
+      queue: max
+    outputs:
+      version: ${{ steps.bump.outputs.old-version && steps.bump.outputs.new-version }}
+    steps:
+      - id: bump
+        uses: mtth/bump-version-action@a072901944e66035bb75c0cdaf86bfeaab19d4c7 # v2.1.7
+        with:
+          prefix-filter: '6.0.0'
+          rules: |
+            prepatch:beta title .*
+  stage:
+    name: Stage @avro/${{ matrix.package }}
+    needs: tag
+    if: needs.tag.outputs.version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [types, idl, streams]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Set matching beta versions
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^6\.0\.0-beta\.[1-9][0-9]*$ ]]
+          pnpm --filter '@avro/*' exec npm pkg set version="$VERSION"
+      - name: Stage for approval on npm
+        working-directory: packages/avro-${{ matrix.package }}
+        run: |
+          pnpm pack
+          npm stage publish ./*.tgz --tag next
