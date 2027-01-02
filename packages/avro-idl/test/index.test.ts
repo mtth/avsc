@@ -649,6 +649,44 @@ suite('specs', () => {
       });
     });
 
+    test('uuid and local_timestamp_ms type refs', () => {
+      expect(readSchema('uuid')).toEqual({
+        type: 'string',
+        logicalType: 'uuid',
+      });
+      expect(readSchema('local_timestamp_ms')).toEqual({
+        type: 'long',
+        logicalType: 'local-timestamp-millis',
+      });
+      expect(
+        readSchema('record Event { uuid id; local_timestamp_ms createdAt; }')
+      ).toEqual({
+        type: 'record',
+        name: 'Event',
+        fields: [
+          {name: 'id', type: {type: 'string', logicalType: 'uuid'}},
+          {
+            name: 'createdAt',
+            type: {type: 'long', logicalType: 'local-timestamp-millis'},
+          },
+        ],
+      });
+      expect(readSchema('record { uuid? id; }')).toEqual({
+        type: 'record',
+        fields: [
+          {name: 'id', type: ['null', {type: 'string', logicalType: 'uuid'}]},
+        ],
+      });
+      expect(readSchema('@doc("event time") local_timestamp_ms')).toEqual({
+        type: 'long',
+        logicalType: 'local-timestamp-millis',
+        doc: 'event time',
+      });
+      expect(readSchema('uuid', {typeRefs: {uuid: {type: 'string'}}})).toBe(
+        'string'
+      );
+    });
+
     test('type references only match own properties', () => {
       for (const name of ['constructor', 'toString', '__proto__']) {
         expect(readSchema(name)).toBe(name);
