@@ -1,0 +1,73 @@
+name: Release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Check beta packages
+    if: github.repository == 'mtth/avsc' && github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify beta tag and successful master build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v6\.0\.0-beta\.[1-9][0-9]*$ ]]
+          git merge-base --is-ancestor HEAD origin/master
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs" \
+            -X GET -f branch=master -f event=push -f status=success \
+            -f head_sha="$GITHUB_SHA" --jq '.total_count' | grep -Eq '^[1-9]'
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Set package versions
+        run: |
+          for package in types idl streams; do
+            npm --prefix "packages/avro-$package" pkg set version="${GITHUB_REF_NAME#v}"
+          done
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm run test:packages
+        env:
+          BETA_DIR: ${{ runner.temp }}/betas
+      - uses: actions/upload-artifact@v7
+        with:
+          name: betas
+          path: ${{ runner.temp }}/betas/*.tgz
+          if-no-files-found: error
+  publish:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: publish-betas
+      queue: max
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: betas
+          path: ${{ runner.temp }}/betas
+      - run: node .github/scripts/release.mjs "$RUNNER_TEMP/betas" --publish "$GITHUB_REF_NAME"

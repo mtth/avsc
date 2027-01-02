@@ -16,21 +16,26 @@ specification](https://avro.apache.org/docs/1.12.0/specification/).
 
 ## Installation
 
-`avsc` 6.x requires Node.js 22 or newer.
+The default `npm install avsc` installs the stable 5.x package. The 6.x
+packages on this branch require Node.js 22 or newer.
+
+The standalone packages have a new API in 6.x. To try the beta, install
+the packages you need using the `next` tag. Unqualified installs still
+select the original 1.x packages.
 
 ```sh
-$ npm install avsc
+$ npm install @avro/types@next @avro/idl@next @avro/streams@next
 ```
 
-The portable `@avro/types` workspace provides `Type` and `types` for browsers and
-Node.js without Node.js polyfills or type declarations. It replaces the
-temporary `avsc/types` entry point and is not yet published.
+The portable `@avro/types` package supports browsers and Node.js without
+Node.js polyfills or type declarations. It replaces the temporary
+`avsc/types` entry point.
 
 ```js
-import {Type} from '@avro/types';
+import {parseType} from '@avro/types';
 
-const type = Type.forSchema('string');
-const bytes = type.toBuffer('hello');
+const type = parseType('string');
+const bytes = type.binaryEncode('hello');
 ```
 
 The `avsc` package includes streams and file operations and requires Node.js.

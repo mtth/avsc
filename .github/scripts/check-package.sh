@@ -167,6 +167,13 @@ main() { # /
 	"$root/node_modules/.bin/tsc" --strict --module nodenext --types node \
 			--typeRoots ../avsc/types streams.ts
 	node streams.js
+
+	# Keep the exact tarballs installed above for publication.
+	cd "$root"
+	local betas="${BETA_DIR:-$consumer/betas}"
+	mkdir -p "$betas"
+	cp "$consumer"/{portable,idl,streams}/*.tgz "$betas/"
+	node .github/scripts/release.mjs "$betas"
 }
 
 main "$@"
