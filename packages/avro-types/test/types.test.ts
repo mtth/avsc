@@ -213,6 +213,33 @@ suite('types', () => {
 
     testType(builtins.StringType, data);
 
+    test('compare strings in Unicode code point order', () => {
+      const t = Type.forSchema('string');
+      const values = [
+        '',
+        'a',
+        'ab',
+        'z',
+        '\ud7ff',
+        '\ue000',
+        '\uffff',
+        '\ud800\udc00',
+        '\ud83d\ude00',
+        '\ud83d\ude01',
+        '\udbff\udfff',
+      ];
+      values.forEach((a, i) => {
+        values.forEach((b, j) => {
+          const order = i === j ? 0 : i < j ? -1 : 1;
+          expect(t.compare(a, b)).toBe(order);
+          expect(t.compare('prefix' + a, 'prefix' + b)).toBe(order);
+          expect(t.binaryCompare(t.binaryEncode(a), t.binaryEncode(b))).toBe(
+            order
+          );
+        });
+      });
+    });
+
     test('fromBuffer string', () => {
       const type = Type.forSchema('string');
       const buf = Buffer.from([0x06, 0x68, 0x69, 0x21]);

@@ -1229,6 +1229,26 @@ class StringType extends PrimitiveType {
     return tap1.matchBytes(tap2);
   }
 
+  override compare(val1: string, val2: string): number {
+    if (val1 === val2) {
+      return 0;
+    }
+    const n = Math.min(val1.length, val2.length);
+    for (let i = 0; i < n; i++) {
+      const c1 = val1.charCodeAt(i);
+      const c2 = val2.charCodeAt(i);
+      if (c1 !== c2) {
+        if (c1 >= 0xd800 && c2 >= 0xd800) {
+          // Flip bit 13 to sort surrogates after U+E000 through U+FFFF
+          // while preserving the order within each range.
+          return (c1 ^ 0x2000) < (c2 ^ 0x2000) ? -1 : 1;
+        }
+        return c1 < c2 ? -1 : 1;
+      }
+    }
+    return val1.length < val2.length ? -1 : 1;
+  }
+
   override _update(resolver: any, type: any): void {
     switch (type.typeName) {
       case 'bytes':
