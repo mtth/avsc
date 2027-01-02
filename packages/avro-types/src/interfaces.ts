@@ -225,12 +225,19 @@ export interface Field<O = unknown, I = O> {
   defaultValue(): O | undefined;
 }
 
-export interface RecordType<O = unknown, I = O> extends Type<O, I> {
-  readonly typeName: 'record' | 'error';
+interface RecordFields<O, I> extends Type<O, I> {
   readonly fields: ReadonlyArray<Field>;
   field(name: string): Field | undefined;
-  readonly recordConstructor: new (...args: unknown[]) => O;
 }
+
+export type RecordType<O = unknown, I = O> = RecordFields<O, I> &
+  (
+    | {readonly typeName: 'record'}
+    | {
+        readonly typeName: 'error';
+        readonly recordConstructor: new (...args: unknown[]) => O;
+      }
+  );
 
 export interface UnionType<O = unknown, I = O> extends Type<O, I> {
   readonly typeName: 'union:wrapped' | 'union:unwrapped';

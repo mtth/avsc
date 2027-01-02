@@ -1653,10 +1653,7 @@ Object.defineProperty(UnwrappedUnionType.prototype, 'typeName', {
  *   convenience costs; or only when necessary inside unions, making it hard to
  *   understand when numbers are wrapped or not).
  * + Fixed types would have to be wrapped to be distinguished from bytes.
- * + Using record's constructor names would work (after a slight change to use
- *   the fully qualified name), but would mean that generic objects could no
- *   longer be valid records (making it inconvenient to do simple things like
- *   creating new records).
+ * + Plain objects do not identify which record branch they belong to.
  */
 class WrappedUnionType extends UnionType {
   declare _branchIndices: any;
@@ -2343,27 +2340,14 @@ class ArrayType extends RealType {
 
 Object.defineProperty(ArrayType.prototype, 'typeName', {value: 'array'});
 
-/**
- * Avro record.
- *
- * Values are represented as instances of a programmatically generated
- * constructor (similar to a "specific record"), available via the
- * `getRecordConstructor` method. This "specific record class" gives
- * significant speedups over using generics objects.
- *
- * Note that vanilla objects are still accepted as valid as long as their
- * fields match (this makes it much more convenient to do simple things like
- * update nested records).
- *
- * This type is also used for errors (similar, except for the extra `Error`
- * constructor call) and for messages (see comment below).
- */
+/** Records are plain objects. Avro errors are instances of Error. */
 class RecordType extends RealType {
   declare _fieldsByName: any;
   declare fields: any;
 
   readonly _isError: boolean;
   declare recordConstructor: any;
+  declare readonly _createRecord: (values: unknown[]) => any;
   declare readonly name: string | undefined;
 
   constructor(schema?: any, opts?: any) {
@@ -2391,7 +2375,7 @@ class RecordType extends RealType {
     ) {
       throw new Error(`duplicate field name:${j(schema.fields)}`);
     }
-    this._fieldsByName = {};
+    this._fieldsByName = Object.create(null);
     this.fields = Object.freeze(
       schema.fields.map(function (this: any, f: any): Field {
         const field = new Field(f, opts);
@@ -2401,7 +2385,15 @@ class RecordType extends RealType {
     );
     this._branchConstructor = this._createBranchConstructor();
     this._isError = schema.type === 'error';
-    this.recordConstructor = this._createConstructor(opts.errorStackTraces);
+    if (this._isError) {
+      this.recordConstructor = this._createErrorConstructor(
+        opts.errorStackTraces
+      );
+    }
+    this._createRecord = this._compileRecord(
+      'create' + this._getConstructorName() + '(v)',
+      this.fields.map((_: Field, i: number) => 'v[' + i + ']')
+    );
     this._read = this._createReader();
     this._skip = this._createSkipper();
     this._write = this._createWriter();
@@ -2418,7 +2410,7 @@ class RecordType extends RealType {
         : 'Record$';
   }
 
-  _createConstructor(errorStack?: boolean): any {
+  _createErrorConstructor(errorStack?: boolean): any {
     const outerArgs = [];
     const innerArgs = [];
     const ds = []; // Defaults.
@@ -2431,7 +2423,6 @@ class RecordType extends RealType {
       const name = field.name;
       if (
         errorStack &&
-        this._isError &&
         name === 'stack' &&
         RealType.isType(field.type, 'string') &&
         !hasDefault
@@ -2468,19 +2459,17 @@ class RecordType extends RealType {
     let outerBody = 'return function ' + this._getConstructorName() + '(';
     outerBody += innerArgs.join() + ') {\n' + innerBody + '};';
 
-    const Record = new Function(outerArgs.join(), outerBody)(...ds);
-    if (this._isError) {
-      Record.prototype = Object.create(Error.prototype, {
-        constructor: {
-          value: Record,
-          enumerable: false,
-          writable: true,
-          configurable: true,
-        },
-      });
-      Record.prototype.name = this._getConstructorName();
-    }
-    return Record;
+    const ErrorType = new Function(outerArgs.join(), outerBody)(...ds);
+    ErrorType.prototype = Object.create(Error.prototype, {
+      constructor: {
+        value: ErrorType,
+        enumerable: false,
+        writable: true,
+        configurable: true,
+      },
+    });
+    ErrorType.prototype.name = this._getConstructorName();
+    return ErrorType;
   }
 
   _createChecker(): any {
@@ -2542,26 +2531,44 @@ class RecordType extends RealType {
   }
 
   _createReader(): any {
-    const names = [];
-    const values = [this.recordConstructor];
-    for (let i = 0, l = this.fields.length; i < l; i++) {
-      names.push('t' + i);
+    const args = [];
+    const values = [];
+    const fields = [];
+    for (let i = 0; i < this.fields.length; i++) {
+      args.push('t' + i);
       values.push(this.fields[i].type);
+      fields.push('t' + i + '._read(t)');
     }
-    const name = this._getConstructorName();
-    let body = 'return function read' + name + '(t) {\n';
-    body += '  return new ' + name + '(\n    ';
-    body += names
-      .map((s) => {
-        return s + '._read(t)';
-      })
-      .join(',\n    ');
-    body += '\n  );\n};';
-    names.unshift(name);
-    // We can do this since the JS spec guarantees that function arguments are
-    // evaluated from left to right.
+    return this._compileRecord(
+      'read' + this._getConstructorName() + '(t)',
+      fields,
+      args,
+      values
+    );
+  }
 
-    return new Function(names.join(), body)(...values);
+  // Generate the same object shape for direct reads, resolution and copies.
+  _compileRecord(
+    signature: string,
+    fields: string[],
+    args: string[] = [],
+    values: unknown[] = [],
+    prelude = ''
+  ): any {
+    let body = 'return function ' + signature + ' {\n' + prelude;
+    if (this._isError) {
+      args.push('E');
+      values.push(this.recordConstructor);
+      body += '  return new E(' + fields.join() + ');\n';
+    } else {
+      const entries = fields.map((expr, i) => {
+        const key = this.fields[i].name;
+        // A literal __proto__ would set the object's prototype.
+        return (key === '__proto__' ? '["__proto__"]' : key) + ': ' + expr;
+      });
+      body += '  return {' + entries.join(', ') + '};\n';
+    }
+    return new Function(args.join(), body + '};')(...values);
   }
 
   _createSkipper(): any {
@@ -2579,7 +2586,6 @@ class RecordType extends RealType {
   }
 
   _createWriter(): any {
-    // We still do default handling here, in case a normal JS object is passed.
     const args = [];
     const name = this._getConstructorName();
     let body = 'return function write' + name + '(t, v) {\n';
@@ -2617,8 +2623,11 @@ class RecordType extends RealType {
       return f.name;
     });
 
-    const innerArgs = []; // Arguments for reader constructor.
-    const resolvers: Record<string, any> = {}; // Resolvers keyed by writer field name.
+    const args = [];
+    const values = [];
+    const fields: string[] = [];
+    // Resolvers keyed by writer field name.
+    const resolvers: Record<string, any> = Object.create(null);
     for (const field of rFields) {
       const names = getAliases(field);
       const matches = [];
@@ -2638,7 +2647,10 @@ class RecordType extends RealType {
             `no matching field for default-less ${type.name}.${field.name}`
           );
         }
-        innerArgs.push('undefined');
+        const arg = 'd' + fields.length;
+        args.push(arg);
+        values.push(field.defaultValue);
+        fields.push(arg + '()');
       } else {
         const name = matches[0]!;
         const fieldResolver = {
@@ -2650,7 +2662,7 @@ class RecordType extends RealType {
         } else {
           resolvers[name].push(fieldResolver);
         }
-        innerArgs.push(fieldResolver.name);
+        fields.push(fieldResolver.name);
       }
     }
 
@@ -2661,10 +2673,7 @@ class RecordType extends RealType {
       lazyIndex = i;
     }
 
-    const uname = this._getConstructorName();
-    const args = [uname];
-    const values = [this.recordConstructor];
-    let body = '  return function read' + uname + '(t, b) {\n';
+    let body = '';
     for (let i = 0; i < wFields.length; i++) {
       if (i === lazyIndex) {
         body += '  if (!b) {\n';
@@ -2691,9 +2700,13 @@ class RecordType extends RealType {
     if (~lazyIndex) {
       body += '  }\n';
     }
-    body += '  return new ' + uname + '(' + innerArgs.join() + ');\n};';
-
-    resolver._read = new Function(args.join(), body)(...values);
+    resolver._read = this._compileRecord(
+      'read' + this._getConstructorName() + '(t, b)',
+      fields,
+      args,
+      values,
+      body
+    );
   }
 
   override _match(tap1: Tap, tap2: Tap): any {
@@ -2746,14 +2759,16 @@ class RecordType extends RealType {
       }
       if (hook) {
         value = hook(field, value, this);
+        if (value === undefined) {
+          value = field.defaultValue();
+        }
       }
       values.push(value);
     }
     if (opts?.coerce === Conversion.ToJSON) {
       return recordJSON(this.fields, values, opts);
     }
-    const Record = this.recordConstructor;
-    return new Record(...values);
+    return this._createRecord(values);
   }
 
   override _deref(schema: any, derefed: any, opts?: any): void {
@@ -2807,8 +2822,7 @@ class RecordType extends RealType {
     const fields = this.fields.map((f: any) => {
       return f.type.random();
     });
-    const Record = this.recordConstructor;
-    return new Record(...fields);
+    return this._createRecord(fields);
   }
 
   field(name: any): any {
@@ -3203,7 +3217,7 @@ function readValue(type: any, tap: Tap, resolver: any, lazy?: any): any {
  * must exist and be an array.
  */
 function getAliases(obj: any): string[] {
-  const names: Record<string, any> = {};
+  const names: Record<string, any> = Object.create(null);
   if (obj.name) {
     names[obj.name] = true;
   }
