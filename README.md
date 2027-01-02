@@ -10,7 +10,6 @@ specification](https://avro.apache.org/docs/1.12.0/specification/).
   much smaller encodings.
 + All the Avro goodness and more: type inference, schema evolution...
 + Support for serializing arbitrary JavaScript objects.
-+ Unopinionated 64-bit integer compatibility.
 
 
 ## Installation
